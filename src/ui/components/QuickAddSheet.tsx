@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Q, type Database } from '@nozbe/watermelondb';
+import type { Database } from '@nozbe/watermelondb';
 import { Box, Pressable, Text } from '@gluestack-ui/themed';
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'react-native-feather';
+import { getCategoriesByUsage } from '../../db/categories';
 import { createTransaction } from '../../db/operations';
 import type Account from '../../db/models/Account';
 import type Category from '../../db/models/Category';
@@ -41,10 +42,8 @@ export default function QuickAddSheet({ db }: { db: Database }) {
     setAmountCents(0);
     setCatIndex(0);
     setNoteIndex(0);
-    db.get<Category>('categories')
-      .query(Q.where('kind', kind), Q.sortBy('sort_order', Q.asc))
-      .fetch()
-      .then(list => setCats(list.filter(c => c.id !== 'cat_other_inc')))
+    getCategoriesByUsage(db, kind)
+      .then(list => setCats(list.filter(c => !c.isHidden)))
       .catch(error => showError(error, 'errors.categoriesLoad'));
   }, [open, kind, db, showError]);
 

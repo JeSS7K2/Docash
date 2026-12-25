@@ -1,34 +1,51 @@
 import React from 'react';
-import { Pressable } from 'react-native';
-import { Box, Text } from '@gluestack-ui/themed';
-import { useTranslation } from '../../i18n';
+import { Pressable, Text, View } from 'react-native';
 import { usePalette, useThemedStyles } from '../../theme';
-import { Icon } from '../icons';
+import AppLogo from '../AppLogo';
+import { MaterialIcon, type MaterialIconName } from '../icons';
 import { makeStyles } from './TopBar.styles';
 
-interface TopBarProps {
-  userName: string;
-  title?: string;
-  onOpenSettings: () => void;
-  flush?: boolean;
+export interface TopBarAction {
+  icon: MaterialIconName;
+  label: string;
+  testID: string;
+  disabled?: boolean;
+  onPress: () => void;
 }
 
-/** Barra superior compartida por todas las pantallas principales. */
-export default function TopBar({ userName, title, onOpenSettings, flush = false }: TopBarProps) {
+interface TopBarProps {
+  title: string;
+  /** Marca de la app junto al título: solo en Inicio. */
+  logo?: boolean;
+  navigation?: TopBarAction;
+  actions?: TopBarAction[];
+}
+
+/** Barra superior pequeña de Material 3 (64 dp, título 22/400 a la izquierda). */
+export default function TopBar({ title, logo = false, navigation, actions = [] }: TopBarProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { t } = useTranslation();
+  const button = (action: TopBarAction) => (
+    <Pressable
+      key={action.testID}
+      testID={action.testID}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      accessibilityState={{ disabled: Boolean(action.disabled) }}
+      disabled={action.disabled}
+      style={[styles.iconButton, action.disabled && styles.disabled]}
+      onPress={action.onPress}>
+      <MaterialIcon name={action.icon} color={palette.ink} size={24} />
+    </Pressable>
+  );
   return (
-    <Box style={[styles.root, flush && styles.rootFlush]}>
-      <Text style={styles.title}>{title ?? userName}</Text>
-      <Pressable
-        testID="open-settings"
-        accessibilityRole="button"
-        accessibilityLabel={t('settings.open')}
-        style={styles.iconButton}
-        onPress={onOpenSettings}>
-        <Icon name="Settings" color={palette.ink} size={28} strokeWidth={2.2} />
-      </Pressable>
-    </Box>
+    <View style={styles.root}>
+      {navigation ? button(navigation) : null}
+      {logo ? <View style={styles.logo}><AppLogo size={32} /></View> : null}
+      <Text style={[styles.title, !navigation && !logo && styles.titleInset]} accessibilityRole="header" numberOfLines={1}>
+        {title}
+      </Text>
+      {actions.map(button)}
+    </View>
   );
 }

@@ -1,5 +1,15 @@
 # Docash — Release notes
 
+## 2026-12-25 · 1.1.0 (versionCode 2)
+
+Detalle en [`changelogs/v1.1.0.md`](changelogs/v1.1.0.md) y pantallas del diseño en [`design/`](design/README.md).
+
+### APK
+
+- Build entregado: `release`, paquete `com.docash`.
+- Arquitecturas: `arm64-v8a` y `x86_64`.
+- Firmado con el `debug.keystore` del proyecto: sirve para instalarlo a mano, no para Play Store.
+
 ## 2026-10-10 · 1.0 (versionCode 1)
 
 ### Incluido

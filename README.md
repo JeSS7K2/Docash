@@ -34,7 +34,7 @@ npm start          # start Metro
 npm run android    # build and install on an emulator or device
 ```
 
-For a release APK (arm64-v8a only by default):
+For a release APK (arm64-v8a and x86_64 by default):
 
 ```bash
 cd android
@@ -42,6 +42,10 @@ cd android
 ```
 
 The APK ends up in `android/app/build/outputs/apk/release/`.
+
+## Design
+
+Screens and Pencil files are in [`design/`](design/README.md); tokens and rules in [`DESIGN.md`](DESIGN.md).
 
 ## Tests
 

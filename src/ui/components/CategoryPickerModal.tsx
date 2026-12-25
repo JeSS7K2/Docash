@@ -1,92 +1,238 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Pressable } from '@gluestack-ui/themed';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import type { Database } from '@nozbe/watermelondb';
+import type { DirtyRaw } from '@nozbe/watermelondb/RawRecord';
+import {
+  canHideCategory,
+  createCategory,
+  getCategoryUsage,
+  hideCategory,
+  restoreCategory,
+} from '../../db/categories';
 import type Category from '../../db/models/Category';
 import type { CategoryKind } from '../../db/models/Category';
+import { categoryGroupOf, type CategoryGroup } from '../../db/seed';
 import { useTranslation, type TranslationKey } from '../../i18n';
-import { radius, spacing, type, usePalette } from '../../theme';
-import { CATEGORY_ICON_OPTIONS, CategoryIcon, type FeatherName } from '../icons';
+import { usePalette, useThemedStyles } from '../../theme';
+import { categoryLabel } from '../categoryLabel';
+import { CATEGORY_ICON_OPTIONS, categoryIconName, MaterialIcon, type MaterialIconName } from '../icons';
+import { useToast } from '../Toast';
+import CategoryTile from './CategoryTile';
+import { makeStyles } from './CategoryPickerModal.styles';
 import SheetScaffold from './SheetScaffold';
 
 interface CategoryPickerModalProps {
   visible: boolean;
   onClose: () => void;
+  db: Database;
+  /** Todas las del tipo, quitadas incluidas; la lista separa por `isHidden`. */
   categories: Category[];
-  selectedId: string | null;
   kind: CategoryKind;
+  selectedId: string | null;
   onSelect: (categoryId: string) => void;
-  onCreate: (name: string, icon: FeatherName) => Promise<boolean>;
-  presentation?: 'sheet' | 'page';
+  /** Se creó, quitó o recuperó una categoría: quien abre debe recargar su lista. */
+  onChanged: () => Promise<void>;
 }
 
+const GROUPS: { id: CategoryGroup; label: TranslationKey }[] = [
+  { id: 'custom', label: 'categories.group.custom' },
+  { id: 'food', label: 'categories.group.food' },
+  { id: 'home', label: 'categories.group.home' },
+  { id: 'transport', label: 'categories.group.transport' },
+  { id: 'personal', label: 'categories.group.personal' },
+  { id: 'leisure', label: 'categories.group.leisure' },
+  { id: 'income', label: 'categories.group.income' },
+];
+
+type Mode = 'pick' | 'edit' | 'create';
+interface Undo {
+  id: string;
+  message: string;
+  budgets: DirtyRaw[];
+}
+
+const DEFAULT_ICON: MaterialIconName = 'category';
+const fold = (value: string) =>
+  value.trim().toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/** Lista completa de categorías: elegir, crear, quitar y recuperar. */
 export default function CategoryPickerModal({
-  visible,
-  onClose,
-  categories,
-  selectedId,
-  kind,
-  onSelect,
-  onCreate,
-  presentation = 'sheet',
+  visible, onClose, db, categories, kind, selectedId, onSelect, onChanged,
 }: CategoryPickerModalProps) {
   const palette = usePalette();
+  const styles = useThemedStyles(makeStyles);
   const { t } = useTranslation();
-  const [creating, setCreating] = useState(false);
+  const { showError } = useToast();
+  const [mode, setMode] = useState<Mode>('pick');
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState<FeatherName>('Circle');
+  const [icon, setIcon] = useState<MaterialIconName>(DEFAULT_ICON);
   const [search, setSearch] = useState('');
+  const [undo, setUndo] = useState<Undo | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!visible) {
-      setCreating(false);
-      setName('');
-      setIcon('Circle');
-      setSearch('');
+    if (visible) {
+      return;
     }
+    setMode('pick');
+    setName('');
+    setIcon(DEFAULT_ICON);
+    setSearch('');
+    setUndo(null);
   }, [visible]);
 
-  const labelFor = (category: Category) => {
-    const key = `category.${category.id}` as TranslationKey;
-    const translated = t(key);
-    return translated === key ? category.name : translated;
-  };
-
-  const add = async () => {
-    if (await onCreate(name, icon)) {
-      onClose();
+  const run = async (task: () => Promise<void>, fallback: TranslationKey) => {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await task();
+    } catch (error) {
+      showError(error, fallback);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const accent = kind === 'income' ? palette.income : palette.expense;
-  const accentSoft = kind === 'income' ? palette.incomeSoft : palette.expenseSoft;
-  const filteredCategories = categories.filter(category =>
-    labelFor(category).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+  const create = () => run(async () => {
+    const category = await createCategory(db, { name, icon, kind });
+    await onChanged();
+    onSelect(category.id);
+    onClose();
+  }, 'errors.categoryCreate');
+
+  const hide = (category: Category, recurring: number) => run(async () => {
+    const budgets = await hideCategory(db, category.id);
+    const label = categoryLabel(category, t);
+    setUndo({
+      id: category.id,
+      budgets,
+      message: t(recurring > 0 ? 'categories.removedRecurring' : 'categories.removed', { name: label }),
+    });
+    await onChanged();
+  }, 'errors.categoryUpdate');
+
+  const requestHide = async (category: Category) => {
+    try {
+      const usage = await getCategoryUsage(db, category.id);
+      if (usage.budgets === 0) {
+        await hide(category, usage.recurring);
+        return;
+      }
+      const label = categoryLabel(category, t);
+      Alert.alert(
+        t('categories.removeTitle', { name: label }),
+        [t('categories.removeBudgetBody'), usage.recurring > 0 ? t('categories.removeRecurringBody') : null]
+          .filter(Boolean).join('\n\n'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('categories.remove'), style: 'destructive', onPress: () => { hide(category, usage.recurring).catch(() => undefined); } },
+        ],
+      );
+    } catch (error) {
+      showError(error, 'errors.categoryUpdate');
+    }
+  };
+
+  const restore = (id: string, budgets: DirtyRaw[] = []) => run(async () => {
+    await restoreCategory(db, id, budgets);
+    setUndo(null);
+    await onChanged();
+  }, 'errors.categoryUpdate');
+
+  const editing = mode === 'edit';
+  const ordered = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+  const shown = ordered.filter(category =>
+    (!category.isHidden || (!editing && category.id === selectedId)) &&
+    (editing || fold(categoryLabel(category, t)).includes(fold(search))));
+  const removed = ordered.filter(category => category.isHidden);
+
+  const title = t(mode === 'create' ? 'categories.new' : editing ? 'categories.edit' : 'categories.title');
+  const headerButton = (label: string, testID: string, onPress: () => void) => (
+    <Pressable testID={testID} accessibilityRole="button" style={styles.headerButton} onPress={onPress}>
+      <Text style={styles.headerButtonText}>{label}</Text>
+    </Pressable>
   );
-  const renderCategory = (category: Category) => {
-    const selected = selectedId === category.id;
-    return (
-      <Pressable
-        key={category.id}
-        testID={`category-option-${category.id}`}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-        style={[styles.card, { borderColor: palette.border }, selected && { borderColor: palette.primary }]}
-        onPress={() => {
-          onSelect(category.id);
-          onClose();
-        }}>
-        <View style={[styles.cardIcon, { backgroundColor: selected ? palette.primarySoft : palette.faint }]}>
-          <CategoryIcon
-            id={category.id}
-            icon={category.icon}
-            color={selected ? palette.primary : palette.ink}
-            size={24}
+
+  const header = (
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">{title}</Text>
+        {mode === 'pick' ? (
+          <>
+            {headerButton(t('categories.create'), 'category-add', () => setMode('create'))}
+            {headerButton(t('plan.edit'), 'category-edit', () => setMode('edit'))}
+          </>
+        ) : headerButton(
+          t(editing ? 'categories.done' : 'common.cancel'),
+          'category-mode-done',
+          () => { setMode('pick'); setUndo(null); },
+        )}
+      </View>
+      {mode === 'pick' ? (
+        <View style={styles.search}>
+          <MaterialIcon name="search" color={palette.muted} size={24} />
+          <TextInput
+            testID="category-search"
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t('categories.search')}
+            accessibilityLabel={t('categories.search')}
+            placeholderTextColor={palette.muted}
+            style={styles.searchInput}
+            autoCorrect={false}
+            returnKeyType="search"
           />
         </View>
-        <Text style={[styles.cardText, { color: palette.ink }]} numberOfLines={1}>
-          {labelFor(category)}
-        </Text>
+      ) : null}
+      {editing ? <Text style={styles.hint}>{t('categories.editHint')}</Text> : null}
+    </View>
+  );
+
+  const snackbar = undo ? (
+    <View style={styles.snackbar} accessibilityLiveRegion="polite">
+      <Text style={styles.snackbarText}>{undo.message}</Text>
+      <Pressable
+        testID="category-undo"
+        accessibilityRole="button"
+        style={styles.headerButton}
+        onPress={() => restore(undo.id, undo.budgets)}>
+        <Text style={styles.snackbarAction}>{t('categories.undo')}</Text>
       </Pressable>
+    </View>
+  ) : null;
+
+  const tile = (category: Category, restoring = false) => {
+    const label = categoryLabel(category, t);
+    const removable = canHideCategory(category.id);
+    return (
+      <View key={category.id} style={styles.cell}>
+        <CategoryTile
+          testID={restoring ? `category-restore-${category.id}` : editing ? `category-remove-${category.id}` : `category-option-${category.id}`}
+          icon={categoryIconName(category.id, category.icon)}
+          label={label}
+          accessibilityLabel={restoring
+            ? t('categories.restoreA11y', { name: label })
+            : editing && removable ? t('categories.removeA11y', { name: label }) : label}
+          kind={kind}
+          selected={!editing && category.id === selectedId}
+          badge={restoring ? 'add' : editing && removable ? 'remove' : undefined}
+          dimmed={restoring}
+          disabled={busy || (editing && !restoring && !removable)}
+          onSurface
+          onPress={() => {
+            if (restoring) {
+              restore(category.id);
+            } else if (editing) {
+              requestHide(category);
+            } else {
+              onSelect(category.id);
+              onClose();
+            }
+          }}
+        />
+      </View>
     );
   };
 
@@ -94,165 +240,75 @@ export default function CategoryPickerModal({
     <SheetScaffold
       isOpen={visible}
       onClose={onClose}
-      title={
-        creating
-          ? t('entry.addCategory')
-          : kind === 'income'
-            ? t('entry.selectIncomeCategory')
-            : t('entry.selectCategory')
-      }
-      accent={accent}
-      accentSoft={accentSoft}
-      presentation={presentation}
-      pageHeaderMode="close"
+      title={title}
+      accent={palette.ink}
+      accentSoft={palette.surface}
       showSheetTitle={false}
-      fixedContent={
-        !creating ? (
-          <View style={styles.searchWrap}>
-            <TextInput
-              testID="category-search"
-              value={search}
-              onChangeText={setSearch}
-              placeholder={t('entry.searchCategory')}
-              placeholderTextColor={palette.muted}
-              style={[styles.input, { borderColor: palette.border, color: palette.ink }]}
-              autoCorrect={false}
-              returnKeyType="search"
-            />
-          </View>
-        ) : null
-      }
+      fixedContent={header}
+      footer={snackbar}
       scrollTestID="category-picker-list">
-      {creating ? (
+      {mode === 'create' ? (
         <View style={styles.body}>
           <TextInput
             testID="category-name"
-            style={[styles.input, { borderColor: palette.border, color: palette.ink }]}
+            style={styles.input}
             value={name}
             onChangeText={setName}
             placeholder={t('entry.categoryName')}
+            accessibilityLabel={t('entry.categoryName')}
             placeholderTextColor={palette.muted}
             maxLength={32}
             autoFocus
           />
-          <Text style={[styles.label, { color: palette.muted }]}>{t('entry.chooseIcon')}</Text>
+          <Text style={styles.section}>{t('entry.chooseIcon')}</Text>
           <View style={styles.iconGrid}>
-            {CATEGORY_ICON_OPTIONS.map(option => (
-              <Pressable
-                key={option}
-                testID={`category-icon-${option}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: icon === option }}
-                style={[
-                  styles.iconButton,
-                  { backgroundColor: icon === option ? palette.ink : palette.faint },
-                ]}
-                onPress={() => setIcon(option)}>
-                <CategoryIcon icon={option} color={icon === option ? palette.paper : palette.ink} size={20} />
-              </Pressable>
-            ))}
+            {CATEGORY_ICON_OPTIONS.map(option => {
+              const selected = icon === option;
+              return (
+                <Pressable
+                  key={option}
+                  testID={`category-icon-${option}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={option.replace(/_/g, ' ')}
+                  accessibilityState={{ selected }}
+                  style={[styles.iconButton, selected && { backgroundColor: kind === 'income' ? palette.income : palette.expense }]}
+                  onPress={() => setIcon(option)}>
+                  <MaterialIcon name={option} color={selected ? palette.onAction : palette.ink} size={24} />
+                </Pressable>
+              );
+            })}
           </View>
-          <View style={styles.actions}>
-            <Pressable
-              style={[styles.action, { backgroundColor: palette.faint }]}
-              onPress={() => setCreating(false)}>
-              <Text style={[styles.actionText, { color: palette.ink }]}>{t('common.cancel')}</Text>
-            </Pressable>
-            <Pressable
-              testID="category-create"
-              disabled={!name.trim()}
-              style={[styles.action, { backgroundColor: palette.primary }, !name.trim() && styles.disabled]}
-              onPress={add}>
-              <Text style={styles.primaryText}>{t('entry.addCategory')}</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            testID="category-create"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !name.trim() || busy }}
+            disabled={!name.trim() || busy}
+            style={[styles.primary, (!name.trim() || busy) && styles.disabled]}
+            onPress={create}>
+            <Text style={styles.primaryText}>{t('categories.createAction')}</Text>
+          </Pressable>
         </View>
       ) : (
         <View style={styles.body}>
-          {filteredCategories.length ? (
-            <>
-              <Text style={[styles.sectionTitle, { color: palette.ink }]}>{t('entry.popularCategories')}</Text>
-              <View style={styles.grid}>{filteredCategories.slice(0, 3).map(renderCategory)}</View>
-              <Text style={[styles.sectionTitle, { color: palette.ink }]}>{t('entry.allCategories')}</Text>
-              <View style={styles.grid}>{filteredCategories.slice(3).map(renderCategory)}</View>
-            </>
-          ) : (
-            <Text style={[styles.empty, { color: palette.muted }]}>{t('entry.noCategoriesFound')}</Text>
-          )}
-          <Pressable
-            testID="category-add"
-            style={[styles.addButton, { borderColor: palette.border }]}
-            onPress={() => setCreating(true)}>
-            <Text style={[styles.addText, { color: palette.primary }]}>{`＋ ${t('entry.addCategory')}`}</Text>
-          </Pressable>
+          {GROUPS.map(group => {
+            const items = shown.filter(category => categoryGroupOf(category.id) === group.id);
+            return items.length > 0 ? (
+              <View key={group.id}>
+                <Text style={styles.section}>{t(group.label)}</Text>
+                <View style={styles.grid}>{items.map(category => tile(category))}</View>
+              </View>
+            ) : null;
+          })}
+          {!editing && shown.length === 0 ? <Text style={styles.empty}>{t('categories.notFound')}</Text> : null}
+          {editing && removed.length > 0 ? (
+            <View style={styles.removed}>
+              <Text style={styles.removedTitle}>{t('categories.removedTitle')}</Text>
+              <Text style={styles.removedHint}>{t('categories.removedHint')}</Text>
+              <View style={styles.grid}>{removed.map(category => tile(category, true))}</View>
+            </View>
+          ) : null}
         </View>
       )}
     </SheetScaffold>
   );
 }
-
-const styles = StyleSheet.create({
-  searchWrap: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  body: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.lg },
-  row: {
-    minHeight: 48,
-    borderRadius: radius.action,
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.lg,
-  },
-  rowText: { fontSize: type.bodySize, fontWeight: '600' },
-  sectionTitle: { fontSize: type.bodySize, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.md },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  card: {
-    width: '31.5%',
-    minHeight: 108,
-    borderWidth: 1,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    gap: spacing.sm,
-  },
-  cardIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  cardText: { fontSize: type.metaSize, fontWeight: '600' },
-  empty: { textAlign: 'center', paddingVertical: spacing.xl, fontSize: type.bodySize },
-  addButton: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: radius.action,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.md,
-  },
-  addText: { fontSize: type.bodySize, fontWeight: '700' },
-  input: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: radius.action,
-    paddingHorizontal: spacing.lg,
-    fontSize: type.bodySize,
-  },
-  label: {
-    fontSize: type.metaSize,
-    fontWeight: '700',
-    marginTop: spacing.lg,
-    marginBottom: spacing.md,
-    textTransform: 'uppercase',
-  },
-  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.action,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xl },
-  action: { flex: 1, minHeight: 44, borderRadius: radius.action, alignItems: 'center', justifyContent: 'center' },
-  actionText: { fontSize: type.bodySize, fontWeight: '700' },
-  primaryText: { color: '#FFF', fontSize: type.bodySize, fontWeight: '700' },
-  disabled: { opacity: 0.45 },
-});

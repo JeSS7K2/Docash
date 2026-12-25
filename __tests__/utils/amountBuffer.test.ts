@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { applyKey, INITIAL_BUFFER, normalizeBuffer, type NumpadKey } from '../../src/utils/amountBuffer';
 
 function typeAll(keys: NumpadKey[]): string {
-  return keys.reduce(applyKey, INITIAL_BUFFER);
+  return keys.reduce<string>((buffer, key) => applyKey(buffer, key), INITIAL_BUFFER);
 }
 
 describe('applyKey', () => {
@@ -20,6 +20,11 @@ describe('applyKey', () => {
     expect(typeAll(['.', '5'])).toBe('0.5');
     expect(typeAll(['1', '.', '2', '5', '9'])).toBe('1.25');
     expect(typeAll(['1', '.', '.'])).toBe('1.');
+  });
+
+  it('respects the decimals of the captured currency', () => {
+    expect(applyKey('10', '.', 0)).toBe('10');
+    expect(applyKey('1.25', '9', 3)).toBe('1.259');
   });
 
   it('deletes back to zero', () => {

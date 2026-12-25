@@ -16,7 +16,7 @@ import { displayEquivalent, rateAgeLabel } from '../../utils/budgetDisplay';
 import { useSettings } from '../../state/useSettings';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import { usePalette, useThemedStyles } from '../../theme';
-import { CategoryIcon } from '../icons';
+import { CategoryIcon, MaterialIcon } from '../icons';
 import BudgetConfigSheet from './BudgetConfigSheet';
 import GoalsConfigSheet from './GoalsConfigSheet';
 import SheetScaffold from './SheetScaffold';
@@ -27,13 +27,14 @@ import { useToast } from '../Toast';
 interface BudgetsSheetProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenSettings?: () => void;
   db: Database;
-  presentation?: 'sheet' | 'page';
+  /** `embedded`: dentro de Plan, que ya pone barra y pestañas y elige `section`. */
+  presentation?: 'sheet' | 'embedded';
+  section?: 'budgets' | 'goals';
 }
 
 /** Lista de presupuestos con alcance D-11; se configura en un modal dedicado. */
-export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, presentation = 'sheet' }: BudgetsSheetProps) {
+export default function BudgetsSheet({ isOpen, onClose, db, presentation = 'sheet', section }: BudgetsSheetProps) {
   const ui = useThemedStyles(makeSheetUi);
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
@@ -49,7 +50,8 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
   const [configScope, setConfigScope] = useState<BudgetScope | null>(null);
   const [goals, setGoals] = useState<{ goal: Goal; progress: number }[]>([]);
   const [goalConfigOpen, setGoalConfigOpen] = useState(false);
-  const [view, setView] = useState<'budgets' | 'goals'>('budgets');
+  const [ownView, setView] = useState<'budgets' | 'goals'>('budgets');
+  const view = section ?? ownView;
 
   const fmt = (cents: number, currency: string) => formatCents(cents, currency, intl, currencyScale(currency));
   const fmtEquivalent = (cents: number, eq: NonNullable<ReturnType<typeof displayEquivalent>>) => {
@@ -67,6 +69,13 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
         return acc;
       }, {}),
   ).map(([currency, values]) => ({ currency, cents: sumSafeCents(values) }));
+
+  const categoryLabel = (cat: Category) => {
+    const key = `category.${cat.id}` as TranslationKey;
+    const translated = t(key);
+    return translated === key ? cat.name : translated;
+  };
+  const unlimited = cats.filter(cat => !cat.isHidden && !budgets.some(b => b.categoryId === cat.id));
 
   const planTabs = (
     <Box style={styles.segmentRow}>
@@ -129,16 +138,14 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
   return (
     <>
       <SheetScaffold
-        isOpen={isOpen && !(presentation === 'page' && (configCat !== null || goalConfigOpen))}
+        isOpen={isOpen}
         onClose={onClose}
         title={t('plan.title')}
         accent={palette.budget}
         accentSoft={palette.budgetSoft}
         closeTestID="budgets-close"
         presentation={presentation}
-        pageHeaderMode={presentation === 'page' ? 'settings' : 'back'}
-        onOpenSettings={onOpenSettings}
-        fixedContent={planTabs}>
+        fixedContent={section ? undefined : planTabs}>
         <Box style={ui.body}>
           {view === 'budgets' ? (
             <>
@@ -156,30 +163,8 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
                 <Text style={styles.totalNote}>{t('plan.budgetNote')}</Text>
               </Box>
               {cats.map(cat => {
-                const key = `category.${cat.id}` as TranslationKey;
-                const translated = t(key);
-                const label = translated === key ? cat.name : translated;
+                const label = categoryLabel(cat);
                 const mine = budgets.filter(b => b.categoryId === cat.id);
-                if (mine.length === 0) {
-                  return (
-                    <Pressable
-                      key={cat.id}
-                      testID={`budget-row-${cat.id}`}
-                      style={styles.budgetCard}
-                      accessibilityLabel={`${label}: ${t('budgets.setBudget')}`}
-                      onPress={() => {
-                        setConfigScope(null);
-                        setConfigCat(cat);
-                      }}>
-                      <CategoryIcon id={cat.id} icon={cat.icon} color={palette.ink} size={20} />
-                      <Box style={ui.spacer}>
-                        <Text style={ui.rowTitle}>{label}</Text>
-                        <Text style={ui.rowMeta}>{t('budgets.setBudget')}</Text>
-                      </Box>
-                      <Text style={styles.editText}>{`${t('plan.edit')} ›`}</Text>
-                    </Pressable>
-                  );
-                }
                 return mine.map(budget => {
                   const sp = spent[budget.id] ?? 0;
                   const b = budget.amountCents;
@@ -236,6 +221,29 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
                   );
                 });
               })}
+              {unlimited.length > 0 ? (
+                <>
+                  <Text style={styles.unlimitedTitle}>{t('budgets.unlimited')}</Text>
+                  <Box style={styles.unlimitedChips}>
+                    {unlimited.map(cat => (
+                      <Pressable
+                        key={cat.id}
+                        testID={`budget-row-${cat.id}`}
+                        style={styles.unlimitedChip}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${categoryLabel(cat)}: ${t('budgets.setBudget')}`}
+                        hitSlop={6}
+                        onPress={() => {
+                          setConfigScope(null);
+                          setConfigCat(cat);
+                        }}>
+                        <MaterialIcon name="add" color={palette.primary} size={18} />
+                        <Text style={styles.unlimitedText}>{categoryLabel(cat)}</Text>
+                      </Pressable>
+                    ))}
+                  </Box>
+                </>
+              ) : null}
             </>
           ) : (
             <>
@@ -319,7 +327,7 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
         category={configCat}
         initialScope={configScope}
         db={db}
-        presentation={presentation}
+        presentation="sheet"
         onClose={() => {
           setConfigCat(null);
           setConfigScope(null);
@@ -329,7 +337,7 @@ export default function BudgetsSheet({ isOpen, onClose, onOpenSettings, db, pres
       <GoalsConfigSheet
         isOpen={goalConfigOpen}
         db={db}
-        presentation={presentation}
+        presentation="sheet"
         onClose={() => {
           setGoalConfigOpen(false);
           load().catch(error => showError(error, 'errors.budgetsLoad'));

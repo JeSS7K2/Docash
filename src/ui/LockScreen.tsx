@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, SafeAreaView, Text, View } from 'react-native';
+import AppLogo from './AppLogo';
 import Numpad from './components/Numpad';
 import { verifyPin } from '../security/pin';
 import {
@@ -123,6 +124,7 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
 
   return (
     <SafeAreaView style={styles.root}>
+      <AppLogo size={72} />
       <Text style={styles.title}>{t('security.enterPin')}</Text>
       <View style={styles.dots}>
         {Array.from({ length: PIN_LENGTH }, (_, i) => (
@@ -130,7 +132,7 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
         ))}
       </View>
       {error || lockedOut ? <Text style={styles.error}>{t('security.wrongPin')}</Text> : null}
-      <Numpad onKey={onKey} showDecimal={false} />
+      <View style={styles.numpad}><Numpad onKey={onKey} showDecimal={false} /></View>
       {biometricEnabled ? (
         <Pressable style={styles.biometric} disabled={!appActive} onPress={tryBiometric}>
           <Text style={styles.biometricText}>{t('security.biometrics')}</Text>

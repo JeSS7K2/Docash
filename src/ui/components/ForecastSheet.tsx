@@ -30,6 +30,8 @@ export interface ForecastSheetProps {
    * Vacío = todas las cuentas visibles. Nunca se mezclan divisas.
    */
   accountIds: string[];
+  /** `embedded`: dentro de la pestaña Análisis. */
+  presentation?: 'page' | 'embedded';
 }
 
 type ScopeError = 'load' | 'mixedCurrency' | 'noAccounts';
@@ -79,7 +81,7 @@ function recommendationValue(
  * pantalla: proyección 7/30/90/180/365 con supuestos visibles y score
  * versionado, nunca convertido en movimientos.
  */
-export default function ForecastSheet({ db, visible, onClose, accountIds }: ForecastSheetProps) {
+export default function ForecastSheet({ db, visible, onClose, accountIds, presentation = 'page' }: ForecastSheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { locale } = useTranslation();
@@ -215,7 +217,7 @@ export default function ForecastSheet({ db, visible, onClose, accountIds }: Fore
       title={tc('forecast.title')}
       accent={palette.primary}
       accentSoft={palette.primarySoft}
-      presentation="page"
+      presentation={presentation}
       pageHeaderMode="back"
       closeTestID="forecast-close"
       scrollTestID="forecast-scroll">

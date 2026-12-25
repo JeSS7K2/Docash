@@ -8,7 +8,7 @@ import { usePalette, useThemedStyles } from '../theme';
 import { intlLocale } from '../i18n';
 import { formatCents } from '../utils/currency';
 import { formatDateTime } from '../utils/format';
-import { CategoryIcon } from './icons';
+import { CategoryIcon, MaterialIcon } from './icons';
 import { makeStyles } from './TxRow.styles';
 
 export interface TxRowData {
@@ -64,8 +64,10 @@ function TxRow({ row, onPress, onDelete }: TxRowProps) {
       testID={`tx-row-${row.id}`}
       accessibilityRole="button"
       onPress={onPress ? () => onPress(row.id) : undefined}>
-      <View style={[styles.iconWrap, row.kind === 'income' ? styles.iconIncome : styles.iconExpense]}>
-        <CategoryIcon id={row.categoryId} icon={row.icon} color={amountColor} size={22} />
+      <View style={[styles.iconWrap, row.kind === 'income' ? styles.iconIncome : row.kind === 'transfer' ? styles.iconTransfer : styles.iconExpense]}>
+        {row.kind === 'transfer'
+          ? <MaterialIcon name="sync_alt" color={amountColor} size={22} />
+          : <CategoryIcon id={row.categoryId} icon={row.icon} color={amountColor} size={22} />}
       </View>
       <View style={styles.meta}>
         <Text style={styles.title} numberOfLines={1}>

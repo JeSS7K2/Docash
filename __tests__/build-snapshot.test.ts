@@ -36,7 +36,7 @@ describe('buildWidgetSnapshot account scope', () => {
     await db.write(async () => {
       await eur.update(row => { row.currency = 'EUR'; });
     });
-    const when = new Date(2026, 11, 24, 12).getTime();
+    const when = Date.now();
     await createTransaction(db, { accountId: 'acc_cash', categoryId: 'cat_salary', kind: 'income', amountCents: 500, occurredOn: when });
     await createTransaction(db, { accountId: usd.id, categoryId: 'cat_salary', kind: 'income', amountCents: 700, occurredOn: when });
     await createTransaction(db, { accountId: eur.id, categoryId: 'cat_salary', kind: 'income', amountCents: 1900, occurredOn: when });

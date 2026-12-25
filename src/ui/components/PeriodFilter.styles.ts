@@ -32,5 +32,5 @@ export const makeStyles = (c: Palette) =>
     },
     chipActive: { backgroundColor: c.primary },
     chipText: { fontSize: type.metaSize, color: c.ink },
-    chipTextActive: { color: '#FFFFFF' },
+    chipTextActive: { color: c.onAction },
   });

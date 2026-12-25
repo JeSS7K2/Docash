@@ -5,7 +5,7 @@ import { GluestackUIProvider } from '@gluestack-ui/themed';
 import { gluestackUIConfig } from '@gluestack-ui/config';
 import { DatabaseProvider } from '@nozbe/watermelondb/DatabaseProvider';
 import { database } from './src/db/database';
-import { useThemeName } from './src/theme';
+import { usePalette, useThemeName } from './src/theme';
 import { useSettings } from './src/state/useSettings';
 import { useQuickAdd } from './src/state/useQuickAdd';
 import type { EntryKind } from './src/db/operations';
@@ -15,6 +15,7 @@ import { ToastProvider } from './src/ui/Toast';
 
 function Root(): React.JSX.Element {
   const theme = useThemeName();
+  const palette = usePalette();
   const securityEnabled = useSettings(s => s.securityEnabled);
   const [unlocked, setUnlocked] = useState(false);
   const unlockedRef = useRef(false);
@@ -67,7 +68,10 @@ function Root(): React.JSX.Element {
 
   return (
     <GluestackUIProvider config={gluestackUIConfig} colorMode={theme}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
+      <StatusBar
+        barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
+        backgroundColor={palette.paper}
+      />
       <ToastProvider>
         <DatabaseProvider database={database}>
           {locked ? <LockScreen onUnlock={() => setUnlocked(true)} /> : <HomeScreen />}

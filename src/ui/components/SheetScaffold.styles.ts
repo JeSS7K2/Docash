@@ -5,15 +5,12 @@ export const makeStyles = (c: Palette) =>
   StyleSheet.create({
     page: { flex: 1 },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay },
-    pageHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.sm },
-    pageTitle: { fontSize: 20, lineHeight: 24, fontWeight: '800' },
-    pageBack: { fontSize: 15, fontWeight: '700' },
-    pageHeaderSlot: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
     pageScroll: { paddingBottom: 16 },
+    embeddedScroll: { paddingTop: 16, paddingBottom: 16 },
     content: {
-      backgroundColor: c.paper,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
+      backgroundColor: c.surface,
+      borderTopLeftRadius: 28,
+      borderTopRightRadius: 28,
       paddingTop: spacing.lg,
       paddingBottom: spacing.xl,
       maxHeight: '92%',
@@ -27,9 +24,10 @@ export const makeStyles = (c: Palette) =>
     dragHandle: { width: '100%', alignItems: 'center' },
     scrollBody: { paddingBottom: spacing.md },
     accentBar: {
-      width: 44,
+      width: 32,
       height: 4,
       borderRadius: 2,
+      backgroundColor: c.muted,
       alignSelf: 'center',
       marginBottom: spacing.md,
     },
@@ -44,10 +42,4 @@ export const makeStyles = (c: Palette) =>
       borderRadius: radius.action,
     },
     title: { fontSize: 16, fontWeight: '800' },
-    iconButton: {
-      minWidth: 44,
-      minHeight: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
   });

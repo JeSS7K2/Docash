@@ -18,6 +18,8 @@ export default class Category extends Model {
   @text('kind') kind!: CategoryKind;
   @field('sort_order') sortOrder!: number;
   @field('is_system') isSystem!: boolean;
+  /** Quitada de las listas; sigue existiendo para historial y recurrentes. */
+  @field('is_hidden') isHidden!: boolean | null;
 
   @children('transactions') transactions!: Transaction[];
 }

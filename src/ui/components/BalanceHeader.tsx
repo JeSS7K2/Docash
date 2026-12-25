@@ -38,11 +38,11 @@ export default function BalanceHeader({ balanceCents, accountName, accountId, ac
         </Text>
       </Box>
       <Pressable disabled={!onPressAccount} testID={onPressAccount ? 'account-selector' : undefined} accessibilityRole={onPressAccount ? 'button' : undefined} accessibilityLabel={onPressAccount ? t('accounts.select.named', { name: accountName }) : undefined} style={[styles.account, variant === 'hero' && styles.heroAccount, onPressAccount && styles.accountTouchable]} onPress={onPressAccount}>
-        <AccountIcon id={accountId} icon={accountIcon} color={variant === 'hero' ? '#FFFFFF' : palette.muted} size={variant === 'hero' ? 28 : 16} />
+        <AccountIcon id={accountId} icon={accountIcon} color={variant === 'hero' ? palette.onAction : palette.muted} size={variant === 'hero' ? 28 : 16} />
         <Text style={[styles.accountName, variant === 'hero' && styles.heroMuted]} testID="account-name" numberOfLines={1}>
           {accountName}
         </Text>
-        {variant === 'hero' ? <ChevronRight width={22} height={22} color="#FFFFFF" strokeWidth={2} /> : null}
+        {variant === 'hero' ? <ChevronRight width={22} height={22} color={palette.onAction} strokeWidth={2} /> : null}
       </Pressable>
     </Box>
   );

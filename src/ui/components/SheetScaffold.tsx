@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BackHandler, Pressable, ScrollView, Text as NativeText, View } from 'react-native';
+import { BackHandler, ScrollView, View } from 'react-native';
 import {
   Actionsheet,
   ActionsheetBackdrop,
@@ -15,10 +15,9 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { X } from 'react-native-feather';
 import { usePalette, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../i18n';
-import { Icon } from '../icons';
+import TopBar, { type TopBarAction } from './TopBar';
 import { makeStyles } from './SheetScaffold.styles';
 
 interface SheetScaffoldProps {
@@ -33,9 +32,13 @@ interface SheetScaffoldProps {
   fixedContent?: React.ReactNode;
   closeTestID?: string;
   scrollTestID?: string;
-  presentation?: 'sheet' | 'page';
-  pageHeaderMode?: 'back' | 'close' | 'settings';
-  onOpenSettings?: () => void;
+  /** `embedded`: solo el contenido, dentro de una pestaña que ya tiene su barra. */
+  presentation?: 'sheet' | 'page' | 'embedded';
+  pageHeaderMode?: 'back' | 'close';
+  /** Acciones a la derecha de la barra (solo `page`). */
+  headerActions?: TopBarAction[];
+  /** Zona fija bajo el contenido, fuera del desplazamiento. */
+  footer?: React.ReactNode;
   showSheetTitle?: boolean;
 }
 
@@ -55,7 +58,8 @@ export default function SheetScaffold({
   closeTestID,
   presentation = 'sheet',
   pageHeaderMode = 'back',
-  onOpenSettings,
+  headerActions,
+  footer,
   showSheetTitle = true,
 }: SheetScaffoldProps) {
   const styles = useThemedStyles(makeStyles);
@@ -87,8 +91,23 @@ export default function SheetScaffold({
     transform: [{ translateY: (1 - pageProgress.value) * 16 }],
   }));
 
-  if (presentation === 'page' && !isOpen) {
+  if (presentation !== 'sheet' && !isOpen) {
     return null;
+  }
+
+  if (presentation === 'embedded') {
+    return (
+      <View style={[styles.page, { backgroundColor: palette.paper }]}>
+        {fixedContent}
+        <ScrollView
+          testID={scrollTestID}
+          contentContainerStyle={styles.embeddedScroll}
+          keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+        {footer}
+      </View>
+    );
   }
 
   if (presentation === 'page') {
@@ -96,37 +115,16 @@ export default function SheetScaffold({
       <Animated.View
         style={[styles.page, pageAnim, { backgroundColor: palette.paper }]}
       >
-        <View style={styles.pageHeader}>
-          {pageHeaderMode === 'settings' ? <View style={styles.pageHeaderSlot} /> : pageHeaderMode === 'close' ? (
-            <Pressable
-              testID={closeTestID}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close')}
-              style={styles.pageHeaderSlot}
-              onPress={onClose}>
-              <X width={24} height={24} color={palette.ink} strokeWidth={2.2} />
-            </Pressable>
-          ) : null}
-          <NativeText style={[styles.pageTitle, { color: palette.ink }]}>{title}</NativeText>
-          {pageHeaderMode === 'settings' ? (
-            <Pressable
-              testID="open-settings"
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.open')}
-              style={styles.pageHeaderSlot}
-              onPress={onOpenSettings}>
-              <Icon name="Settings" color={palette.ink} size={28} strokeWidth={2.2} />
-            </Pressable>
-          ) : pageHeaderMode === 'close' ? <View style={styles.pageHeaderSlot} /> : (
-            <Pressable
-              testID={closeTestID}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.back')}
-              onPress={onClose}>
-              <NativeText style={[styles.pageBack, { color: palette.muted }]}>{`‹ ${t('common.back')}`}</NativeText>
-            </Pressable>
-          )}
-        </View>
+        <TopBar
+          title={title}
+          navigation={{
+            icon: pageHeaderMode === 'close' ? 'close' : 'arrow_back',
+            label: t(pageHeaderMode === 'close' ? 'common.close' : 'common.back'),
+            testID: closeTestID ?? 'page-close',
+            onPress: onClose,
+          }}
+          actions={headerActions}
+        />
         {fixedContent}
         <ScrollView
           testID={scrollTestID}
@@ -134,6 +132,7 @@ export default function SheetScaffold({
           keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
+        {footer}
       </Animated.View>
     );
   }
@@ -146,7 +145,7 @@ export default function SheetScaffold({
       />
       <ActionsheetContent style={styles.content}>
         <ActionsheetDragIndicatorWrapper style={styles.dragHandle}>
-          <ActionsheetDragIndicator style={[styles.accentBar, { backgroundColor: accent }]} />
+          <ActionsheetDragIndicator style={styles.accentBar} />
         </ActionsheetDragIndicatorWrapper>
         {showSheetTitle ? (
           <View>
@@ -162,6 +161,7 @@ export default function SheetScaffold({
             keyboardShouldPersistTaps="handled">
             {children}
           </ActionsheetScrollView>
+          {footer}
       </ActionsheetContent>
     </Actionsheet>
   );

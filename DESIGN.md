@@ -8,7 +8,8 @@ Este documento describe la interfaz Android que existe y fija reglas para su evo
 2. **Acciones agrupadas por intención.** La navegación persistente va abajo; registrar movimiento y ajustes tienen entradas reconocibles. No añadir tarjetas anidadas ni controles decorativos.
 3. **Etiquetas persistentes.** Los campos conservan una etiqueta visible aunque tengan placeholder.
 4. **Accesibilidad de entrada.** Objetivos táctiles de al menos 48 dp, nombres hablados localizados, estados seleccionados/inhabilitados expuestos y uso completo con lector de pantalla. El color nunca es el único indicador.
-5. **Iconografía Feather.** Usar `src/ui/icons.tsx`/`react-native-feather`; no usar emojis como iconos de interfaz.
+5. **Material 3 en Android.** Barras, pestañas, chips, hojas y botones siguen Material 3. Iconografía Material Symbols Rounded vía `MaterialIcon`/`CategoryIcon` (`src/ui/icons.tsx`); Feather solo queda en pantallas aún sin migrar. No usar emojis como iconos de interfaz.
+7. **Gasto rojo, ingreso verde.** Siempre, con signo − o +. Rebasar un presupuesto no es un gasto: usa otro tono.
 6. **Local-first e i18n.** Las tareas financieras principales no dependen de red. Toda pantalla admite inglés/español y tema claro/oscuro.
 
 ## Tokens y estilo
@@ -17,16 +18,24 @@ Consumir la paleta mediante `usePalette()` y estilos con `useThemedStyles(makeSt
 
 | Rol | Claro actual | Oscuro actual |
 |---|---|---|
-| `paper` | `#FFFFFF` | `#121417` |
+| `paper` | `#F7F9FC` | `#0F1216` |
 | `ink` | `#0D1A33` | `#F2F4F7` |
-| `muted` | `#64738A` | `#9AA3AF` |
-| `faint` | `#F4F7FA` | `#1E232B` |
+| `muted` | `#525F73` | `#A9B2BE` |
+| `faint` | `#EBF0F7` | `#1A1F27` |
+| `surface` | `#FFFFFF` | `#1A1F27` |
+| `raised` | `#E3E9F2` | `#2A313C` |
 | `track` | `#E4EAF2` | `#2A2F38` |
-| `primary` | `#0D70E8` | `#4D9CFF` |
-| `expense` | `#D32F2F` | `#FF6B6B` |
-| `income` | `#2E7D32` | `#4ADE80` |
-| `transfer` | `#546E7A` | `#94A3B8` |
-| `border` | `#E8EAF0` | `#2A2F38` |
+| `primary` | `#0D62D0` | `#4D9CFF` |
+| `primarySoft` | `#D6E6FF` | `#183A61` |
+| `expense` | `#C62828` | `#FF7B7B` |
+| `expenseSoft` | `#FCE3E3` | `#3D1C1F` |
+| `income` | `#1B7534` | `#4ADE80` |
+| `incomeSoft` | `#DDF3E2` | `#12301D` |
+| `onAction` | `#FFFFFF` | `#06182F` |
+| `outline` | `#C6CEDA` | `#3A424E` |
+| `border` | `#DCE3EC` | `#2A313C` |
+
+`surface` es el fondo de hojas y barra inferior; `raised`, el de los controles sobre ella. Sobre `primary`, `expense` o `income` el texto usa siempre `onAction` (oscuro en tema oscuro).
 
 `budget` y `recurring` tienen ahora los mismos valores que `primary`. No afirmar acentos distintos hasta que el token se implemente. `overlay` es rgba por tema. Componentes deben usar tintes semánticos existentes (`expenseSoft`, `incomeSoft`, `primarySoft`) y evitar literales; en Home hay fondos literales que se deben migrar cuando se toque ese componente.
 
@@ -34,33 +43,39 @@ Tipografía del sistema. Tokens: saldo 34/800; título de fila 15/600; cuerpo 13
 
 ## Navegación y pantallas actuales
 
-`HomeScreen` presenta cuatro tabs inferiores: **Inicio**, **Movimientos**, **Plan** (Budgets) y **Recurrentes**. El tab actual usa icono Feather, color y fondo primario suave; conserva el label. Plan y Recurrentes se presentan como páginas, aunque sus componentes conservan nombres `*Sheet`. Los cambios entre tabs usan una transición breve. Ajustes se abre desde TopBar en cada pantalla.
+`HomeScreen` presenta cuatro destinos (`BottomNav`): **Inicio**, **Movimientos**, **Plan** y **Análisis**. Plan reúne Presupuestos, Metas y Recurrentes en pestañas (`PlanScreen`); Análisis reúne Resumen y Previsión, con exportar en la barra (`AnalysisScreen`). El botón flotante **Anotar** (`AddFab`) está en Inicio y Movimientos. Ajustes se abre solo desde Inicio. Atrás desde otro destino vuelve a Inicio. Calendario y Suscripciones se abren desde Plan › Recurrentes a pantalla completa.
+
+El logo (`AppLogo`) aparece junto al nombre en la barra de Inicio, en la pantalla de carga y en la de bloqueo. No se repite en las demás pantallas.
 
 ### Inicio
 
-Orden actual: `TopBar` con logo/nombre y ajustes; bloque de balance de acento primario con balance, moneda de display y nombre de la primera cuenta; acción `EntryActions` para registrar gasto; etiqueta del periodo; resúmenes de ingreso/gasto del periodo; carrusel de flujo/plan/recurrentes y, si hay datos, racha; tres movimientos recientes y acceso a ver todos. El carrusel admite swipe y autoavance cada 10 segundos; sus puntos son indicadores visuales, no controles.
+Orden actual: `TopBar` con logo, nombre y ajustes; bloque de balance de acento primario con balance, moneda de display y nombre de la primera cuenta; etiqueta del periodo; resúmenes de ingreso/gasto del periodo; carrusel de flujo/plan/recurrentes y, si hay datos, racha; tres movimientos recientes y acceso a ver todos. El carrusel admite swipe y autoavance cada 10 segundos; sus puntos son indicadores visuales, no controles.
 
-El balance y la fila de cuenta parecen seleccionables por su chevron, pero actualmente `BalanceHeader` no recibe acción. No hay selector de cuenta/consolidado. `EntryActions` expone una acción de registrar gasto; el formulario permite cambiar a ingreso. No describir aquí una segunda FAB ni selector existente. La acción no debe ocultar el estado elegido ni preceder a la definición de cuentas.
+El balance y la fila de cuenta parecen seleccionables por su chevron, pero actualmente `BalanceHeader` no recibe acción. El formulario de registro permite cambiar a ingreso o transferencia. La acción no debe ocultar el estado elegido ni preceder a la definición de cuentas.
 
 ### Movimientos
 
 Incluye TopBar, `PeriodFilter` (día/semana/mes/año/todo, navegación anterior/siguiente con límite inferior), búsqueda de texto, filtros todos/ingresos/gastos, lista de `TxRow`, registro y resumen. Las filas permiten editar y deslizar para borrar con confirmación. La consulta visible tiene límite de 100 filas; el filtro UI opera sobre ese conjunto, no es paginación ni búsqueda de todo el historial.
 
-### Plan y Recurrentes
+### Plan
 
-Plan muestra la gestión de presupuestos. Recurrentes muestra reglas y ocurrencias gestionadas por su pantalla. El cierre de estas páginas vuelve a Inicio. Mantener acciones de alta/edición/eliminación localizadas, estados vacíos claros y confirmación para operaciones destructivas.
+Presupuestos muestra primero las categorías con límite y agrupa el resto como chips en «Sin límite». Mantener acciones de alta/edición/eliminación localizadas, estados vacíos claros y confirmación para operaciones destructivas.
+
+### Categorías
+
+El registro enseña las cuatro más usadas y «Ver más». La lista completa (`CategoryPickerModal`) agrupa las precargadas, busca, crea y edita. Quitar una categoría la oculta (`is_hidden`), nunca la borra: el historial no cambia y sus pagos recurrentes se siguen anotando, y la app lo dice al quitarla. Si tiene presupuesto se pide confirmación porque el presupuesto se elimina. Siempre se puede deshacer o recuperar desde «Quitadas». «Otros» y «Extra» no se pueden quitar.
 
 ### Ajustes y formularios
 
 `TopBar` conduce a `SettingsSheet` en presentación de página. Ajustes tiene páginas internas de apariencia, moneda de visualización, privacidad, notificaciones, rachas y backup/importación. Incluye tema, idioma, sonidos, PIN/biometría y copia/restauración. La moneda seleccionable actual solo es USD/EUR y modifica display; la UI de conversión FX está oculta. No inferir conversión contable real de ese ajuste.
 
-`EntrySheet` se abre como página de registro/edición con acento gasto o ingreso; muestra tipo, importe con moneda de display, categoría, fecha, cuenta actual informativa, nota, repetición y guardar. La cuenta se obtiene actualmente como primera cuenta y no se puede cambiar aquí. Edición permite borrar con confirmación. Crear regla recurrente enlaza a `RecurringSheet`. Categorías de ingreso son Salary y Extra.
+`EntrySheet` se abre como página: tipo (gasto, ingreso, transferir), importe con signo y color, divisa, categorías, nota, y chips de fecha, cuenta y repetición. El teclado numérico propio (`Numpad`) y Guardar quedan fijos abajo; el del sistema lo sustituye al escribir la nota o la tasa. Al editar, borrar está en la barra y pide confirmación.
 
 ## Sheets y componentes
 
 Los flujos presentados como hoja usan `SheetScaffold`: acento, título cuando corresponde, cierre, backdrop, gesto/atrás y desplazamiento. El componente también soporta presentación de página con encabezado y botón atrás/cerrar. Usar acento semántico de gasto/ingreso/primario/presupuesto/recurrente donde el token exista; no dar por hecho que los acentos de presupuesto y recurrente ya difieren.
 
-Reutilizar componentes actuales: `TopBar`, `BalanceHeader`, `EntryActions`, `PeriodFilter`, `TxRow`, `HomeCarousel`, `FlowChart`, `BudgetsSheet`, `RecurringSheet`, `EntrySheet`, `SettingsSheet`, `SheetScaffold`, `PinForm`, `LockScreen` y componentes de racha. Utilizar `src/ui/icons.tsx` para Feather. No duplicar controles con apariencia o comportamiento divergente.
+Reutilizar componentes actuales: `TopBar`, `BottomNav`, `AddFab`, `PrimaryTabs`, `CategoryTile`, `Numpad`, `BalanceHeader`, `PeriodFilter`, `TxRow`, `HomeCarousel`, `FlowChart`, `BudgetsSheet`, `RecurringSheet`, `EntrySheet`, `SettingsSheet`, `SheetScaffold`, `PinForm`, `LockScreen` y componentes de racha. No duplicar controles con apariencia o comportamiento divergente.
 
 ## Accesibilidad comprobable
 

@@ -1,0 +1,39 @@
+appId: com.docash.e2e
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- tapOn:
+    id: fab-expense
+- tapOn:
+    id: category-select
+- tapOn:
+    id: category-edit
+- scrollUntilVisible:
+    element:
+      id: category-remove-cat_pets
+- tapOn:
+    id: category-remove-cat_pets
+- extendedWaitUntil:
+    visible:
+      id: category-undo
+    timeout: 10000
+- tapOn:
+    id: category-mode-done
+- assertNotVisible:
+    id: category-option-cat_pets
+- scrollUntilVisible:
+    element:
+      id: category-option-cat_taxi
+- tapOn:
+    id: category-option-cat_taxi
+- tapOn:
+    id: num-7
+- tapOn:
+    id: entry-submit
+- extendedWaitUntil:
+    visible: '-\$7\.00'
+    timeout: 10000

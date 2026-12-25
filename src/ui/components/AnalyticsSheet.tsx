@@ -51,6 +51,8 @@ export interface AnalyticsSheetProps {
   /** Cuenta enfocada (opcional); null = todas las cuentas visibles. */
   accountId?: string | null;
   accountIds?: string[];
+  /** `embedded`: dentro de la pestaña Análisis. */
+  presentation?: 'page' | 'embedded';
 }
 
 /** Barras Skia del periodo actual contra el anterior, por métrica. */
@@ -152,7 +154,7 @@ function CompareBarsImpl({
 }
 
 /** Contrato de integración: props db/visible/onClose/accountId; Astra lo monta en Home. */
-export default function AnalyticsSheet({ db, visible, onClose, accountId = null, accountIds }: AnalyticsSheetProps) {
+export default function AnalyticsSheet({ db, visible, onClose, accountId = null, accountIds, presentation = 'page' }: AnalyticsSheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { locale } = useTranslation();
@@ -309,7 +311,7 @@ export default function AnalyticsSheet({ db, visible, onClose, accountId = null,
       title={ta('analytics.title')}
       accent={palette.budget}
       accentSoft={palette.budgetSoft}
-      presentation="page"
+      presentation={presentation}
       pageHeaderMode="back"
       closeTestID="analytics-close"
       scrollTestID="analytics-scroll">

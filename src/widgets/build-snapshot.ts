@@ -102,7 +102,7 @@ export async function buildWidgetSnapshot(db: Database, dark = false, accountSel
   }));
 
   const widgetCategories: WidgetCategoryDTO[] = categories
-    .filter(c => c.id !== 'cat_other_inc')
+    .filter(c => c.id !== 'cat_other_inc' && !c.isHidden)
     .map(c => ({ id: c.id, name: localizedCategory(c, locale), kind: c.kind }));
 
   return {

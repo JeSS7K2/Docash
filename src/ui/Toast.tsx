@@ -60,8 +60,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               accessibilityLiveRegion="polite"
               onPress={() => setToast(null)}
               style={[styles.toast, { backgroundColor: toast.tone === 'error' ? palette.expense : palette.income }]}>
-              <Text style={styles.message}>{toast.message}</Text>
-              <Text style={styles.dismiss}>×</Text>
+              <Text style={[styles.message, { color: palette.onAction }]}>{toast.message}</Text>
+              <Text style={[styles.dismiss, { color: palette.onAction }]}>×</Text>
             </Pressable>
           </View>
         ) : null}
@@ -97,6 +97,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
-  message: { flex: 1, color: '#FFF', fontSize: 14, fontWeight: '600' },
-  dismiss: { color: '#FFF', fontSize: 24, lineHeight: 24, opacity: 0.8 },
+  message: { flex: 1, fontSize: 14, fontWeight: '600' },
+  dismiss: { fontSize: 24, lineHeight: 24, opacity: 0.8 },
 });

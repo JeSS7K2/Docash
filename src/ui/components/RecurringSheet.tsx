@@ -7,7 +7,6 @@ import { Q } from '@nozbe/watermelondb';
 import type Category from '../../db/models/Category';
 import type Account from '../../db/models/Account';
 import type RecurringRule from '../../db/models/RecurringRule';
-import { createCategory } from '../../db/categories';
 import { createRecurringRule, deleteRecurringRule, defaultScheduleDay } from '../../db/recurring';
 import type { Frequency, IntervalUnit } from '../../db/models/RecurringRule';
 import type { EntryKind } from '../../db/operations';
@@ -22,7 +21,7 @@ import { useMoney } from '../../state/useMoney';
 import { useSettings } from '../../state/useSettings';
 import { translate, useTranslation, type TranslationKey } from '../../i18n';
 import { usePalette, useThemedStyles } from '../../theme';
-import { CategoryIcon, type FeatherName } from '../icons';
+import { CategoryIcon } from '../icons';
 import CategoryPickerModal from './CategoryPickerModal';
 import { makeStyles as makeEntryStyles } from './EntrySheet.styles';
 import SheetScaffold from './SheetScaffold';
@@ -36,9 +35,11 @@ import { normalizeBuffer } from '../../utils/amountBuffer';
 interface RecurringSheetProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenSettings?: () => void;
   db: Database;
-  presentation?: 'sheet' | 'page';
+  presentation?: 'sheet' | 'embedded';
+  /** Abre el calendario a pantalla completa; sin él se monta aquí mismo. */
+  onOpenCalendar?: (account: Account) => void;
+  onOpenSubscriptions?: () => void;
   /** Abre directo el formulario, prellenado (p. ej. desde el registro de un movimiento). */
   initial?: { kind: EntryKind; categoryId?: string; amountText?: string };
 }
@@ -55,7 +56,9 @@ function animateLayout() {
   LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
 }
 
-export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, presentation = 'sheet', initial }: RecurringSheetProps) {
+export default function RecurringSheet({
+  isOpen, onClose, db, presentation = 'sheet', initial, onOpenCalendar, onOpenSubscriptions,
+}: RecurringSheetProps) {
   const ui = useThemedStyles(makeSheetUi);
   const styles = useThemedStyles(makeStyles);
   const entryStyles = useThemedStyles(makeEntryStyles);
@@ -118,8 +121,6 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, db, initial]);
 
-  const kindCats = cats.filter(c => c.kind === kind && c.id !== 'cat_other_inc');
-
   const labelFor = (catId?: string) => {
     const cat = cats.find(c => c.id === catId);
     if (!cat) {
@@ -166,18 +167,6 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
     const day = defaultScheduleDay(defaultFreq);
     setScheduleDay(day);
     setDayText(String(day));
-  };
-
-  const createCustomCategory = async (name: string, icon: FeatherName): Promise<boolean> => {
-    try {
-      const category = await createCategory(db, { name, icon, kind });
-      setCats(current => [...current, category].sort((a, b) => a.sortOrder - b.sortOrder));
-      setCategoryId(category.id);
-      return true;
-    } catch (error) {
-      showError(error, 'errors.categoryCreate');
-      return false;
-    }
   };
 
   const add = async () => {
@@ -262,7 +251,9 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
               testID={`recurring-kind-${option}`}
               style={[
                 entryStyles.kindOption,
-                selected && (option === 'expense' ? entryStyles.kindOptionExpense : entryStyles.kindOptionIncome),
+                option === 'expense' ? entryStyles.kindOptionFirst : entryStyles.kindOptionLast,
+                selected && entryStyles.kindOptionSelected,
+                selected && { backgroundColor: accent },
               ]}
               onPress={() => selectKind(option)}>
               <Text style={[entryStyles.kindOptionText, selected && entryStyles.kindOptionSelectedText]}>
@@ -273,11 +264,11 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
         })}
       </Box>
 
-      <Box style={entryStyles.amountPanel}>
-        <Text style={entryStyles.amountLabel}>{`${t('entry.amount')} · ${currency}`}</Text>
+      <Box style={styles.amountPanel}>
+        <Text style={styles.amountLabel}>{`${t('entry.amount')} · ${currency}`}</Text>
         <TextInput
           testID="recurring-amount"
-          style={entryStyles.amountInput}
+          style={[styles.amountInput, { color: accent }]}
           keyboardType="decimal-pad"
           value={amountText}
           onChangeText={value => setAmountText(normalizeBuffer(value))}
@@ -291,7 +282,7 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
         testID="recurring-category"
         accessibilityRole="button"
         accessibilityLabel={selectedLabel}
-        style={entryStyles.categorySelect}
+        style={styles.categorySelect}
         onPress={() => {
           Keyboard.dismiss();
           setPickerOpen(true);
@@ -299,25 +290,25 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
         {selectedCategory ? (
           <CategoryIcon id={selectedCategory.id} icon={selectedCategory.icon} color={accent} size={22} />
         ) : null}
-        <Text style={[entryStyles.categorySelectText, !selectedCategory && entryStyles.placeholder]}>
+        <Text style={[styles.categorySelectText, !selectedCategory && styles.placeholder]}>
           {selectedLabel}
         </Text>
         <ChevronDown width={24} height={24} color={accent} strokeWidth={2.5} />
       </Pressable>
 
-      <Box style={entryStyles.dateRow}>
-        <Box style={entryStyles.dateControl}>
+      <Box style={styles.dateRow}>
+        <Box style={styles.dateControl}>
           <Repeat width={22} height={22} color={palette.primary} strokeWidth={2} />
           <Box>
-            <Text style={entryStyles.dateLabel}>{t('entry.repeat')}</Text>
-            <Text style={entryStyles.dateValue}>{t(`recurring.${frequency}` as 'recurring.monthly')}</Text>
+            <Text style={styles.dateLabel}>{t('entry.repeat')}</Text>
+            <Text style={styles.dateValue}>{t(`recurring.${frequency}` as 'recurring.monthly')}</Text>
           </Box>
         </Box>
-        <Box style={entryStyles.dateControl}>
+        <Box style={styles.dateControl}>
           <CreditCard width={22} height={22} color={palette.primary} strokeWidth={2} />
           <Box>
-            <Text style={entryStyles.dateLabel}>{t('entry.account')}</Text>
-            <Text style={entryStyles.dateValue}>{account?.name ?? currency}</Text>
+            <Text style={styles.dateLabel}>{t('entry.account')}</Text>
+            <Text style={styles.dateValue}>{account?.name ?? currency}</Text>
           </Box>
         </Box>
       </Box>
@@ -441,18 +432,22 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
         accent={palette.recurring}
         accentSoft={palette.recurringSoft}
         presentation={presentation}
-        pageHeaderMode={initial ? 'close' : presentation === 'page' ? 'settings' : 'back'}
-        onOpenSettings={onOpenSettings}
         showSheetTitle={!initial}>
         <Box style={ui.body}>
           {calendarAccounts.map(item => (
             <Pressable key={item.id} accessibilityRole="button" testID={`calendar-open-${item.id}`}
-              style={[ui.actionButton, styles.addButton]} onPress={() => setAgenda(item)}>
-              <Text style={[ui.actionButtonText, styles.addButtonText]}>
+              style={[ui.actionButton, styles.linkButton]} onPress={() => (onOpenCalendar ?? setAgenda)(item)}>
+              <Text style={[ui.actionButtonText, styles.linkButtonText]}>
                 {`${locale === 'es' ? 'Calendario' : 'Calendar'} · ${item.name} (${item.currency})`}
               </Text>
             </Pressable>
           ))}
+          {onOpenSubscriptions ? (
+            <Pressable accessibilityRole="button" testID="open-subscriptions"
+              style={[ui.actionButton, styles.linkButton]} onPress={onOpenSubscriptions}>
+              <Text style={[ui.actionButtonText, styles.linkButtonText]}>{t('subs.title')}</Text>
+            </Pressable>
+          ) : null}
           {rules.length === 0 ? (
             <Box style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>{t('recurring.emptyTitle')}</Text>
@@ -513,8 +508,7 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
           title={t('entry.repeatMovement')}
           accent={accent}
           accentSoft={kind === 'income' ? palette.incomeSoft : palette.expenseSoft}
-          presentation={presentation}
-          pageHeaderMode="close"
+          presentation="sheet"
           showSheetTitle={false}>
           {formContent}
         </SheetScaffold>
@@ -522,12 +516,12 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
       <CategoryPickerModal
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        categories={kindCats}
         selectedId={categoryId || null}
         kind={kind}
+        db={db}
+        categories={cats.filter(c => c.kind === kind && c.id !== 'cat_other_inc')}
         onSelect={setCategoryId}
-        onCreate={createCustomCategory}
-        presentation="sheet"
+        onChanged={reload}
       />
     </>
   );

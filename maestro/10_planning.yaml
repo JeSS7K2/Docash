@@ -5,30 +5,22 @@ appId: com.docash.e2e
     visible:
       id: balance-total
     timeout: 60000
-- scrollUntilVisible:
-    element:
-      id: open-analytics
 - tapOn:
-    id: open-analytics
+    id: tab-analysis
 - tapOn:
     id: analytics-prev
 - assertVisible:
     id: analytics-period-label
 - tapOn:
-    id: analytics-close
-- scrollUntilVisible:
-    element:
-      id: open-forecast
-- tapOn:
-    id: open-forecast
+    id: analysis-tab-forecast
 - tapOn:
     id: forecast-horizon-7
 - assertVisible:
     id: forecast-projected
 - tapOn:
-    id: forecast-close
+    id: tab-plan
 - tapOn:
-    id: tab-recurring
+    id: plan-tab-recurring
 - tapOn:
     id: calendar-open-acc_cash
 - tapOn:

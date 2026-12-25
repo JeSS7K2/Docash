@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Keyboard, Platform, TextInput, Vibration, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, Vibration, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { Calendar, ChevronDown, ChevronRight, CreditCard, Repeat } from 'react-native-feather';
-import { Box, Pressable, Text } from '@gluestack-ui/themed';
 import type { Database } from '@nozbe/watermelondb';
-import { Q } from '@nozbe/watermelondb';
 import { createTransaction, deleteTransaction, updateTransaction, type EntryKind } from '../../db/operations';
-import { createCategory } from '../../db/categories';
+import { getCategoriesByUsage } from '../../db/categories';
 import { formatCents } from '../../utils/currency';
-import { minorToBuffer } from '../../utils/amountBuffer';
+import { applyKey, minorToBuffer, type NumpadKey } from '../../utils/amountBuffer';
 import {
   convertCents,
   currencyScale,
@@ -25,9 +21,12 @@ import { useSettings } from '../../state/useSettings';
 import { playSound } from '../../services/sound';
 import { usePalette, useThemedStyles } from '../../theme';
 import { useToast } from '../Toast';
-import { CategoryIcon, type FeatherName } from '../icons';
+import { categoryLabel } from '../categoryLabel';
+import { categoryIconName, MaterialIcon, type MaterialIconName } from '../icons';
 import CategoryPickerModal from './CategoryPickerModal';
+import CategoryTile from './CategoryTile';
 import CurrencyPicker from './CurrencyPicker';
+import Numpad from './Numpad';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './EntrySheet.styles';
 import type Account from '../../db/models/Account';
@@ -35,14 +34,19 @@ import type Category from '../../db/models/Category';
 import type Transaction from '../../db/models/Transaction';
 import AccountPicker from './AccountPicker';
 import { useFilters } from '../../state/useFilters';
-import { ACCOUNTS_UI } from '../../config/flags';
+import { ACCOUNTS_UI, TRANSFERS_UI } from '../../config/flags';
 import { openingAccountFilterId, resolveEntryAccountSelection } from '../../state/accountSelection';
 
 interface EntrySheetProps {
   db: Database;
   presentation?: 'sheet' | 'page';
   onOpenRecurring?: (payload: { kind: EntryKind; categoryId?: string; amountText?: string }) => void;
+  /** Cambia el registro por una transferencia entre cuentas. */
+  onOpenTransfer?: () => void;
 }
+
+/** Categorías a la vista antes de "Ver más". */
+const QUICK_CATEGORIES = 4;
 
 // Parseos "best effort" para la vista previa en vivo: nunca lanzan.
 function safeParseRate(text: string): RationalRate | null {
@@ -83,9 +87,9 @@ function parseCaptureAmount(text: string, scale: number): number {
   return parseMinorUnits(text.replace(',', '.'), scale);
 }
 /**
- * Flujo en dos pasos: monto + categoría, después confirmación explícita.
+ * Una sola pantalla: importe con teclado propio, categorías más usadas y guardar.
  */
-export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring }: EntrySheetProps) {
+export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring, onOpenTransfer }: EntrySheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t, locale, intl } = useTranslation();
@@ -119,6 +123,9 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
   const [iosDatePickerOpen, setIosDatePickerOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [noteFocused, setNoteFocused] = useState(false);
+  // El teclado del sistema (nota, tasa) sustituye al propio mientras está abierto.
+  const [systemKeyboard, setSystemKeyboard] = useState(false);
   // Captura FX (P2-03): divisa de captura (null = la de la cuenta), tasa manual
   // o cacheada, y el modelo en edición para el snapshot antes/después (D-05).
   const [fxCurrency, setFxCurrency] = useState<string | null>(null);
@@ -148,6 +155,16 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingCategoryId, editingId, editingOccurredOn, kind, open]);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setSystemKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      setSystemKeyboard(false);
+      // Atrás cierra el teclado sin quitar el foco: soltarlo del todo.
+      Keyboard.dismiss();
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   const handleClose = () => {
     setBuffer(amountText);
@@ -180,12 +197,12 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
     let cancelled = false;
     const openingFilterAccountId = openingAccountFilterId(ACCOUNTS_UI, useFilters.getState().accountId);
     Promise.all([
-      db.get<Category>('categories').query(Q.where('kind', kind), Q.sortBy('sort_order', Q.asc)).fetch(),
+      getCategoriesByUsage(db, kind),
       db.get<Account>('accounts').query().fetch(),
     ])
       .then(async ([cats, rows]) => {
         if (!cancelled) {
-          setCategories(cats.filter(c => c.id !== 'cat_other_inc'));
+          setCategories(cats);
           const active = rows.filter(account => !account.isArchived);
           setAccounts(active);
           let accountId = openingFilterAccountId;
@@ -555,19 +572,17 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
     ]);
   };
 
-  const createCustomCategory = async (name: string, icon: FeatherName): Promise<boolean> => {
-    try {
-      const category = await createCategory(db, { name, icon, kind });
-      setCategories(current =>
-        [...current, category].sort((a, b) => a.sortOrder - b.sortOrder),
-      );
-      setSelectedCategoryId(category.id);
-      showToast(t('entry.categoryCreated'), 'success');
-      return true;
-    } catch (error) {
-      showError(error, 'errors.categoryCreate');
-      return false;
-    }
+  const reloadCategories = async () => {
+    const list = await getCategoriesByUsage(db, kind);
+    setCategories(list);
+    // Quitar la elegida la deselecciona; al editar se respeta la del movimiento.
+    setSelectedCategoryId(current =>
+      current && current !== editingCategoryId && list.some(c => c.id === current && c.isHidden) ? null : current);
+  };
+
+  const pressKey = (key: NumpadKey) => {
+    // '10.' tecleado a mano y '10,' son el mismo borrador.
+    setAmountText(current => applyKey(current.trim().replace(',', '.') || '0', key, captureScale));
   };
 
   const accent = kind === 'income' ? palette.income : palette.expense;
@@ -578,13 +593,14 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
       ? t('entry.newExpense')
       : t('entry.newIncome');
   const selectedCategory = categories.find(category => category.id === selectedCategoryId);
-  const selectedLabel = selectedCategory
-    ? (() => {
-        const key = `category.${selectedCategory.id}` as TranslationKey;
-        const translated = t(key);
-        return translated === key ? selectedCategory.name : translated;
-      })()
-    : t('entry.chooseCategoryPlaceholder');
+  const mostUsed = categories.filter(category => !category.isHidden).slice(0, QUICK_CATEGORIES);
+  // La elegida en la lista completa pasa a verse primera en la fila.
+  const quickCategories = selectedCategory && !mostUsed.includes(selectedCategory)
+    ? [selectedCategory, ...mostUsed.slice(0, QUICK_CATEGORIES - 1)]
+    : mostUsed;
+  const canSubmit = Boolean(selectedCategoryId) && (Boolean(editingId) || accountTargetInitialized.current);
+  const canPickAccount = ACCOUNTS_UI && !editingId && accounts.length > 0;
+  const decimalSeparator = locale === 'es' ? ',' : '.';
   const date = new Date(occurredOn);
   const today = new Date();
   const dateLabel = date.toDateString() === today.toDateString()
@@ -594,6 +610,42 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         month: 'short',
         year: 'numeric',
       });
+
+  const kindOptions: { id: EntryKind | 'transfer'; label: string }[] = [
+    { id: 'expense', label: t('entry.expense') },
+    { id: 'income', label: t('entry.income') },
+    ...(TRANSFERS_UI && onOpenTransfer ? [{ id: 'transfer' as const, label: t('entry.transfer') }] : []),
+  ];
+
+  const chip = (testID: string, icon: MaterialIconName, label: string, name: string, onPress?: () => void) => (
+    <Pressable
+      testID={testID}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${name}: ${label}`}
+      hitSlop={8}
+      style={styles.chip}
+      onPress={onPress}>
+      <MaterialIcon name={icon} color={palette.primary} size={18} />
+      <Text style={styles.chipText} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+
+  const footer = (
+    <View style={styles.footer}>
+      {systemKeyboard ? null : <Numpad onKey={pressKey} decimalLabel={decimalSeparator} />}
+      <Pressable
+        testID="entry-submit"
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canSubmit }}
+        disabled={!canSubmit}
+        style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
+        onPress={() => selectedCategoryId && commit(selectedCategoryId)}>
+        <Text style={styles.submitText}>
+          {t(editingId ? 'entry.save' : kind === 'income' ? 'entry.saveIncome' : 'entry.saveExpense')}
+        </Text>
+      </Pressable>
+    </View>
+  );
 
   return (
     <>
@@ -606,56 +658,72 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         closeTestID="entry-close"
         presentation={presentation}
         pageHeaderMode="close"
+        headerActions={editingId
+          ? [{ icon: 'delete', label: t('entry.delete'), testID: 'entry-delete', onPress: confirmDelete }]
+          : undefined}
+        footer={footer}
         showSheetTitle={false}>
         {!editingId ? (
-          <AnimatedBlock delay={0} style={styles.kindSegment}>
-            {(['expense', 'income'] as const).map(option => {
-              const selected = kind === option;
+          <View style={styles.kindSegment}>
+            {kindOptions.map((option, index) => {
+              const selected = kind === option.id;
               return (
                 <Pressable
-                  key={option}
-                  testID={`entry-kind-${option}`}
-                    style={[
-                      styles.kindOption,
-                      selected && (option === 'expense' ? styles.kindOptionExpense : styles.kindOptionIncome),
-                    ]}
-                  onPress={() => { setBuffer(amountText); switchKind(option); }}>
-                    <Text style={[styles.kindOptionText, selected && styles.kindOptionSelectedText]}>
-                    {t(option === 'expense' ? 'entry.expense' : 'entry.income')}
-                  </Text>
+                  key={option.id}
+                  testID={`entry-kind-${option.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.kindOption,
+                    index === 0 && styles.kindOptionFirst,
+                    index === kindOptions.length - 1 && styles.kindOptionLast,
+                    selected && styles.kindOptionSelected,
+                    selected && { backgroundColor: accent },
+                  ]}
+                  onPress={() => {
+                    if (option.id === 'transfer') {
+                      handleClose();
+                      onOpenTransfer?.();
+                      return;
+                    }
+                    setBuffer(amountText);
+                    switchKind(option.id);
+                  }}>
+                  <Text style={[styles.kindOptionText, selected && styles.kindOptionSelectedText]}>{option.label}</Text>
                 </Pressable>
               );
             })}
-          </AnimatedBlock>
-        ) : null}
-        <AnimatedBlock key={kind} delay={55} style={styles.amountPanel}>
-          <View style={styles.amountLabelRow}>
-            <Text style={styles.amountLabel}>{`${t('entry.amount')} · `}</Text>
-            {!editingId ? (
-              <Pressable
-                testID="fx-currency"
-                accessibilityRole="button"
-                accessibilityLabel={`${t('fx.currency')}: ${captureCurrency}`}
-                hitSlop={8}
-                onPress={() => setCurrencyPickerOpen(true)}>
-                <Text style={[styles.amountLabel, styles.amountCurrencyLabel]}>
-                  {captureCurrency}
-                </Text>
-              </Pressable>
-            ) : (
-              <Text style={[styles.amountLabel, styles.amountCurrencyLabel]}>{captureCurrency}</Text>
-            )}
           </View>
-          <TextInput
-            testID="entry-amount"
-            style={styles.amountInput}
-            value={amountText}
-            onChangeText={setAmountText}
-            keyboardType="decimal-pad"
-            autoFocus={open && !pickerOpen}
-            selectTextOnFocus={false}
-            textAlign="center"
-          />
+        ) : null}
+
+        <View style={styles.amountPanel}>
+          <View style={styles.amountRow}>
+            <Text style={[styles.amountText, { color: accent }, amountText.length > 7 && styles.amountTextLong]}>
+              {kind === 'income' ? '+' : '−'}
+            </Text>
+            <TextInput
+              testID="entry-amount"
+              accessibilityLabel={t('entry.amount')}
+              style={[styles.amountText, styles.amountInput, { color: accent }, amountText.length > 7 && styles.amountTextLong]}
+              value={amountText.replace('.', decimalSeparator)}
+              onChangeText={text => setAmountText(text.replace(',', '.'))}
+              keyboardType="decimal-pad"
+              showSoftInputOnFocus={false}
+              caretHidden
+              selectTextOnFocus={false}
+            />
+            <Pressable
+              testID="fx-currency"
+              disabled={Boolean(editingId)}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('fx.currency')}: ${captureCurrency}`}
+              hitSlop={8}
+              style={[styles.chip, styles.currencyChip]}
+              onPress={() => setCurrencyPickerOpen(true)}>
+              <Text style={styles.chipText}>{captureCurrency}</Text>
+              {editingId ? null : <MaterialIcon name="arrow_drop_down" color={palette.muted} size={18} />}
+            </Pressable>
+          </View>
           {isFx ? (
             <View style={styles.fxBlock} testID="fx-block">
               <View style={styles.fxRateRow}>
@@ -683,131 +751,83 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
               ) : null}
             </View>
           ) : null}
-        </AnimatedBlock>
-        <AnimatedBlock delay={105}>
-          <Pressable
-            testID="category-select"
-            accessibilityRole="button"
-            accessibilityLabel={selectedLabel}
-            style={styles.categorySelect}
-            onPress={() => {
-              Keyboard.dismiss();
-              setPickerOpen(true);
-            }}>
-            {selectedCategory ? (
-              <CategoryIcon
-                id={selectedCategory.id}
-                icon={selectedCategory.icon}
-                color={accent}
-                size={22}
+        </View>
+
+        <View style={styles.categoryRow}>
+          {quickCategories.map(category => (
+            <View key={category.id} style={styles.categoryCell}>
+              <CategoryTile
+                testID={`category-quick-${category.id}`}
+                icon={categoryIconName(category.id, category.icon)}
+                label={categoryLabel(category, t)}
+                kind={kind}
+                selected={category.id === selectedCategoryId}
+                onPress={() => setSelectedCategoryId(category.id)}
               />
-            ) : null}
-            <Text style={[styles.categorySelectText, !selectedCategory && styles.placeholder]}>
-              {selectedLabel}
-            </Text>
-            <ChevronDown width={24} height={24} color={accent} strokeWidth={2.5} />
-          </Pressable>
-        </AnimatedBlock>
-        <AnimatedBlock delay={155} style={styles.dateRow}>
-          <Pressable
-            testID="entry-date"
-            accessibilityRole="button"
-            style={styles.dateControl}
-            onPress={openDatePicker}>
-            <Calendar width={22} height={22} color={palette.primary} strokeWidth={2} />
-            <Box>
-              <Text style={styles.dateLabel}>{t('entry.date')}</Text>
-              <Text style={styles.dateValue}>{dateLabel}</Text>
-            </Box>
-          </Pressable>
-          <Pressable testID="entry-account" style={styles.dateControl} accessibilityRole={ACCOUNTS_UI && !editingId && accounts.length > 0 ? 'button' : undefined} accessibilityLabel={ACCOUNTS_UI && !editingId && accounts.length > 0 ? `${t('entry.account')}: ${accountName}` : undefined} onPress={() => { if (ACCOUNTS_UI && !editingId && accounts.length > 0) setAccountPickerOpen(true); }}>
-            <CreditCard width={22} height={22} color={palette.primary} strokeWidth={2} />
-            <Box>
-              <Text style={styles.dateLabel}>{t('entry.account')}</Text>
-              <Text style={styles.dateValue}>{accountName || currency}</Text>
-            </Box>
-          </Pressable>
-        </AnimatedBlock>
-        <AnimatedBlock delay={205}>
-          <TextInput
-            testID="entry-note"
-            style={styles.noteInput}
-            value={note}
-            onChangeText={setNote}
-            placeholder={t('entry.note')}
-            placeholderTextColor={palette.muted}
-            maxLength={280}
-          />
-        </AnimatedBlock>
-        {noteHistory.length > 0 ? (
-          <AnimatedBlock delay={225}>
-            <Box style={styles.noteHistoryRow}>
-              {noteHistory.map(item => (
-                <Pressable
-                  key={item}
-                  accessibilityRole="button"
-                  style={styles.noteHistoryChip}
-                  onPress={() => setNote(item)}>
-                  <Text style={styles.noteHistoryChipText} numberOfLines={1}>{item}</Text>
-                </Pressable>
-              ))}
+            </View>
+          ))}
+          <View style={styles.categoryCell}>
+            <CategoryTile
+              testID="category-select"
+              icon="apps"
+              label={t('categories.more')}
+              accessibilityLabel={t('entry.allCategories')}
+              kind={kind}
+              action
+              onPress={() => {
+                Keyboard.dismiss();
+                setPickerOpen(true);
+              }}
+            />
+          </View>
+        </View>
+
+        <TextInput
+          testID="entry-note"
+          style={[styles.noteInput, noteFocused && styles.noteInputFocused]}
+          value={note}
+          onChangeText={setNote}
+          onFocus={() => setNoteFocused(true)}
+          onBlur={() => setNoteFocused(false)}
+          placeholder={t('entry.note')}
+          accessibilityLabel={t('entry.note')}
+          placeholderTextColor={palette.muted}
+          maxLength={280}
+        />
+        {noteFocused && noteHistory.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.noteHistoryRow}>
+            {noteHistory.map(item => (
               <Pressable
-                testID="entry-clear-notes"
+                key={item}
                 accessibilityRole="button"
-                style={styles.noteClearButton}
-                onPress={clearNoteHistory}>
-                <Text style={styles.noteClearText}>{t('entry.clearNotes')}</Text>
+                hitSlop={8}
+                style={styles.chip}
+                onPress={() => setNote(item)}>
+                <Text style={styles.chipText} numberOfLines={1}>{item}</Text>
               </Pressable>
-            </Box>
-          </AnimatedBlock>
-        ) : null}
-        <AnimatedBlock delay={255}>
-          <Pressable
-            testID="entry-repeat"
-            accessibilityRole="button"
-            accessibilityLabel={t('entry.repeat')}
-            style={styles.repeatRow}
-            onPress={() =>
-              onOpenRecurring?.({
-                kind,
-                categoryId: selectedCategoryId ?? undefined,
-                amountText: buffer,
-              })
-            }>
-            <Repeat width={22} height={22} color={palette.muted} strokeWidth={2} />
-            <Box style={styles.repeatCopy}>
-              <Text style={styles.repeatLabel}>{t('entry.repeat')}</Text>
-              <Text style={styles.repeatValue}>{t('entry.noRepeat')}</Text>
-            </Box>
-            <ChevronRight width={24} height={24} color={palette.muted} strokeWidth={2.5} />
-          </Pressable>
-        </AnimatedBlock>
-        <AnimatedBlock delay={305}>
-          <Pressable
-            testID="entry-submit"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !selectedCategoryId || (!editingId && !accountTargetInitialized.current) }}
-            disabled={!selectedCategoryId || (!editingId && !accountTargetInitialized.current)}
-            style={[
-              styles.submitButton,
-              (!selectedCategoryId || (!editingId && !accountTargetInitialized.current)) && styles.submitButtonDisabled,
-            ]}
-            onPress={() => selectedCategoryId && commit(selectedCategoryId)}>
-            <Text style={styles.submitText}>{t('entry.save')}</Text>
-          </Pressable>
-        </AnimatedBlock>
-        {editingId ? (
-          <AnimatedBlock delay={355}>
+            ))}
             <Pressable
-              testID="entry-delete"
-              style={styles.deleteButton}
+              testID="entry-clear-notes"
               accessibilityRole="button"
-              accessibilityLabel={t('entry.delete')}
-              onPress={confirmDelete}>
-              <Text style={styles.deleteText}>{t('entry.delete')}</Text>
+              hitSlop={8}
+              style={styles.noteClearButton}
+              onPress={clearNoteHistory}>
+              <Text style={styles.noteClearText}>{t('entry.clearNotes')}</Text>
             </Pressable>
-          </AnimatedBlock>
+          </ScrollView>
         ) : null}
+
+        <View style={styles.chipRow}>
+          {chip('entry-date', 'calendar_today', dateLabel, t('entry.date'), openDatePicker)}
+          {chip('entry-account', 'account_balance_wallet', accountName || currency, t('entry.account'),
+            canPickAccount ? () => setAccountPickerOpen(true) : undefined)}
+          {onOpenRecurring ? chip('entry-repeat', 'repeat', t('entry.noRepeat'), t('entry.repeat'), () =>
+            onOpenRecurring({ kind, categoryId: selectedCategoryId ?? undefined, amountText })) : null}
+        </View>
       </SheetScaffold>
       {Platform.OS !== 'android' && iosDatePickerOpen ? (
         <DateTimePicker value={date} mode="date" onChange={onDateChange} />
@@ -815,37 +835,15 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
       <CategoryPickerModal
         visible={pickerOpen}
         onClose={() => setPickerOpen(false)}
+        db={db}
         categories={categories}
         selectedId={selectedCategoryId}
         kind={kind}
         onSelect={setSelectedCategoryId}
-        onCreate={createCustomCategory}
-        presentation="sheet"
+        onChanged={reloadCategories}
       />
       {ACCOUNTS_UI && !editingId && accountPickerOpen ? <AccountPicker accounts={accounts} selectedId={accountTargetId ?? ''} visible={accountPickerOpen} onSelect={id => { const account = accounts.find(item => item.id === id); setAccountTargetId(id); setAccountName(account?.name ?? ''); setSelectedAccountId(id); setFxCurrency(null); setFxRateText(''); setFxRateTouched(false); }} onClose={() => setAccountPickerOpen(false)} /> : null}
       {!editingId && currencyPickerOpen ? <CurrencyPicker selected={captureCurrency} visible={currencyPickerOpen} onSelect={code => setFxCurrency(code)} onClose={() => setCurrencyPickerOpen(false)} /> : null}
     </>
   );
-}
-
-function AnimatedBlock({
-  children,
-  delay = 0,
-  style,
-}: {
-  children: React.ReactNode;
-  delay?: number;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const progress = useSharedValue(0);
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * 12 }],
-  }));
-
-  useEffect(() => {
-    progress.value = withDelay(delay, withTiming(1, { duration: 220 }));
-  }, [delay, progress]);
-
-  return <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>;
 }

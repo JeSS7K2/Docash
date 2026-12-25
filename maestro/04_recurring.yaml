@@ -6,7 +6,9 @@ appId: com.docash.e2e
     visible: 'Current balance'
     timeout: 60000
 - tapOn:
-    id: 'tab-recurring'
+    id: 'tab-plan'
+- tapOn:
+    id: 'plan-tab-recurring'
 - extendedWaitUntil:
     visible: 'Add recurring'
     timeout: 15000
