@@ -192,4 +192,5 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - [x] Publicado en Cloudflare: D1 creada y migrada, Worker y PWA en línea, `SIGNING_KEY` puesta.
 - [x] Credenciales de Google puestas y aceptadas; `/about`, `/privacy` y prueba de propiedad para Google publicadas.
 - [x] Estilo de iPhone en la PWA (`src/theme/ios.web.ts`, `iosStyles.ts`) y aviso para instalarla a pantalla completa. Recorrido en WebKit a 402 × 874, claro y oscuro.
+- [x] Nube en Android probada en emulador (API 36, APK release con R8) contra el Worker local y un Google simulado: entrada, vuelta por `docash://auth`, sincronización en ambos sentidos con la web y reinicio.
 - Pendiente: revisar en un iPhone real los márgenes de la isla y la barra de inicio, reintentar la verificación de marca de Google, medir CPU, probar Safari/iOS y Firefox, y activar la nube en Android (`src/config/cloud.ts`) con un APK nuevo probado en dispositivo.

@@ -6,6 +6,8 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.2.0] - 2026-12-25
+
 ### Añadido
 - **Versión web instalable (PWA)** que funciona sin conexión.
 - **Sincronización opcional en la nube** entre equipos, con cuenta de Google e invitación. Se puede borrar la copia en cualquier momento.
