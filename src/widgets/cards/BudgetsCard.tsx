@@ -21,10 +21,10 @@ export function BudgetsCard({ snapshot, width, p }: { snapshot: WidgetSnapshot; 
         return (
           <FlexWidget key={b.categoryId} style={{ width: 'match_parent', marginBottom: 8 }}>
             <FlexWidget style={{ flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent' }}>
-              <TextWidget text={b.name} maxLines={1} truncate="END" style={{ fontSize: 13, color: p.ink, fontWeight: '600' }} />
+              <TextWidget text={b.name} maxLines={1} truncate="END" style={{ fontSize: 15, color: p.ink, fontWeight: '600' }} />
               <TextWidget
                 text={`${formatWidgetMoney(b.spentCents, snapshot.currency, snapshot.rate, loc)} / ${formatWidgetMoney(b.limitCents, snapshot.currency, snapshot.rate, loc)}`}
-                style={{ fontSize: 11, color: over ? p.expense : p.muted }}
+                style={{ fontSize: 12, color: over ? p.expense : p.muted }}
               />
             </FlexWidget>
             <FlexWidget style={{ height: 6, width: 'match_parent', backgroundColor: p.track, borderRadius: 3, marginTop: 4 }}>

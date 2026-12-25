@@ -25,19 +25,24 @@ export function toCents(input: string): number {
   return Number(intPart) * 100 + Number((decPart + '00').slice(0, 2));
 }
 
-/** Formatea céntimos a "$10.00". Solo capa View — nunca persistir el string. */
+/**
+ * Formatea unidad menor a "$10.00". `scale` es la escala ISO de la divisa
+ * (D-02): 2 por defecto (USD), 0 para JPY, 3 para KWD. Solo capa View.
+ */
 export function formatCents(
   cents: number,
   currency: string = BASE_CURRENCY,
   locale: string = BASE_LOCALE,
+  scale: number = 2,
 ): string {
+  const div = 10 ** scale;
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(cents / 100);
+    minimumFractionDigits: scale,
+    maximumFractionDigits: scale,
+  }).format(cents / div);
 }
 
 /** Clave de agregación mensual en zona horaria local: "2026-10". */
@@ -50,4 +55,16 @@ export function monthKeyFromEpoch(ms: number): string {
 export function dateKeyFromEpoch(ms: number): string {
   const d = new Date(ms);
   return `${monthKeyFromEpoch(ms)}-${pad2(d.getDate())}`;
+}
+
+/** Suma céntimos rechazando entradas o resultados fuera del entero seguro. */
+export function sumSafeCents(values: readonly number[]): number {
+  let total = 0;
+  for (const value of values) {
+    if (!Number.isSafeInteger(value) || !Number.isSafeInteger(total + value)) {
+      throw new Error('Unsafe cents sum');
+    }
+    total += value;
+  }
+  return total;
 }

@@ -19,6 +19,7 @@ export const makeStyles = (c: Palette) =>
       gap: spacing.sm,
       marginTop: spacing.sm,
     },
+    accountTouchable: { minHeight: 48, paddingVertical: spacing.sm },
     heroAccount: { marginTop: 0, gap: spacing.md, maxWidth: '48%' },
     accountName: { fontSize: 14, color: c.muted },
     heroText: { color: '#FFFFFF' },

@@ -10,6 +10,10 @@ export default class Budget extends Model {
   @text('period') period?: BudgetPeriod;
   @field('interval_days') intervalDays?: number;
   @text('interval_unit') intervalUnit?: IntervalUnit;
+  /** Alcance D-11 (v13): null = consolidado por divisa; si no, cuenta concreta. */
+  @text('account_id') accountId?: string;
+  /** Divisa contable congelada al crear (D-11); null legacy = USD. */
+  @text('currency_code') currencyCode?: string;
   @field('created_at') createdAt!: number;
   @field('updated_at') updatedAt!: number;
 }

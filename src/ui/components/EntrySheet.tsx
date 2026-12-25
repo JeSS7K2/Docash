@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, Keyboard, Platform, TextInput, Vibration, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Keyboard, Platform, TextInput, Vibration, View, type StyleProp, type ViewStyle } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Calendar, ChevronDown, ChevronRight, CreditCard, Repeat } from 'react-native-feather';
@@ -8,8 +8,17 @@ import type { Database } from '@nozbe/watermelondb';
 import { Q } from '@nozbe/watermelondb';
 import { createTransaction, deleteTransaction, updateTransaction, type EntryKind } from '../../db/operations';
 import { createCategory } from '../../db/categories';
-import { toCents } from '../../utils/currency';
-import { normalizeBuffer } from '../../utils/amountBuffer';
+import { formatCents } from '../../utils/currency';
+import { minorToBuffer } from '../../utils/amountBuffer';
+import {
+  convertCents,
+  currencyScale,
+  parseMinorUnits,
+  parseRateString,
+  rateToString,
+  type RationalRate,
+} from '../../utils/fx';
+import { getRateForPair, inspectRate, saveManualRate, type RateRecord } from '../../services/fxRates';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import { useEntry } from '../../state/useEntry';
 import { useSettings } from '../../state/useSettings';
@@ -18,15 +27,60 @@ import { usePalette, useThemedStyles } from '../../theme';
 import { useToast } from '../Toast';
 import { CategoryIcon, type FeatherName } from '../icons';
 import CategoryPickerModal from './CategoryPickerModal';
+import CurrencyPicker from './CurrencyPicker';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './EntrySheet.styles';
 import type Account from '../../db/models/Account';
 import type Category from '../../db/models/Category';
+import type Transaction from '../../db/models/Transaction';
+import AccountPicker from './AccountPicker';
+import { useFilters } from '../../state/useFilters';
+import { ACCOUNTS_UI } from '../../config/flags';
+import { openingAccountFilterId, resolveEntryAccountSelection } from '../../state/accountSelection';
 
 interface EntrySheetProps {
   db: Database;
   presentation?: 'sheet' | 'page';
   onOpenRecurring?: (payload: { kind: EntryKind; categoryId?: string; amountText?: string }) => void;
+}
+
+// Parseos "best effort" para la vista previa en vivo: nunca lanzan.
+function safeParseRate(text: string): RationalRate | null {
+  try {
+    return parseRateString(text);
+  } catch {
+    return null;
+  }
+}
+
+function safeParseMinor(text: string, scale: number): number | null {
+  try {
+    const value = parseMinorUnits(text, scale);
+    return value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeInspectRate(from: string, to: string): ReturnType<typeof inspectRate> {
+  try {
+    return inspectRate(from, to);
+  } catch {
+    return null;
+  }
+}
+
+function safeConvert(cents: number, rate: RationalRate, fromScale: number, toScale: number): number | null {
+  try {
+    return convertCents(cents, rate, fromScale, toScale);
+  } catch {
+    return null;
+  }
+}
+
+/** Entrada de importe consciente de escala (D-02): rechaza decimales sobrantes. */
+function parseCaptureAmount(text: string, scale: number): number {
+  return parseMinorUnits(text.replace(',', '.'), scale);
 }
 /**
  * Flujo en dos pasos: monto + categoría, después confirmación explícita.
@@ -34,7 +88,7 @@ interface EntrySheetProps {
 export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring }: EntrySheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { t, locale } = useTranslation();
+  const { t, locale, intl } = useTranslation();
   const currency = useSettings(s => s.currency);
   const noteHistory = useSettings(s => s.noteHistory);
   const addNoteToHistory = useSettings(s => s.addNoteToHistory);
@@ -55,11 +109,31 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
   const { showError, showToast } = useToast();
   const [categories, setCategories] = useState<Category[]>([]);
   const [accountName, setAccountName] = useState('');
+  const [accountTargetId, setAccountTargetId] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountPickerOpen, setAccountPickerOpen] = useState(false);
+  const accountTargetInitialized = useRef(false);
+  const setSelectedAccountId = useFilters(s => s.setAccountId);
   const [amountText, setAmountText] = useState('0');
   const [occurredOn, setOccurredOn] = useState(() => Date.now());
   const [iosDatePickerOpen, setIosDatePickerOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Captura FX (P2-03): divisa de captura (null = la de la cuenta), tasa manual
+  // o cacheada, y el modelo en edición para el snapshot antes/después (D-05).
+  const [fxCurrency, setFxCurrency] = useState<string | null>(null);
+  const [fxRateText, setFxRateText] = useState('');
+  const [fxRateTouched, setFxRateTouched] = useState(false);
+  const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+
+  // Cuenta activa del borrador/edición y su divisa nativa (D-01).
+  const activeAccountId = editingTx?.accountId ?? accountTargetId;
+  const activeAccount = accounts.find(item => item.id === activeAccountId) ?? null;
+  const accountCurrency = activeAccount?.currency ?? 'USD';
+  const accountScale = activeAccount
+    ? activeAccount.currencyScale ?? (activeAccount.currency === 'JPY' ? 0 : activeAccount.currency === 'KWD' ? 3 : 2)
+    : 2;
 
   useEffect(() => {
     if (open) {
@@ -67,54 +141,374 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
       setSelectedCategoryId(editingId ? editingCategoryId : null);
       setOccurredOn(editingId && editingOccurredOn ? editingOccurredOn : Date.now());
       setIosDatePickerOpen(false);
+      // El modelo en edición se recarga: nunca reutilizar el anterior.
+      setEditingTx(null);
+    } else {
+      resetFxState();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingCategoryId, editingId, editingOccurredOn, kind, open]);
 
   const handleClose = () => {
     setBuffer(amountText);
+    resetAccountTarget();
+    resetFxState();
     closeSheet();
+  };
+
+  const resetAccountTarget = () => {
+    accountTargetInitialized.current = false;
+    setAccountTargetId(null);
+    setAccountName('');
+  };
+
+  const resetFxState = () => {
+    setFxCurrency(null);
+    setFxRateText('');
+    setFxRateTouched(false);
+    setCurrencyPickerOpen(false);
+    setEditingTx(null);
   };
 
   useEffect(() => {
     if (!open) {
+      accountTargetInitialized.current = false;
+      setAccountTargetId(null);
+      setAccountName('');
       return;
     }
     let cancelled = false;
+    const openingFilterAccountId = openingAccountFilterId(ACCOUNTS_UI, useFilters.getState().accountId);
     Promise.all([
       db.get<Category>('categories').query(Q.where('kind', kind), Q.sortBy('sort_order', Q.asc)).fetch(),
       db.get<Account>('accounts').query().fetch(),
     ])
-      .then(([cats, accounts]) => {
+      .then(async ([cats, rows]) => {
         if (!cancelled) {
           setCategories(cats.filter(c => c.id !== 'cat_other_inc'));
-          setAccountName(accounts[0]?.name ?? '');
+          const active = rows.filter(account => !account.isArchived);
+          setAccounts(active);
+          let accountId = openingFilterAccountId;
+          if (editingId) {
+            try {
+              const tx = await db.get<Transaction>('transactions').find(editingId);
+              accountId = tx.accountId;
+              if (!cancelled) {
+                setEditingTx(tx);
+                // Edición de un movimiento convertido (D-05): el importe
+                // editable es el ORIGINAL, y la tasa parte del snapshot.
+                if (tx.originalCurrencyCode != null && tx.originalAmountCents != null) {
+                  setAmountText(minorToBuffer(tx.originalAmountCents, tx.originalCurrencyScale ?? 2));
+                  setFxCurrency(tx.originalCurrencyCode);
+                  if (tx.rateNum != null && tx.rateDen != null) {
+                    setFxRateText(rateToString({ num: tx.rateNum, den: tx.rateDen }));
+                    setFxRateTouched(false);
+                  }
+                }
+              }
+            } catch { /* Mantiene fallback legacy si la fila desapareció. */ }
+          }
+          if (cancelled) return;
+          const account = editingId
+            ? rows.find(item => item.id === accountId) ?? active[0]
+            : resolveEntryAccountSelection(active, openingFilterAccountId);
+          if (!editingId && !accountTargetInitialized.current) {
+            accountTargetInitialized.current = true;
+            setAccountTargetId(account?.id ?? null);
+            setAccountName(account?.name ?? '');
+          }
+          if (cancelled) return;
+          if (editingId) setAccountName(account?.name ?? '');
         }
       })
       .catch(error => showError(error, 'errors.categoriesLoad'));
     return () => {
       cancelled = true;
     };
-  }, [db, kind, open, showError]);
+  }, [db, kind, open, showError, editingId]);
+
+  // Prefill de la tasa cacheada del par elegido (solo alta; en edición el
+  // snapshot manda y se rellena arriba).
+  useEffect(() => {
+    if (!open || editingId || !fxCurrency) {
+      return;
+    }
+    if (fxCurrency === accountCurrency) {
+      setFxRateText('');
+      setFxRateTouched(false);
+      return;
+    }
+    try {
+      const inspected = inspectRate(fxCurrency, accountCurrency);
+      setFxRateText(inspected ? rateToString(inspected.record.rate) : '');
+    } catch {
+      setFxRateText('');
+    }
+    setFxRateTouched(false);
+  }, [fxCurrency, accountCurrency, open, editingId]);
+
+  // Derivados de captura FX.
+  const editingConverted = editingTx != null
+    && editingTx.originalCurrencyCode != null
+    && editingTx.originalAmountCents != null;
+  const captureCurrency = editingId
+    ? editingConverted ? editingTx.originalCurrencyCode! : accountCurrency
+    : fxCurrency ?? accountCurrency;
+  const isFx = editingId ? editingConverted : captureCurrency !== accountCurrency;
+  const captureScale = isFx
+    ? editingConverted
+      ? editingTx.originalCurrencyScale!
+      : currencyScale(captureCurrency)
+    : accountScale;
+  const formatInstant = (ms: number) =>
+    new Date(ms).toLocaleDateString(locale === 'es' ? 'es-ES' : 'en-US', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  const formatCapture = (cents: number, code: string, scale: number) =>
+    formatCents(cents, code, intl, scale);
+
+  // Tasa efectiva para la vista previa: tecleada > snapshot (edición) > caché.
+  const typedRate = fxRateTouched ? safeParseRate(fxRateText.trim()) : null;
+  const previewRate: RationalRate | null = typedRate
+    ?? (isFx && editingConverted && editingTx.rateNum != null && editingTx.rateDen != null
+      ? { num: editingTx.rateNum, den: editingTx.rateDen }
+      : safeInspectRate(captureCurrency, accountCurrency)?.record.rate ?? null);
+  const previewOriginal = isFx
+    ? safeParseMinor(amountText.replace(',', '.'), captureScale)
+    : null;
+  const equivalentCents = previewOriginal != null && previewRate != null
+    ? safeConvert(previewOriginal, previewRate, captureScale, accountScale)
+    : null;
+  let fxMetaLabel = '';
+  if (isFx) {
+    if (typedRate) {
+      fxMetaLabel = t('fx.method.manual');
+    } else if (editingConverted && editingTx.rateAt != null) {
+      const methodKey: TranslationKey = editingTx.rateMethod === 'provider'
+        ? 'fx.method.provider'
+        : 'fx.method.manual';
+      fxMetaLabel = `${t(methodKey)} · ${t('fx.rateFresh', { date: formatInstant(editingTx.rateAt) })}`;
+    } else {
+      const inspected = safeInspectRate(captureCurrency, accountCurrency);
+      if (inspected) {
+        const methodKey: TranslationKey = inspected.record.method === 'provider'
+          ? 'fx.method.provider'
+          : 'fx.method.manual';
+        const dateKey: TranslationKey = inspected.fresh ? 'fx.rateFresh' : 'fx.rateStale';
+        fxMetaLabel = `${t(methodKey)} · ${t(dateKey, { date: formatInstant(inspected.record.fetchedAt) })}`;
+      }
+    }
+  }
+
+  const finishSave = (editing: boolean) => {
+    playSound(editing ? 'confirm' : kind);
+    Vibration.vibrate([0, 25, 50, 25]);
+    addNoteToHistory(note);
+    resetAccountTarget();
+    resetFxState();
+    closeSheet({ preserveDraft: false });
+  };
+
+  /** Tasa del par: manual tecleada, cacheada fresca o stale con confirmación (D-04). */
+  const resolveFxRate = async (
+    onResolved: (rate: RationalRate, record: RateRecord) => Promise<void>,
+  ): Promise<void> => {
+    const from = captureCurrency;
+    const to = accountCurrency;
+    const typed = fxRateTouched ? fxRateText.trim() : '';
+    if (typed) {
+      const rate = parseRateString(typed);
+      const record = saveManualRate(from, to, rate);
+      await onResolved(rate, record);
+      return;
+    }
+    let resolved: ReturnType<typeof getRateForPair> | undefined;
+    try {
+      resolved = getRateForPair(from, to);
+    } catch {
+      resolved = undefined; // stale
+    }
+    if (resolved === undefined) {
+      // Tasa stale: solo usable tras confirmación explícita (D-04).
+      const inspected = inspectRate(from, to);
+      if (!inspected) {
+        showToast(t('fx.rateRequired'));
+        return;
+      }
+      Alert.alert(
+        t('fx.staleTitle'),
+        t('fx.staleBody', { date: formatInstant(inspected.record.fetchedAt) }),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('fx.useAnyway'),
+            onPress: () => {
+              try {
+                const stale = getRateForPair(from, to, { confirmStale: true });
+                if (stale) {
+                  onResolved(stale.record.rate, stale.record)
+                    .catch(error => {
+                      playSound('error');
+                      showError(error, 'errors.entrySave');
+                    });
+                }
+              } catch (error) {
+                playSound('error');
+                showError(error, 'errors.entrySave');
+              }
+            },
+          },
+        ],
+      );
+      return;
+    }
+    if (!resolved) {
+      showToast(t('fx.rateRequired'));
+      return;
+    }
+    await onResolved(resolved.record.rate, resolved.record);
+  };
+
+  const commitCreate = async (categoryId: string) => {
+    const latestAccounts = await db.get<Account>('accounts').query().fetch();
+    const requestedId = accountTargetId;
+    const account = requestedId
+      ? latestAccounts.find(item => item.id === requestedId && !item.isArchived) ?? null
+      : null;
+    if (!account) {
+      const active = latestAccounts.filter(item => !item.isArchived);
+      setAccounts(active);
+      setAccountPickerOpen(active.length > 0);
+      showToast(t('errors.accountSelectionRequired'));
+      return;
+    }
+    const originalAmountCents = parseCaptureAmount(amountText, captureScale);
+    const saveWithFx = async (rate: RationalRate, record: RateRecord) => {
+      await createTransaction(db, {
+        accountId: account.id,
+        categoryId,
+        kind,
+        note,
+        occurredOn,
+        fx: {
+          originalAmountCents,
+          originalCurrencyCode: captureCurrency,
+          rateNum: rate.num,
+          rateDen: rate.den,
+          rateAt: record.fetchedAt,
+          rateMethod: record.method,
+        },
+      });
+      finishSave(false);
+    };
+    if (isFx) {
+      await resolveFxRate(saveWithFx);
+    } else {
+      await createTransaction(db, {
+        accountId: account.id,
+        categoryId,
+        kind,
+        amountCents: originalAmountCents,
+        note,
+        occurredOn,
+      });
+      finishSave(false);
+    }
+  };
+
+  /** Edición de un movimiento convertido: antes/después + confirmación (D-05). */
+  const commitConvertedEdit = async (tx: Transaction, categoryId: string) => {
+    const account = accounts.find(item => item.id === tx.accountId)
+      ?? await db.get<Account>('accounts').find(tx.accountId);
+    const toCurrency = account.currency;
+    const originalCurrency = tx.originalCurrencyCode!;
+    const originalScale = tx.originalCurrencyScale
+      ?? (originalCurrency === 'JPY' ? 0 : originalCurrency === 'KWD' ? 3 : 2);
+    const originalAmountCents = parseCaptureAmount(amountText, originalScale);
+    const amountChanged = originalAmountCents !== tx.originalAmountCents;
+    const typed = fxRateTouched ? fxRateText.trim() : '';
+    let newRate: RationalRate | null = null;
+    let rateChanged = false;
+    if (typed) {
+      newRate = parseRateString(typed);
+      rateChanged = newRate.num !== tx.rateNum || newRate.den !== tx.rateDen;
+    }
+    const metadataOnly = !amountChanged && !rateChanged;
+
+    const apply = async (confirmMonetaryChange: boolean) => {
+      if (metadataOnly) {
+        // Nota/categoría/fecha: el snapshot de conversión es inmutable (D-05).
+        await updateTransaction(db, tx.id, { categoryId, note, occurredOn });
+      } else {
+        const rate = newRate ?? { num: tx.rateNum!, den: tx.rateDen! };
+        const record = newRate ? saveManualRate(originalCurrency, toCurrency, rate) : null;
+        await updateTransaction(db, tx.id, {
+          categoryId,
+          note,
+          occurredOn,
+          confirmMonetaryChange,
+          fx: {
+            originalAmountCents,
+            originalCurrencyCode: originalCurrency,
+            rateNum: rate.num,
+            rateDen: rate.den,
+            rateAt: record ? record.fetchedAt : tx.rateAt ?? 0,
+            rateMethod: record ? record.method : tx.rateMethod ?? 'manual',
+          },
+        });
+      }
+      finishSave(true);
+    };
+
+    if (metadataOnly) {
+      await apply(false);
+      return;
+    }
+    Alert.alert(
+      t('fx.editConfirmTitle'),
+      t('fx.editConfirmBody', {
+        before: formatCents(tx.originalAmountCents!, originalCurrency, intl, originalScale),
+        after: formatCents(originalAmountCents, originalCurrency, intl, originalScale),
+      }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('fx.confirmChange'),
+          onPress: () => {
+            apply(true).catch(error => {
+              playSound('error');
+              showError(error, 'errors.entrySave');
+            });
+          },
+        },
+      ],
+    );
+  };
 
   const commit = async (categoryId: string) => {
+    if (!editingId && !accountTargetInitialized.current) return;
     try {
-      const amountCents = toCents(normalizeBuffer(amountText));
       if (editingId) {
-        await updateTransaction(db, editingId, { amountCents, categoryId, note, occurredOn });
-      } else {
-        const accounts = await db.get<Account>('accounts').query().fetch();
-        const account = accounts[0];
-        if (!account) {
-          showToast(t('errors.noAccount'));
-          return;
+        const tx = editingTx?.id === editingId
+          ? editingTx
+          : await db.get<Transaction>('transactions').find(editingId);
+        if (tx.originalCurrencyCode != null && tx.originalAmountCents != null) {
+          await commitConvertedEdit(tx, categoryId);
+        } else {
+          // Movimiento ordinario: la edición del importe no exige confirmación FX.
+          const account = accounts.find(item => item.id === tx.accountId)
+            ?? await db.get<Account>('accounts').find(tx.accountId);
+          const scale = account.currencyScale
+            ?? (account.currency === 'JPY' ? 0 : account.currency === 'KWD' ? 3 : 2);
+          const amountCents = parseCaptureAmount(amountText, scale);
+          await updateTransaction(db, editingId, { amountCents, categoryId, note, occurredOn });
+          finishSave(true);
         }
-        await createTransaction(db, { accountId: account.id, categoryId, kind, amountCents, note, occurredOn });
+      } else {
+        await commitCreate(categoryId);
       }
-      playSound(editingId ? 'confirm' : kind);
-      Vibration.vibrate([0, 25, 50, 25]);
-      addNoteToHistory(note);
-      closeSheet({ preserveDraft: false });
     } catch (error) {
       playSound('error');
       showError(error, 'errors.entrySave');
@@ -154,7 +548,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         onPress: () => {
           playSound('delete');
           deleteTransaction(db, editingId)
-            .then(() => closeSheet({ preserveDraft: false }))
+            .then(() => { resetAccountTarget(); closeSheet({ preserveDraft: false }); })
             .catch(error => showError(error, 'errors.entryDelete'));
         },
       },
@@ -235,7 +629,23 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
           </AnimatedBlock>
         ) : null}
         <AnimatedBlock key={kind} delay={55} style={styles.amountPanel}>
-          <Text style={styles.amountLabel}>{`${t('entry.amount')} · ${currency}`}</Text>
+          <View style={styles.amountLabelRow}>
+            <Text style={styles.amountLabel}>{`${t('entry.amount')} · `}</Text>
+            {!editingId ? (
+              <Pressable
+                testID="fx-currency"
+                accessibilityRole="button"
+                accessibilityLabel={`${t('fx.currency')}: ${captureCurrency}`}
+                hitSlop={8}
+                onPress={() => setCurrencyPickerOpen(true)}>
+                <Text style={[styles.amountLabel, styles.amountCurrencyLabel]}>
+                  {captureCurrency}
+                </Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.amountLabel, styles.amountCurrencyLabel]}>{captureCurrency}</Text>
+            )}
+          </View>
           <TextInput
             testID="entry-amount"
             style={styles.amountInput}
@@ -246,6 +656,33 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
             selectTextOnFocus={false}
             textAlign="center"
           />
+          {isFx ? (
+            <View style={styles.fxBlock} testID="fx-block">
+              <View style={styles.fxRateRow}>
+                <Text style={styles.fxRateLabel}>{t('fx.rateLabel', { from: captureCurrency })}</Text>
+                <TextInput
+                  testID="fx-rate"
+                  style={styles.fxRateInput}
+                  value={fxRateText}
+                  onChangeText={text => { setFxRateText(text); setFxRateTouched(true); }}
+                  placeholder={t('fx.ratePlaceholder')}
+                  placeholderTextColor={palette.muted}
+                  keyboardType="decimal-pad"
+                  inputMode="decimal"
+                  textAlign="right"
+                />
+                <Text style={styles.fxRateTo}>{accountCurrency}</Text>
+              </View>
+              {equivalentCents != null ? (
+                <Text testID="fx-equivalent" style={styles.fxEquivalent}>
+                  {t('fx.equivalent', { amount: formatCapture(equivalentCents, accountCurrency, accountScale) })}
+                </Text>
+              ) : null}
+              {fxMetaLabel ? (
+                <Text testID="fx-rate-meta" style={styles.fxMeta}>{fxMetaLabel}</Text>
+              ) : null}
+            </View>
+          ) : null}
         </AnimatedBlock>
         <AnimatedBlock delay={105}>
           <Pressable
@@ -283,13 +720,13 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
               <Text style={styles.dateValue}>{dateLabel}</Text>
             </Box>
           </Pressable>
-          <Box style={styles.dateControl}>
+          <Pressable testID="entry-account" style={styles.dateControl} accessibilityRole={ACCOUNTS_UI && !editingId && accounts.length > 0 ? 'button' : undefined} accessibilityLabel={ACCOUNTS_UI && !editingId && accounts.length > 0 ? `${t('entry.account')}: ${accountName}` : undefined} onPress={() => { if (ACCOUNTS_UI && !editingId && accounts.length > 0) setAccountPickerOpen(true); }}>
             <CreditCard width={22} height={22} color={palette.primary} strokeWidth={2} />
             <Box>
               <Text style={styles.dateLabel}>{t('entry.account')}</Text>
               <Text style={styles.dateValue}>{accountName || currency}</Text>
             </Box>
-          </Box>
+          </Pressable>
         </AnimatedBlock>
         <AnimatedBlock delay={205}>
           <TextInput
@@ -349,11 +786,11 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
           <Pressable
             testID="entry-submit"
             accessibilityRole="button"
-            accessibilityState={{ disabled: !selectedCategoryId }}
-            disabled={!selectedCategoryId}
+            accessibilityState={{ disabled: !selectedCategoryId || (!editingId && !accountTargetInitialized.current) }}
+            disabled={!selectedCategoryId || (!editingId && !accountTargetInitialized.current)}
             style={[
               styles.submitButton,
-              !selectedCategoryId && styles.submitButtonDisabled,
+              (!selectedCategoryId || (!editingId && !accountTargetInitialized.current)) && styles.submitButtonDisabled,
             ]}
             onPress={() => selectedCategoryId && commit(selectedCategoryId)}>
             <Text style={styles.submitText}>{t('entry.save')}</Text>
@@ -385,6 +822,8 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         onCreate={createCustomCategory}
         presentation="sheet"
       />
+      {ACCOUNTS_UI && !editingId && accountPickerOpen ? <AccountPicker accounts={accounts} selectedId={accountTargetId ?? ''} visible={accountPickerOpen} onSelect={id => { const account = accounts.find(item => item.id === id); setAccountTargetId(id); setAccountName(account?.name ?? ''); setSelectedAccountId(id); setFxCurrency(null); setFxRateText(''); setFxRateTouched(false); }} onClose={() => setAccountPickerOpen(false)} /> : null}
+      {!editingId && currencyPickerOpen ? <CurrencyPicker selected={captureCurrency} visible={currencyPickerOpen} onSelect={code => setFxCurrency(code)} onClose={() => setCurrencyPickerOpen(false)} /> : null}
     </>
   );
 }

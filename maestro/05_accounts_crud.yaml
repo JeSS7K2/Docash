@@ -1,0 +1,161 @@
+appId: com.docash.e2e
+---
+# P1-05 · CRUD de cuentas (crear, editar, archivar, recuperar y borrar).
+# Precondición: build Android de pruebas, idioma inglés o español.
+# No usa clearState: solo crea, renombra y elimina una cuenta sintética QA.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- evalScript: ${output.account = 'QA-Acc-' + Date.now()}
+- evalScript: ${output.renamed = output.account + '-R'}
+- tapOn:
+    id: open-settings
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 10000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-name
+- inputText: ${output.account}
+- scrollUntilVisible:
+    element:
+      id: account-opening-balance
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-opening-balance
+- eraseText: 10
+- inputText: '50'
+- scrollUntilVisible:
+    element:
+      id: account-type-savings
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-type-savings
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-save
+- scrollUntilVisible:
+    element:
+      id: account-edit-${output.account}
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: account-edit-${output.account}
+- assertVisible: '.*${output.account}.*'
+- assertVisible: '.*50[.,]00.*'
+# Editar nombre y tipo; el saldo inicial se conserva.
+- tapOn:
+    id: account-edit-${output.account}
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-name
+- eraseText: 60
+- inputText: ${output.renamed}
+- scrollUntilVisible:
+    element:
+      id: account-type-bank
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-type-bank
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-save
+- scrollUntilVisible:
+    element:
+      id: account-edit-${output.renamed}
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: account-edit-${output.renamed}
+- assertVisible: '.*${output.renamed}.*'
+# Archivar: confirmación nativa y estado recuperable.
+- tapOn:
+    id: account-archive-${output.renamed}
+- extendedWaitUntil:
+    visible: '^(Archive account\?|¿Archivar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: account-archive-${output.renamed}
+    direction: DOWN
+    timeout: 10000
+# Recuperar: el siguiente diálogo debe ser Restore, no Archive.
+- tapOn:
+    id: account-archive-${output.renamed}
+- extendedWaitUntil:
+    visible: '^(Restore account\?|¿Recuperar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: account-archive-${output.renamed}
+    direction: UP
+    timeout: 10000
+# Verificar que volvió a estar activa abriendo y cancelando Archive.
+- tapOn:
+    id: account-archive-${output.renamed}
+- extendedWaitUntil:
+    visible: '^(Archive account\?|¿Archivar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button2'
+- waitForAnimationToEnd
+# Borrar la cuenta sintética sin movimientos.
+- scrollUntilVisible:
+    element:
+      id: account-delete-${output.renamed}
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-delete-${output.renamed}
+- extendedWaitUntil:
+    visible: '^(Delete account\?|¿Borrar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: account-edit-${output.renamed}
+    timeout: 10000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000

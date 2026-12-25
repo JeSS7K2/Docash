@@ -1,0 +1,84 @@
+appId: com.docash.e2e
+---
+# P1-05 · Regresión de una sola cuenta (flags apagados o una única cuenta activa).
+# Precondición: build Android de pruebas en mono-cuenta (sin selector de cuenta en Home).
+# No usa clearState: registra un gasto sintético en la cuenta activa y lo elimina
+# desde la edición para no alterar movimientos del usuario.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- assertNotVisible:
+    id: account-selector
+- evalScript: ${output.note = 'QA-single-' + Date.now()}
+- tapOn:
+    id: fab-expense
+- extendedWaitUntil:
+    visible:
+      id: entry-amount
+    timeout: 10000
+- assertVisible:
+    id: entry-account
+- tapOn:
+    id: entry-amount
+- eraseText: 10
+- inputText: '12.34'
+- tapOn:
+    id: category-select
+- tapOn:
+    id: category-option-cat_food
+- scrollUntilVisible:
+    element:
+      id: entry-note
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: entry-note
+- inputText: ${output.note}
+- scrollUntilVisible:
+    element:
+      id: entry-submit
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: entry-submit
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: '.*${output.note}.*'
+    direction: DOWN
+    timeout: 10000
+- assertVisible: '.*${output.note}.*'
+# Abrir el movimiento sintético y eliminarlo desde EntrySheet.
+- tapOn: '.*${output.note}.*'
+- scrollUntilVisible:
+    element:
+      id: entry-delete
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: entry-delete
+- extendedWaitUntil:
+    visible: '^(Delete this transaction\?|¿Eliminar esta transacción\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: entry-delete
+    timeout: 10000
+- extendedWaitUntil:
+    notVisible:
+      text: '.*${output.note}.*'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: balance-total
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: balance-total

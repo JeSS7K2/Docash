@@ -1,13 +1,11 @@
+import { syncSubscriptionReminders } from './subscriptions';
 import { MMKV } from 'react-native-mmkv';
 import { Q, type Database } from '@nozbe/watermelondb';
 import { useSettings } from '../state/useSettings';
 import { intlLocale, translate, type TranslationKey } from '../i18n';
-import { getBudgets } from '../db/budgets';
+import { getBudgets, budgetWindowFor, getBudgetProgressCents } from '../db/budgets';
 import { getGoals, getGoalProgressCents } from '../db/goals';
-import { getCategorySpentInRange } from '../db/queries';
 import { formatCents } from '../utils/currency';
-import { monthKeyFromEpoch } from '../utils/currency';
-import { budgetWindow } from '../utils/schedule';
 import { playSound } from '../services/sound';
 import type Category from '../db/models/Category';
 import type RecurringRule from '../db/models/RecurringRule';
@@ -48,6 +46,7 @@ export async function syncScheduledNotifications(db: Database): Promise<void> {
   const byId = await categoriesById(db);
   const locale = s.locale;
 
+  await syncSubscriptionReminders(db);
   await reconcileStreakReminder(db, locale);
 
   // Diaria inteligente.
@@ -116,17 +115,13 @@ export async function runNotificationChecks(db: Database): Promise<void> {
 
   if (s.notifyBudget) {
     const budgets = await getBudgets(db);
-    const periodKey = monthKeyFromEpoch(now);
     for (const b of budgets) {
       const target = b.amountCents;
       if (target <= 0) {
         continue;
       }
-      const spent = await getCategorySpentInRange(
-        db,
-        b.categoryId,
-        budgetWindow(b.period ?? 'monthly', b.intervalDays ?? 1, b.intervalUnit ?? 'day', now),
-      );
+      const spent = await getBudgetProgressCents(db, b, now);
+      const periodKey = budgetWindowFor(b, now).from;
       const name = catName(byId, b.categoryId, locale);
       const overKey = `budget-over:${b.id}:${periodKey}`;
       const nearKey = `budget-near:${b.id}:${periodKey}`;

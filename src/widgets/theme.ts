@@ -13,14 +13,16 @@ export interface WidgetPalette {
   border: `#${string}`;
 }
 
+// Tokens del widget = paleta real de src/theme/palette.ts (DESIGN.md).
+// No introducir valores sueltos fuera de esta paleta.
 const LIGHT: WidgetPalette = {
   paper: '#FFFFFF',
-  ink: '#1A1D21',
-  muted: '#7A828E',
-  faint: '#F1F3F6',
-  track: '#E8EAF0',
-  primary: '#3B5BFF',
-  primarySoft: '#E9EDFF',
+  ink: '#0D1A33',
+  muted: '#64738A',
+  faint: '#F4F7FA',
+  track: '#E4EAF2',
+  primary: '#0D70E8',
+  primarySoft: '#EAF4FF',
   income: '#2E7D32',
   expense: '#D32F2F',
   incomeSoft: '#E6F4EA',
@@ -34,8 +36,8 @@ const DARK: WidgetPalette = {
   muted: '#9AA3AF',
   faint: '#1E232B',
   track: '#2A2F38',
-  primary: '#7C93FF',
-  primarySoft: '#1A2140',
+  primary: '#4D9CFF',
+  primarySoft: '#142B49',
   income: '#4ADE80',
   expense: '#FF6B6B',
   incomeSoft: '#12291B',

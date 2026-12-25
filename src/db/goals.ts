@@ -1,8 +1,13 @@
 import { Q, type Database } from '@nozbe/watermelondb';
 import type Goal from './models/Goal';
-import type Transaction from './models/Transaction';
+import type Account from './models/Account';
+import { getScopedSignedTotal } from './queries';
+import { isValidCurrencyCode } from '../utils/fx';
 
 export const MAX_GOAL_NAME_LENGTH = 40;
+
+/** Divisa contable efectiva de una meta: el legado NULL es el consolidado USD (D-11). */
+export const LEGACY_GOAL_CURRENCY = 'USD';
 
 export interface GoalInput {
   name: string;
@@ -11,6 +16,10 @@ export interface GoalInput {
   deadline?: number | null;
   /** Si true, cuenta el saldo total (no solo lo ahorrado desde su creación). */
   includeBalance?: boolean;
+  /** Alcance D-11: cuenta concreta (congela su divisa) o consolidado. */
+  accountId?: string | null;
+  /** Divisa contable del consolidado; legado USD. */
+  currency?: string;
 }
 
 function cleanName(name: string): string {
@@ -30,8 +39,17 @@ export async function createGoal(db: Database, input: GoalInput): Promise<Goal> 
     throw new Error(`Goal target must be a positive integer of cents, got: ${input.targetCents}`);
   }
   const now = Date.now();
-  return db.write(async () =>
-    db.get<Goal>('goals').create(g => {
+  return db.write(async () => {
+    // La divisa de una cuenta se congela al crear la meta (D-11).
+    let currency = input.currency ?? LEGACY_GOAL_CURRENCY;
+    if (input.accountId) {
+      const account = await db.get<Account>('accounts').find(input.accountId);
+      currency = account.currency;
+    }
+    if (!isValidCurrencyCode(currency)) {
+      throw new Error(`Unknown goal currency: "${currency}"`);
+    }
+    return db.get<Goal>('goals').create(g => {
       g.name = cleanName(input.name);
       g.targetCents = input.targetCents;
       if (input.deadline) {
@@ -40,10 +58,14 @@ export async function createGoal(db: Database, input: GoalInput): Promise<Goal> 
       if (input.includeBalance) {
         g.includeBalance = true;
       }
+      if (input.accountId) {
+        g.accountId = input.accountId;
+      }
+      g.currencyCode = currency;
       g.createdAt = now;
       g.updatedAt = now;
-    }),
-  );
+    });
+  });
 }
 
 export async function removeGoal(db: Database, id: string): Promise<void> {
@@ -53,13 +75,14 @@ export async function removeGoal(db: Database, id: string): Promise<void> {
   });
 }
 
-/** Ahorro neto (ingresos − gastos) hasta el plazo. Con `includeBalance`, desde el inicio de los tiempos (= saldo actual). */
+/**
+ * Progreso en la divisa contable de la meta (D-11): solo gasto e ingreso de su
+ * alcance (cuenta concreta o consolidado por divisa). Las patas de
+ * transferencia nunca cuentan (evita computar una transferencia interna como
+ * ingreso). Cambiar tasas FX no afecta: nada se reconvierte.
+ */
 export async function getGoalProgressCents(db: Database, goal: Goal): Promise<number> {
   const from = goal.includeBalance ? 0 : goal.createdAt;
   const to = goal.deadline ?? Date.now();
-  const rows = await db
-    .get<Transaction>('transactions')
-    .query(Q.where('occurred_on', Q.gte(from)), Q.where('occurred_on', Q.lte(to)))
-    .fetch();
-  return rows.reduce((acc, t) => acc + t.amountSigned, 0);
+  return getScopedSignedTotal(db, { from, to: to + 1 }, goal.currencyCode ?? LEGACY_GOAL_CURRENCY, goal.accountId ?? null);
 }

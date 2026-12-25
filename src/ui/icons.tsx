@@ -75,8 +75,13 @@ export function CategoryIcon({ id, icon, color, size = 20, strokeWidth = 2 }: Ic
   return <FeatherIcon width={size} height={size} color={color} strokeWidth={strokeWidth} />;
 }
 
-export function AccountIcon({ id, color, size = 20, strokeWidth = 2 }: IconProps) {
-  const FeatherIcon = resolve(ACCOUNT_ICONS[id ?? ''] ?? 'CreditCard');
+export function AccountIcon({ id, icon, color, size = 20, strokeWidth = 2 }: IconProps) {
+  const FeatherIcon = resolve((id ? ACCOUNT_ICONS[id] : undefined) ?? (icon as FeatherName | undefined) ?? 'CreditCard');
+  return <FeatherIcon width={size} height={size} color={color} strokeWidth={strokeWidth} />;
+}
+
+export function AccountTypeIcon({ icon, color, size = 20, strokeWidth = 2 }: IconProps) {
+  const FeatherIcon = resolve((icon ?? 'CreditCard') as FeatherName);
   return <FeatherIcon width={size} height={size} color={color} strokeWidth={strokeWidth} />;
 }
 

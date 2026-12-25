@@ -1,11 +1,15 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
-// Esquema canónico v8. Montos en céntimos (INTEGER), claves de agregación
+// Esquema canónico v14. Montos en céntimos (INTEGER), claves de agregación
 // desnormalizadas (month_key/date_key) para evitar JOINs en el home.
 // Los índices compuestos viven en database.ts (ensurePerformanceSetup).
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 14;
+
+export const OCCURRENCE_INDEX =
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_occurrence_key ON transactions(occurrence_key) WHERE occurrence_key IS NOT NULL;';
 
 export default appSchema({
+  unsafeSql: (sql, kind) => kind === 'setup' ? sql + OCCURRENCE_INDEX : sql,
   version: SCHEMA_VERSION,
   tables: [
     tableSchema({
@@ -21,6 +25,7 @@ export default appSchema({
         { name: 'name', type: 'string' },
         { name: 'icon', type: 'string' },
         { name: 'currency', type: 'string' },
+        { name: 'currency_scale', type: 'number', isOptional: true },
         { name: 'initial_balance', type: 'number' },
         { name: 'is_archived', type: 'boolean' },
         { name: 'sort_order', type: 'number' },
@@ -52,6 +57,19 @@ export default appSchema({
         { name: 'month_key', type: 'string', isIndexed: true },
         { name: 'date_key', type: 'string', isIndexed: true },
         { name: 'transfer_group_id', type: 'string', isOptional: true, isIndexed: true },
+        { name: 'occurrence_key', type: 'string', isOptional: true },
+        { name: 'currency_code', type: 'string', isOptional: true },
+        { name: 'currency_scale', type: 'number', isOptional: true },
+        { name: 'rate_num', type: 'number', isOptional: true },
+        { name: 'rate_den', type: 'number', isOptional: true },
+        { name: 'rate_at', type: 'number', isOptional: true },
+        { name: 'rate_method', type: 'string', isOptional: true },
+        // Snapshot de captura original (v11, D-05): lo que el usuario registró
+        // antes de convertir a la divisa de la cuenta. Nulo = movimiento
+        // ordinario en la divisa de la cuenta.
+        { name: 'original_currency_code', type: 'string', isOptional: true },
+        { name: 'original_currency_scale', type: 'number', isOptional: true },
+        { name: 'original_amount_cents', type: 'number', isOptional: true },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
       ],
@@ -67,9 +85,60 @@ export default appSchema({
         { name: 'to_account_id', type: 'string' },
         { name: 'amount_cents', type: 'number' },
         { name: 'fee_cents', type: 'number' },
+        { name: 'from_currency_code', type: 'string', isOptional: true },
+        { name: 'from_currency_scale', type: 'number', isOptional: true },
+        { name: 'to_currency_code', type: 'string', isOptional: true },
+        { name: 'to_currency_scale', type: 'number', isOptional: true },
+        { name: 'rate_num', type: 'number', isOptional: true },
+        { name: 'rate_den', type: 'number', isOptional: true },
+        { name: 'rate_at', type: 'number', isOptional: true },
+        { name: 'rate_method', type: 'string', isOptional: true },
       ],
     }),
     // Presupuesto por categoría (v2) + periodo configurable (v3).
+    tableSchema({
+      name: 'transaction_fx_edits',
+      columns: [
+        { name: 'transaction_id', type: 'string', isIndexed: true },
+        { name: 'occurred_at', type: 'number' },
+        { name: 'before_amount_cents', type: 'number' },
+        { name: 'after_amount_cents', type: 'number' },
+        { name: 'currency_code', type: 'string' },
+        { name: 'currency_scale', type: 'number' },
+        { name: 'rate_num', type: 'number', isOptional: true },
+        { name: 'rate_den', type: 'number', isOptional: true },
+        { name: 'rate_at', type: 'number', isOptional: true },
+        { name: 'rate_method', type: 'string', isOptional: true },
+        // Importes origen antes/después de la edición confirmada (v11, D-05).
+        { name: 'before_original_amount_cents', type: 'number', isOptional: true },
+        { name: 'after_original_amount_cents', type: 'number', isOptional: true },
+        // Marca de eliminación del movimiento auditado (v12, R-03): el
+        // movimiento se destruye y la auditoría queda como traza con esta
+        // fecha; un backup puede restaurarla sin resucitar el movimiento.
+        { name: 'transaction_deleted_at', type: 'number', isOptional: true },
+      ],
+    }),
+    // Auditoría append-only de transferencias (v12, D-06): before/after de
+    // importes, comisión y tasa confirmada. El borrado de la transferencia
+    // marca las filas con transfer_deleted_at en el mismo batch.
+    tableSchema({
+      name: 'transfer_fx_edits',
+      columns: [
+        { name: 'transfer_id', type: 'string', isIndexed: true },
+        { name: 'occurred_at', type: 'number' },
+        { name: 'before_amount_cents', type: 'number' },
+        { name: 'after_amount_cents', type: 'number' },
+        { name: 'before_to_amount_cents', type: 'number' },
+        { name: 'after_to_amount_cents', type: 'number' },
+        { name: 'before_fee_cents', type: 'number' },
+        { name: 'after_fee_cents', type: 'number' },
+        { name: 'rate_num', type: 'number', isOptional: true },
+        { name: 'rate_den', type: 'number', isOptional: true },
+        { name: 'rate_at', type: 'number', isOptional: true },
+        { name: 'rate_method', type: 'string', isOptional: true },
+        { name: 'transfer_deleted_at', type: 'number', isOptional: true },
+      ],
+    }),
     tableSchema({
       name: 'budgets',
       columns: [
@@ -78,6 +147,10 @@ export default appSchema({
         { name: 'period', type: 'string', isOptional: true },
         { name: 'interval_days', type: 'number', isOptional: true },
         { name: 'interval_unit', type: 'string', isOptional: true },
+        // Alcance D-11 (v13): cuenta concreta o consolidado por divisa.
+        // account_id null = consolidado; la divisa se congela al crear.
+        { name: 'account_id', type: 'string', isOptional: true, isIndexed: true },
+        { name: 'currency_code', type: 'string', isOptional: true },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
       ],
@@ -102,7 +175,8 @@ export default appSchema({
         { name: 'updated_at', type: 'number' },
       ],
     }),
-    // Objetivos de ahorro (v6): meta + fecha límite opcional. (v7): contar saldo actual.
+    // Objetivos de ahorro (v6): meta + fecha límite opcional. (v7): contar saldo
+    // actual. (v13): alcance D-11 por cuenta o consolidado por divisa congelada.
     tableSchema({
       name: 'goals',
       columns: [
@@ -110,8 +184,43 @@ export default appSchema({
         { name: 'target_cents', type: 'number' },
         { name: 'deadline', type: 'number', isOptional: true },
         { name: 'include_balance', type: 'boolean', isOptional: true },
+        { name: 'account_id', type: 'string', isOptional: true, isIndexed: true },
+        { name: 'currency_code', type: 'string', isOptional: true },
         { name: 'created_at', type: 'number' },
         { name: 'updated_at', type: 'number' },
+      ],
+    }),
+    // Suscripciones (v14, P7-01): importe/divisa congelados, agenda propia y
+    // estado. El historial de cobros vive en subscription_charges.
+    tableSchema({
+      name: 'subscriptions',
+      columns: [
+        { name: 'name', type: 'string' },
+        { name: 'category_id', type: 'string', isOptional: true, isIndexed: true },
+        { name: 'frequency', type: 'string' },
+        { name: 'schedule_day', type: 'number', isOptional: true },
+        { name: 'interval_count', type: 'number', isOptional: true },
+        { name: 'interval_unit', type: 'string', isOptional: true },
+        { name: 'amount_cents', type: 'number' },
+        { name: 'currency_code', type: 'string' },
+        { name: 'currency_scale', type: 'number' },
+        { name: 'status', type: 'string' },
+        { name: 'next_charge', type: 'number', isIndexed: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ],
+    }),
+    // Historial de cobros (v14, P7-01): append-only, snapshot monetario al
+    // cobrar. No son transacciones del ledger.
+    tableSchema({
+      name: 'subscription_charges',
+      columns: [
+        { name: 'subscription_id', type: 'string', isIndexed: true },
+        { name: 'occurred_on', type: 'number', isIndexed: true },
+        { name: 'amount_cents', type: 'number' },
+        { name: 'currency_code', type: 'string' },
+        { name: 'currency_scale', type: 'number' },
+        { name: 'created_at', type: 'number' },
       ],
     }),
     tableSchema({

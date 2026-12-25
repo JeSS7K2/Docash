@@ -1,0 +1,105 @@
+import { StyleSheet } from 'react-native';
+import { radius, spacing, type, type Palette } from '../../theme';
+
+export const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    nav: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.xl,
+      marginBottom: spacing.sm,
+    },
+    navButton: {
+      minWidth: 48,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.icon,
+    },
+    monthLabel: {
+      fontSize: type.actionSize,
+      fontWeight: type.actionWeight,
+      color: c.ink,
+      textTransform: 'capitalize',
+    },
+    weekHeader: {
+      flexDirection: 'row',
+      paddingHorizontal: spacing.xl,
+    },
+    weekDay: {
+      flex: 1,
+      fontSize: type.metaSize,
+      color: c.muted,
+      textAlign: 'center',
+      paddingVertical: spacing.sm,
+    },
+    week: { flexDirection: 'row', paddingHorizontal: spacing.xl },
+    cell: {
+      flex: 1,
+      minHeight: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.action,
+    },
+    cellSelected: { backgroundColor: c.track },
+    cellToday: { backgroundColor: c.primarySoft },
+    cellNumber: {
+      fontSize: type.bodySize,
+      color: c.ink,
+    },
+    cellNumberMuted: { color: c.muted },
+    cellNumberToday: { color: c.primary, fontWeight: type.titleWeight },
+    dots: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs },
+    dot: { width: 4, height: 4, borderRadius: 2 },
+    dotScheduled: { borderWidth: 1, width: 5, height: 5, backgroundColor: 'transparent' },
+    section: {
+      fontSize: type.metaSize,
+      color: c.muted,
+      paddingHorizontal: spacing.xl,
+      marginTop: spacing.lg,
+      marginBottom: spacing.sm,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: spacing.xl,
+      paddingVertical: spacing.md,
+      minHeight: 48,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+    },
+    rowTitle: {
+      flex: 1,
+      fontSize: type.bodySize,
+      color: c.ink,
+    },
+    badge: {
+      fontSize: type.metaSize,
+      color: c.recurring,
+      backgroundColor: c.recurringSoft,
+      borderRadius: radius.action,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs,
+      overflow: 'hidden',
+      marginLeft: spacing.sm,
+    },
+    amount: {
+      fontSize: type.bodySize,
+      fontWeight: type.titleWeight,
+      marginLeft: spacing.md,
+    },
+    empty: {
+      fontSize: type.bodySize,
+      color: c.muted,
+      paddingHorizontal: spacing.xl,
+      paddingVertical: spacing.xl,
+      textAlign: 'center',
+    },
+    error: {
+      fontSize: type.bodySize,
+      color: c.expense,
+      paddingHorizontal: spacing.xl,
+      paddingVertical: spacing.md,
+    },
+  });

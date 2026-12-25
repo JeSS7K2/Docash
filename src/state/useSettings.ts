@@ -6,7 +6,7 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 export type Locale = 'en' | 'es';
 export type Currency = 'USD' | 'EUR';
 
-interface SettingsState {
+export interface SettingsState {
   locale: Locale;
   theme: ThemePreference;
   currency: Currency;
@@ -14,6 +14,11 @@ interface SettingsState {
   exchangeRate: number;
   /** Si true, se actualiza sola al conectar (cachea el último valor). */
   currencyAuto: boolean;
+  /**
+   * Proveedor FX externo opcional (D-04). Apagado por defecto: la app no hace
+   * red; solo la tasa manual y la caché persistente están activas.
+   */
+  fxProviderEnabled: boolean;
   rateUpdatedAt: number;
   /** Primer arranque de la app (ms). Límite inferior de navegación de fechas. */
   installedAt: number;
@@ -28,6 +33,10 @@ interface SettingsState {
   notifySummary: boolean;
   notifyInactive: boolean;
   inactivityDays: number;
+  /** Aviso opt-in de próxima suscripción (P7-02). */
+  notifySubscriptions: boolean;
+  /** Días de antelación del aviso de suscripción (0..7). */
+  subscriptionRemindDaysBefore: number;
   soundEnabled: boolean;
   soundKeypad: boolean;
   /** Historial de notas usadas (para autocompletar), más reciente primero. */
@@ -39,6 +48,7 @@ interface SettingsState {
   setCurrency: (currency: Currency) => void;
   setExchangeRate: (rate: number, touchTimestamp?: boolean) => void;
   setCurrencyAuto: (value: boolean) => void;
+  setFxProviderEnabled: (value: boolean) => void;
   setInstalledAt: (ms: number) => void;
   setUserName: (name: string) => void;
   setSecurityEnabled: (value: boolean) => void;
@@ -51,6 +61,8 @@ interface SettingsState {
   setNotifySummary: (value: boolean) => void;
   setNotifyInactive: (value: boolean) => void;
   setInactivityDays: (days: number) => void;
+  setNotifySubscriptions: (value: boolean) => void;
+  setSubscriptionRemindDaysBefore: (days: number) => void;
   setSoundEnabled: (value: boolean) => void;
   setSoundKeypad: (value: boolean) => void;
   addNoteToHistory: (note: string) => void;
@@ -77,6 +89,7 @@ export const useSettings = create<SettingsState>()(
       currency: 'USD',
       exchangeRate: DEFAULT_EXCHANGE_RATE,
       currencyAuto: true,
+      fxProviderEnabled: false,
       rateUpdatedAt: 0,
       installedAt: 0,
       userName: '',
@@ -89,6 +102,8 @@ export const useSettings = create<SettingsState>()(
       notifyGoal: true,
       notifySummary: false,
       notifyInactive: false,
+      notifySubscriptions: false,
+      subscriptionRemindDaysBefore: 1,
       inactivityDays: 3,
       soundEnabled: true,
       soundKeypad: true,
@@ -103,6 +118,7 @@ export const useSettings = create<SettingsState>()(
           rateUpdatedAt: touchTimestamp ? Date.now() : state.rateUpdatedAt,
         })),
       setCurrencyAuto: currencyAuto => set({ currencyAuto }),
+      setFxProviderEnabled: fxProviderEnabled => set({ fxProviderEnabled }),
       setInstalledAt: installedAt => set({ installedAt }),
       setUserName: userName => set({ userName: userName.slice(0, 40) }),
       setSecurityEnabled: securityEnabled => set({ securityEnabled }),
@@ -117,6 +133,9 @@ export const useSettings = create<SettingsState>()(
       setNotifyInactive: notifyInactive => set({ notifyInactive }),
       setInactivityDays: inactivityDays =>
         set({ inactivityDays: Math.min(Math.max(Math.round(inactivityDays), 1), 365) }),
+      setNotifySubscriptions: notifySubscriptions => set({ notifySubscriptions }),
+      setSubscriptionRemindDaysBefore: subscriptionRemindDaysBefore =>
+        set({ subscriptionRemindDaysBefore: Math.min(Math.max(Math.round(subscriptionRemindDaysBefore), 0), 7) }),
       setSoundEnabled: soundEnabled => set({ soundEnabled }),
       setSoundKeypad: soundKeypad => set({ soundKeypad }),
       addNoteToHistory: note =>

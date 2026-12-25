@@ -14,7 +14,7 @@ export function BalanceCard({ snapshot, p }: { snapshot: WidgetSnapshot; p: Widg
       <TextWidget text="Docash" style={{ fontSize: 12, color: p.muted }} />
       <TextWidget
         text={amount}
-        style={{ fontSize: 26, color: p.ink, fontWeight: '700', marginTop: 4 }}
+        style={{ fontSize: 34, color: p.ink, fontWeight: '800', marginTop: 4 }}
       />
     </FlexWidget>
   );

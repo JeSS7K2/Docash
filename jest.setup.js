@@ -14,6 +14,10 @@ jest.mock('react-native-mmkv', () => {
     delete(key) {
       store.delete(key);
     }
+    getBoolean(key) {
+      const value = store.get(key);
+      return value === true || value === 'true';
+    }
   }
   return { MMKV };
 });
@@ -74,12 +78,17 @@ jest.mock('@react-native-community/blur', () => ({ BlurView: () => null }));
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
-    requestPermission: jest.fn(async () => ({})),
+    requestPermission: jest.fn(async () => ({ authorizationStatus: 1 })),
+    getNotificationSettings: jest.fn(async () => ({ authorizationStatus: 1 })),
+    getTriggerNotifications: jest.fn(async () => []),
+    createChannel: jest.fn(async channel => channel.id),
     createTriggerNotification: jest.fn(async () => undefined),
     cancelTriggerNotification: jest.fn(async () => undefined),
+    displayNotification: jest.fn(async () => undefined),
   },
   TriggerType: { TIMESTAMP: 0 },
   RepeatFrequency: { DAILY: 1 },
+  AndroidVisibility: { SECRET: -1, PRIVATE: 0, PUBLIC: 1 },
 }));
 
 jest.mock('react-native-keychain', () => ({

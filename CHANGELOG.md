@@ -1,0 +1,52 @@
+# Changelog
+
+Todas las versiones notables de **Docash**. Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+
+Detalle por versión en [`changelogs/`](./changelogs).
+
+## [No publicado] (1.1.0)
+
+### Añadido
+- **Home – carrusel** que reemplaza las tarjetas sueltas: slides de **Gráfico / Plan / Recurrente / Racha**, auto-avance cada 10 s, swipe y dots.
+- **Gráfico de ingresos y gastos por día** (curva suave, Skia) con filtros **1W / 1M / 3M / 6M / 1Y**.
+- **Widget Android: Slideshow** (`SlideshowWidget`): saldo, presupuestos activos, metas, racha y gráfico; navegación con ‹ › + dots y filtros del gráfico. Tarjetas de presupuestos/metas solo si existen.
+- **Widget Android: Entrada principal** (`QuickAddWidget`): saldo + botones **Ingreso / Gasto**.
+- **Deep link** `docash://add?kind=income|expense` y pantalla **DETALLES** (alta rápida: cantidad +/−, categoría ◄ ►, comentario ◄ ► desde historial, Confirmar).
+- **Snapshot de widgets** en MMKV (balance, presupuestos, metas, racha, serie diaria, categorías, notas, tema).
+- **Historial de notas** (chips reutilizables y borrables) en el registro.
+
+### Cambiado
+- **Tema azul** ("Azul confianza") e ícono/logo de app en azul.
+- **Tamaños revertidos** a la escala previa y **blindaje anti-desborde** (saldo y tarjetas Ingreso/Gasto con `adjustsFontSizeToFit`).
+- Tarjetas del Home: Income verde (flecha arriba, sin "+"), Expenses con fondo rojizo y números en rojo.
+- **Repeat** del entry ahora abre el flujo real de Recurrentes y regresa al registro (sin duplicar lógica).
+
+### Arreglado
+- **Editar el monto de una transacción** ya guarda y refresca el Home (era una observación que no reaccionaba a updates; ahora usa `observeWithColumns`). Además se corrigió un redondeo de `centsToBuffer` (céntimos < 10).
+- Confirmación al **borrar presupuesto/meta**.
+- **Datos demo** desactivados (`MOCK_DATA=false`).
+
+## [1.0.0] - 2026-10-10
+
+Primera versión estable. App de finanzas personales **local-first**.
+
+### Añadido
+- Registro de **gastos e ingresos** con teclado numérico, categoría, nota y fecha.
+- **Balance total** + ingresos/gastos del mes.
+- **Movimientos** con filtros día/semana/mes/año/todo y buscador.
+- **Categorías** con iconos (crear/editar).
+- **Presupuestos** por categoría (diario/semanal/mensual).
+- **Recurrentes** (diario/semanal/mensual/personalizado) con ejecución automática.
+- **Metas de ahorro** con progreso, fecha límite opcional y opción de contar el saldo actual.
+- **Multi-moneda** USD/EUR (cambio 1:1, solo símbolo) + tasa configurable.
+- **Temas** claro/oscuro/sistema e idioma **EN/ES**.
+- **PIN + biometría**.
+- **Notificaciones** (presupuesto, metas, inactividad, resumen).
+- **Efectos de sonido** (9) con interruptores.
+- **Backup**: exportar/importar.
+- **Rachas**: revisión diaria, descansos, hitos y recordatorios.
+- **Widget** de balance en el home de Android.
+- **Rediseño** de UI con navegación por pestañas (Inicio/Movimientos/Plan/Recurrentes).
+
+[No publicado]: https://github.com/JeSS7K2/Docash/compare/a89d1a1...HEAD
+[1.0.0]: https://github.com/JeSS7K2/Docash/releases

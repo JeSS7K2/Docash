@@ -9,8 +9,14 @@ import {
   enableBiometric,
   isBiometricAvailable,
 } from '../../security/biometrics';
-import { useTranslation } from '../../i18n';
+import { useTranslation, type TranslationKey } from '../../i18n';
 import { playSound } from '../../services/sound';
+import {
+  decryptBackup,
+  encryptBackup,
+  isEncryptedBackup,
+  MIN_PASSPHRASE_LENGTH,
+} from '../../services/backupEncryption';
 import {
   useSettings,
   type Currency,
@@ -21,6 +27,7 @@ import { usePalette, useThemedStyles } from '../../theme';
 import PinForm, { type PinMode } from './PinForm';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './SettingsSheet.styles';
+import AccountsSheet from './AccountsSheet';
 import Toggle from './Toggle';
 import { useToast } from '../Toast';
 
@@ -33,7 +40,7 @@ interface SettingsSheetProps {
   presentation?: 'sheet' | 'page';
 }
 
-type SettingsPage = 'main' | 'appearance' | 'currency' | 'privacy' | 'backup' | 'import';
+type SettingsPage = 'main' | 'appearance' | 'currency' | 'privacy' | 'backup' | 'export' | 'import' | 'accounts';
 
 export default function SettingsSheet({
   isOpen,
@@ -49,6 +56,9 @@ export default function SettingsSheet({
   const { showError, showToast } = useToast();
   const s = useSettings();
   const [importText, setImportText] = useState<string | null>(null);
+  const [importPass, setImportPass] = useState('');
+  const [exportPass, setExportPass] = useState<string | null>(null);
+  const [exportPassConfirm, setExportPassConfirm] = useState<string | null>(null);
   const [bioAvailable, setBioAvailable] = useState(false);
   const [pinMode, setPinMode] = useState<PinMode | null>(null);
   const [page, setPage] = useState<SettingsPage>('main');
@@ -90,29 +100,82 @@ export default function SettingsSheet({
     }
   };
 
-  const onExport = async () => {
-    try {
-      const json = await exportData(db);
-      await Share.share({ title: 'Docash backup', message: json });
-      playSound('success');
-    } catch (error) {
-      showError(error, 'errors.backupExport');
+  const [backupBusy, setBackupBusy] = useState(false);
+  React.useEffect(() => {
+    if (!isOpen || page !== 'export') {
+      setExportPass(null);
+      setExportPassConfirm(null);
     }
+    if (!isOpen || page !== 'import') {
+      setImportPass('');
+      setImportText(null);
+    }
+  }, [isOpen, page]);
+
+  const backupErrorKey = (error: unknown): TranslationKey => {
+    const message = error instanceof Error ? error.message : String(error ?? '');
+    if (/weak/i.test(message)) { return 'errors.backupWeakPass'; }
+    if (/required/i.test(message)) { return 'errors.backupPassRequired'; }
+    if (/mismatch/i.test(message)) { return 'errors.backupPassMismatch'; }
+    if (/wrong passphrase|corrupted/i.test(message)) { return 'errors.backupDecrypt'; }
+    return 'errors.backupImport';
   };
 
+  // D-09: se autentica (descifra) antes de tocar la BD; importData valida
+  // todo antes de escribir.
   const onImport = async () => {
     if (importText === null) {
       return;
     }
     try {
-      const counts = await importData(db, importText);
+      setBackupBusy(true);
+      let json = importText;
+      if (isEncryptedBackup(importText)) {
+        if (!importPass) {
+          throw new Error('Encrypted backup passphrase required');
+        }
+        json = await decryptBackup(importText, importPass);
+      }
+      const counts = await importData(db, json);
       setImportText(null);
+      setImportPass('');
       setPage('backup');
       playSound('success');
       showToast(`${t('settings.importDone')}: ${counts.transactions}`, 'success');
     } catch (error) {
       playSound('error');
-      showError(error, 'errors.backupImport');
+      showError(error, backupErrorKey(error));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  // D-09: exportación siempre cifrada con frase confirmada. La frase nunca se
+  // registra ni viaja junto al backup más allá del Share del usuario.
+  const onExportEncrypted = async () => {
+    const pass = exportPass ?? '';
+    const confirm = exportPassConfirm ?? '';
+    if (pass.length < MIN_PASSPHRASE_LENGTH) {
+      showError(new Error('Passphrase too weak'), 'errors.backupWeakPass');
+      return;
+    }
+    if (pass !== confirm) {
+      showError(new Error('Passphrase mismatch'), 'errors.backupPassMismatch');
+      return;
+    }
+    try {
+      setBackupBusy(true);
+      const json = await exportData(db);
+      const encrypted = await encryptBackup(json, pass);
+      setExportPass(null);
+      setExportPassConfirm(null);
+      setPage('backup');
+      await Share.share({ title: 'Docash backup', message: encrypted });
+      playSound('success');
+    } catch (error) {
+      showError(error, 'errors.backupExport');
+    } finally {
+      setBackupBusy(false);
     }
   };
 
@@ -125,6 +188,8 @@ export default function SettingsSheet({
         : page === 'currency' ? t('settings.currency')
           : page === 'privacy' ? t('security.title')
             : page === 'backup' ? t('settings.backup')
+              : page === 'export' ? t('settings.exportEncrypted')
+              : page === 'accounts' ? t('accounts.title')
               : t('settings.import');
   const back = page === 'main' ? onClose : () => setPage('main');
 
@@ -173,6 +238,13 @@ export default function SettingsSheet({
           </Box>
 
           <Text style={styles.section}>{t('settings.privacyData')}</Text>
+          <Pressable style={styles.linkCard} accessibilityRole="button" onPress={() => setPage('accounts')}>
+            <Box style={styles.linkCopy}>
+              <Text style={styles.linkTitle}>{t('accounts.title')}</Text>
+              <Text style={styles.linkBody}>{t('accounts.description')}</Text>
+            </Box>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
           <Pressable style={styles.linkCard} onPress={() => setPage('privacy')}>
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('security.title')}</Text>
@@ -263,6 +335,8 @@ export default function SettingsSheet({
         </Box>
       ) : null}
 
+      {page === 'accounts' ? <AccountsSheet db={db} /> : null}
+
       {page === 'currency' ? (
         <Box style={styles.body}>
           <Text style={styles.pageDescription}>{t('settings.currencySummary')}</Text>
@@ -298,6 +372,13 @@ export default function SettingsSheet({
                 <Text style={styles.toggleLabel}>{t('security.pinLock')}</Text>
                 <Toggle testID="pin-toggle" value={s.securityEnabled} onValueChange={onToggleSecurity} />
               </Box>
+              <Box style={styles.toggleRow}>
+                <Text style={styles.toggleLabel}>
+                  {s.locale === 'es' ? 'Mostrar importes en widgets' : 'Show amounts in widgets'}
+                </Text>
+                <Toggle testID="widget-balance-toggle" value={s.widgetShowBalance && !s.securityEnabled}
+                  disabled={s.securityEnabled} onValueChange={s.setWidgetShowBalance} />
+              </Box>
               {s.securityEnabled ? (
                 <Box style={styles.chips}>
                   <Pressable testID="open-change-pin" style={styles.actionButton} onPress={() => setPinMode('change')}>
@@ -328,14 +409,52 @@ export default function SettingsSheet({
             <Text style={styles.calloutTitle}>{t('settings.backup')}</Text>
             <Text style={styles.calloutBody}>{t('settings.backupSummary')}</Text>
           </Box>
-          <Pressable testID="settings-export" style={styles.primaryButton} onPress={onExport}>
-            <Text style={styles.primaryButtonText}>{t('settings.export')}</Text>
+          <Pressable testID="settings-export" style={styles.primaryButton} onPress={() => { setExportPass(''); setExportPassConfirm(''); setPage('export'); }}>
+            <Text style={styles.primaryButtonText}>{t('settings.exportEncrypted')}</Text>
           </Pressable>
           <Pressable
             testID="settings-import"
             style={styles.secondaryButton}
-            onPress={() => { setImportText(''); setPage('import'); }}>
+            onPress={() => { setImportText(''); setImportPass(''); setPage('import'); }}>
             <Text style={styles.secondaryButtonText}>{t('settings.import')}</Text>
+          </Pressable>
+        </Box>
+      ) : null}
+
+      {page === 'export' ? (
+        <Box style={styles.body}>
+          <Box style={styles.callout}>
+            <Text style={styles.calloutTitle}>{t('settings.exportWarningTitle')}</Text>
+            <Text style={styles.calloutBody}>{t('settings.exportWarningBody')}</Text>
+          </Box>
+          <Text style={styles.pageDescription}>{t('settings.exportPassHint')}</Text>
+          <TextInput
+            testID="settings-export-pass"
+            style={styles.input}
+            value={exportPass ?? ''}
+            onChangeText={setExportPass}
+            placeholder={t('settings.exportPass')}
+            placeholderTextColor={palette.muted}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <TextInput
+            testID="settings-export-pass-confirm"
+            style={[styles.input, styles.importConfirm]}
+            value={exportPassConfirm ?? ''}
+            onChangeText={setExportPassConfirm}
+            placeholder={t('settings.exportPassConfirm')}
+            placeholderTextColor={palette.muted}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Pressable testID="settings-export-confirm" style={styles.primaryButton} disabled={backupBusy} onPress={onExportEncrypted}>
+            <Text style={styles.primaryButtonText}>{t('settings.exportEncrypted')}</Text>
+          </Pressable>
+          <Pressable style={styles.secondaryButton} onPress={() => setPage('backup')}>
+            <Text style={styles.secondaryButtonText}>{t('common.cancel')}</Text>
           </Pressable>
         </Box>
       ) : null}
@@ -352,7 +471,18 @@ export default function SettingsSheet({
             placeholder={t('settings.importPaste')}
             placeholderTextColor={palette.muted}
           />
-          <Pressable testID="settings-import-confirm" style={styles.primaryButton} onPress={onImport}>
+          <TextInput
+            testID="settings-import-pass"
+            style={[styles.input, styles.importConfirm]}
+            value={importPass}
+            onChangeText={setImportPass}
+            placeholder={t('settings.importPass')}
+            placeholderTextColor={palette.muted}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Pressable testID="settings-import-confirm" style={styles.primaryButton} disabled={backupBusy} onPress={onImport}>
             <Text style={styles.primaryButtonText}>{t('settings.import')}</Text>
           </Pressable>
           <Pressable style={styles.secondaryButton} onPress={() => setPage('backup')}>

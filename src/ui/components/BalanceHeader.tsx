@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Text } from '@gluestack-ui/themed';
+import { Box, Pressable, Text } from '@gluestack-ui/themed';
 import { useMoney } from '../../state/useMoney';
 import { useTranslation } from '../../i18n';
 import { usePalette, useThemedStyles } from '../../theme';
@@ -11,11 +11,13 @@ interface BalanceHeaderProps {
   balanceCents: number;
   accountName: string;
   accountId?: string;
+  accountIcon?: string;
+  onPressAccount?: () => void;
   variant?: 'default' | 'hero';
 }
 
 /** Gana la jerarquía: es lo único en 34/800 de la pantalla. */
-export default function BalanceHeader({ balanceCents, accountName, accountId, variant = 'default' }: BalanceHeaderProps) {
+export default function BalanceHeader({ balanceCents, accountName, accountId, accountIcon, onPressAccount, variant = 'default' }: BalanceHeaderProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const money = useMoney();
@@ -35,13 +37,13 @@ export default function BalanceHeader({ balanceCents, accountName, accountId, va
           {money(balanceCents)}
         </Text>
       </Box>
-      <Box style={[styles.account, variant === 'hero' && styles.heroAccount]}>
-        <AccountIcon id={accountId} color={variant === 'hero' ? '#FFFFFF' : palette.muted} size={variant === 'hero' ? 28 : 16} />
+      <Pressable disabled={!onPressAccount} testID={onPressAccount ? 'account-selector' : undefined} accessibilityRole={onPressAccount ? 'button' : undefined} accessibilityLabel={onPressAccount ? t('accounts.select.named', { name: accountName }) : undefined} style={[styles.account, variant === 'hero' && styles.heroAccount, onPressAccount && styles.accountTouchable]} onPress={onPressAccount}>
+        <AccountIcon id={accountId} icon={accountIcon} color={variant === 'hero' ? '#FFFFFF' : palette.muted} size={variant === 'hero' ? 28 : 16} />
         <Text style={[styles.accountName, variant === 'hero' && styles.heroMuted]} testID="account-name" numberOfLines={1}>
           {accountName}
         </Text>
         {variant === 'hero' ? <ChevronRight width={22} height={22} color="#FFFFFF" strokeWidth={2} /> : null}
-      </Box>
+      </Pressable>
     </Box>
   );
 }

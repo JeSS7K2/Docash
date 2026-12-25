@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rutas compartidas de FileProvider: solo la caché privada de exportación. -->
+<paths>
+    <cache-path
+        name="docash-exports"
+        path="docash-exports/" />
+</paths>

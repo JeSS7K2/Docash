@@ -13,6 +13,7 @@ export default class Account extends Model {
   @text('name') name!: string;
   @text('icon') icon!: string;
   @text('currency') currency!: string;
+  @field('currency_scale') currencyScale?: number;
   // Balance inicial en céntimos. El balance vivo se deriva:
   // initial_balance + SUM(amount_signed).
   @field('initial_balance') initialBalance!: number;

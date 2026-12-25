@@ -1,7 +1,9 @@
-import { Q, type Database } from '@nozbe/watermelondb';
-import { createTransaction, type EntryKind } from './operations';
+import { Q, type Database, type Model } from '@nozbe/watermelondb';
+import { prepareNewTransaction, type EntryKind } from './operations';
 import type RecurringRule from './models/RecurringRule';
 import type { Frequency, IntervalUnit } from './models/RecurringRule';
+import type Transaction from './models/Transaction';
+import type Account from './models/Account';
 import { advanceSchedule, isoWeekday, type Schedule } from '../utils/schedule';
 
 export interface RecurringInput {
@@ -39,6 +41,32 @@ function scheduleOf(rule: RecurringRule): Schedule {
   };
 }
 
+/** Resumes a paused rule without creating catch-up occurrences. */
+export async function setRecurringRuleActive(
+  db: Database,
+  ruleId: string,
+  active: boolean,
+  now = Date.now(),
+): Promise<RecurringRule> {
+  return db.write(async () => {
+    const rule = await db.get<RecurringRule>('recurring_rules').find(ruleId);
+    if (rule.active === active) return rule;
+    if (active) {
+      const account = await db.get<Account>('accounts').find(rule.accountId);
+      if (account.isArchived) throw new Error('Cannot resume a recurring rule for an archived account');
+    }
+    const nextRun = active && rule.nextRun <= now ? advanceSchedule(scheduleOf(rule), now) : rule.nextRun;
+    if (active && (!Number.isSafeInteger(nextRun) || nextRun <= now)) {
+      throw new Error('Invalid recurring schedule');
+    }
+    return rule.update(r => {
+      r.active = active;
+      r.nextRun = nextRun;
+      r.updatedAt = now;
+    });
+  });
+}
+
 export async function createRecurringRule(
   db: Database,
   input: RecurringInput,
@@ -57,8 +85,12 @@ export async function createRecurringRule(
   };
   const nextRun = input.nextRun ?? advanceSchedule(schedule, now);
 
-  return db.write(async () =>
-    db.get<RecurringRule>('recurring_rules').create(r => {
+  return db.write(async () => {
+    const account = await db.get<Account>('accounts').find(input.accountId);
+    if (account.isArchived) {
+      throw new Error('Cannot create a recurring rule for an archived account');
+    }
+    return db.get<RecurringRule>('recurring_rules').create(r => {
       r.accountId = input.accountId;
       r.categoryId = input.categoryId;
       r.kind = input.kind;
@@ -76,8 +108,8 @@ export async function createRecurringRule(
       r.active = true;
       r.createdAt = now;
       r.updatedAt = now;
-    }),
-  );
+    });
+  });
 }
 
 export async function deleteRecurringRule(db: Database, id: string): Promise<void> {
@@ -90,6 +122,11 @@ export async function deleteRecurringRule(db: Database, id: string): Promise<voi
 /**
  * Crea las transacciones de las reglas vencidas y avanza next_run respetando
  * el día/intervalo configurado. Devuelve cuántas transacciones se generaron.
+ *
+ * Cada regla se procesa en UN writer y UN batch (creaciones + avance de
+ * next_run): un fallo no deja estado parcial. La clave única occurrence_key
+ * (`ruleId:runAt`) hace que un reintento nunca duplique una ocurrencia ya
+ * creada.
  */
 export async function runDueRecurring(db: Database, now = Date.now()): Promise<number> {
   const rules = await db
@@ -99,32 +136,82 @@ export async function runDueRecurring(db: Database, now = Date.now()): Promise<n
 
   let created = 0;
   for (const rule of rules) {
-    const schedule = scheduleOf(rule);
-    let runAt = rule.nextRun;
-    let guard = 0;
     try {
-      while (runAt <= now && guard < MAX_CATCHUP) {
-        await createTransaction(db, {
-          accountId: rule.accountId,
-          categoryId: rule.categoryId,
-          kind: rule.kind,
-          amountCents: rule.amountCents,
-          note: rule.note,
-          occurredOn: runAt,
-        });
-        runAt = advanceSchedule(schedule, runAt);
-        created += 1;
-        guard += 1;
-      }
+      const ruleCreated = await db.write(async () => {
+        let fresh: RecurringRule;
+        try {
+          fresh = await db.get<RecurringRule>('recurring_rules').find(rule.id);
+        } catch {
+          return 0; // borrada mientras tanto
+        }
+        if (!fresh.active || fresh.nextRun > now) {
+          return 0;
+        }
+        const schedule = scheduleOf(fresh);
+        const occurrences: number[] = [];
+        let runAt = fresh.nextRun;
+        while (runAt <= now && occurrences.length < MAX_CATCHUP) {
+          occurrences.push(runAt);
+          const next = advanceSchedule(schedule, runAt);
+          if (!Number.isSafeInteger(next) || next <= runAt) {
+            throw new Error('Invalid recurring schedule');
+          }
+          runAt = next;
+        }
+
+        const keys = occurrences.map(runOn => `${fresh.id}:${runOn}`);
+        const existingKeys = new Set<string>();
+        if (keys.length > 0) {
+          const existing = await db
+            .get<Transaction>('transactions')
+            .query(Q.where('occurrence_key', Q.oneOf(keys)))
+            .fetch();
+          for (const tx of existing) {
+            if (tx.occurrenceKey) {
+              existingKeys.add(tx.occurrenceKey);
+            }
+          }
+        }
+
+        const batch: Model[] = [];
+        for (let i = 0; i < occurrences.length; i += 1) {
+          if (existingKeys.has(keys[i])) {
+            continue;
+          }
+          batch.push(
+            await prepareNewTransaction(db, {
+              accountId: fresh.accountId,
+              categoryId: fresh.categoryId,
+              kind: fresh.kind,
+              amountCents: fresh.amountCents,
+              note: fresh.note,
+              occurredOn: occurrences[i],
+              occurrenceKey: keys[i],
+            }),
+          );
+        }
+        const createdCount = batch.length;
+
+        // prepareUpdate muta el modelo en caché antes de confirmar el batch.
+        const previous = { ...fresh._raw };
+        batch.push(
+          fresh.prepareUpdate(r => {
+            r.nextRun = runAt;
+            r.updatedAt = Date.now();
+          }),
+        );
+        try {
+          await db.batch(batch);
+        } catch (error) {
+          fresh._raw = previous;
+          throw error;
+        }
+        return createdCount;
+      });
+      created += ruleCreated;
     } catch (error) {
       console.error('[recurring] failed for rule', rule.id, error);
     }
-    await db.write(() =>
-      rule.update(r => {
-        r.nextRun = runAt;
-        r.updatedAt = Date.now();
-      }),
-    );
   }
   return created;
 }

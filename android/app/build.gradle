@@ -2,11 +2,16 @@ apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
+def docashE2E = project.findProperty("docashE2E") == "true"
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
  */
 react {
+    if (docashE2E) {
+        bundleConfig = rootProject.file("../metro.e2e.config.js")
+    }
     /* Folders */
     //   The root of your project, i.e. where "package.json" lives. Default is '../..'
     // root = file("../../")
@@ -80,6 +85,9 @@ android {
     namespace "com.docash"
     defaultConfig {
         applicationId "com.docash"
+        if (docashE2E) {
+            applicationIdSuffix ".e2e"
+        }
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -114,6 +122,7 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation("androidx.core:core:1.13.1")
 
     // WatermelonDB JSI sync adapter (requiere el módulo incluido en settings.gradle).
     implementation project(':watermelondb-jsi')

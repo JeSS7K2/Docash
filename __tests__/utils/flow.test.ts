@@ -1,6 +1,20 @@
 import { buildDailyFlow } from '../../src/utils/flow';
 
 describe('buildDailyFlow', () => {
+  it.each([new Date(2026, 2, 11), new Date(2026, 10, 4)])(
+    'keeps seven local calendar days around %s',
+    end => {
+      const txs = Array.from({ length: 7 }, (_, i) => ({
+        occurredOn: new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6 + i, 12).getTime(),
+        amountCents: i + 1,
+        kind: 'expense',
+      }));
+      const points = buildDailyFlow('1W', txs, 'en', end.getTime());
+      expect(points.map(p => p.expenseCents)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+      expect(new Set(points.map(p => p.label)).size).toBe(7);
+    },
+  );
+
   it('sums income and expense per day inside the range', () => {
     const now = new Date(2026, 9, 18, 12).getTime(); // Oct 18 2026, mediodía local
     const txs = [

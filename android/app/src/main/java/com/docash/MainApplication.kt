@@ -12,6 +12,8 @@ import com.facebook.react.defaults.DefaultReactNativeHost
 import com.facebook.react.soloader.OpenSourceMergedSoMapping
 import com.facebook.soloader.SoLoader
 import com.nozbe.watermelondb.jsi.WatermelonDBJSIPackage
+import com.docash.backupcrypto.BackupCryptoPackage
+import com.docash.report.ReportExportPackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -21,6 +23,9 @@ class MainApplication : Application(), ReactApplication {
             PackageList(this).packages.apply {
               // WatermelonDB JSI se registra aquí (0.28+ con New Architecture).
               add(WatermelonDBJSIPackage())
+              // Exportación offline CSV/PDF (P8-02).
+              add(ReportExportPackage())
+              add(BackupCryptoPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

@@ -19,7 +19,7 @@ export function StreakMiniCard({ snapshot, p }: { snapshot: WidgetSnapshot; p: W
   return (
     <FlexWidget
       style={{ height: 'match_parent', width: 'match_parent', flexDirection: 'column', justifyContent: 'center' }}>
-      <TextWidget text={title} style={{ fontSize: 14, color: p.ink, fontWeight: '700' }} />
+      <TextWidget text={title} style={{ fontSize: 15, color: p.ink, fontWeight: '600' }} />
       <TextWidget
         text={translate(loc, 'streak.streakCount', { count: s.currentStreak })}
         style={{ fontSize: 12, color: p.muted, marginTop: 4 }}

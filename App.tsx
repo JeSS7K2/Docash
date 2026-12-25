@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Linking, StatusBar, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Linking, StatusBar, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { GluestackUIProvider } from '@gluestack-ui/themed';
 import { gluestackUIConfig } from '@gluestack-ui/config';
@@ -17,6 +17,7 @@ function Root(): React.JSX.Element {
   const theme = useThemeName();
   const securityEnabled = useSettings(s => s.securityEnabled);
   const [unlocked, setUnlocked] = useState(false);
+  const unlockedRef = useRef(false);
 
   useEffect(() => {
     if (!securityEnabled) {
@@ -24,10 +25,34 @@ function Root(): React.JSX.Element {
     }
   }, [securityEnabled]);
 
+  useEffect(() => {
+    unlockedRef.current = unlocked;
+  }, [unlocked]);
+
+  // Rebloqueo al salir a segundo plano. El lockscreen vuelve a pedir
+  // PIN/biometría al reanudar.
+  useEffect(() => {
+    if (!securityEnabled) {
+      return;
+    }
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') {
+        unlockedRef.current = false;
+        setUnlocked(false);
+      }
+    });
+    return () => sub.remove();
+  }, [securityEnabled]);
+
   // Deep link del widget: docash://add?kind=income|expense → abre DETALLES.
+  // Se ignora mientras el bloqueo está activo para no filtrar contenido
+  // (ni dejar la entrada pendiente para después del desbloqueo).
   useEffect(() => {
     const handle = (url: string | null) => {
-      if (!url) {
+      if (!url || !/^docash:\/\/add(?:\?|$)/.test(url)) {
+        return;
+      }
+      if (useSettings.getState().securityEnabled && !unlockedRef.current) {
         return;
       }
       const match = url.match(/kind=(income|expense)/);

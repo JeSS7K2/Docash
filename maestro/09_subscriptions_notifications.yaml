@@ -1,0 +1,29 @@
+# Solo en una instalación de prueba con suscripciones habilitadas.
+appId: com.docash.e2e
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: open-subscriptions
+- tapOn:
+    id: open-subscriptions
+- assertVisible:
+    id: subs-add
+- tapOn:
+    id: subs-notify-toggle
+- tapOn:
+    id: ".*permission_allow_button"
+    optional: true
+- assertVisible:
+    id: subs-notify-toggle
+    checked: true
+- tapOn:
+    id: subs-notify-toggle
+- assertVisible:
+    id: subs-notify-toggle
+    checked: false

@@ -1,5 +1,7 @@
 import { Q, type Database } from '@nozbe/watermelondb';
 import type { EpochRange } from '../utils/dateRange';
+import { dateKeyFromEpoch } from '../utils/currency';
+import { rangeDays, type FlowRange } from '../utils/flow';
 import type Account from './models/Account';
 import type Category from './models/Category';
 import type Transaction from './models/Transaction';
@@ -11,7 +13,37 @@ export interface PieSlice {
   totalCents: number;
 }
 
+export interface DailyFlowTx {
+  occurredOn: number;
+  amountCents: number;
+  kind: 'income' | 'expense';
+}
+
 const txs = (db: Database) => db.get<Transaction>('transactions');
+
+/** SQLite real tiene `_dispatcherType`; LokiJS (Jest) no soporta SQL crudo. */
+function isSqlite(db: Database): boolean {
+  const adapter = db.adapter as unknown as {
+    underlyingAdapter?: { _dispatcherType?: unknown };
+  };
+  return typeof adapter.underlyingAdapter?._dispatcherType === 'string';
+}
+
+async function rawRows(
+  db: Database,
+  sql: string,
+  args: Array<string | number> = [],
+): Promise<Record<string, unknown>[]> {
+  const rows = await txs(db).query(Q.unsafeSqlQuery(sql, args)).unsafeFetchRaw();
+  return rows as Record<string, unknown>[];
+}
+
+function toInt(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw new Error('Invalid aggregate in cents');
+  }
+  return value;
+}
 
 function rangeClauses(range: EpochRange | null): ReturnType<typeof Q.where>[] {
   if (!range) {
@@ -63,11 +95,23 @@ export async function fetchTransactionsInRange(
   return txQueryInRange(db, range, accountId).fetch();
 }
 
-/** Gasto de una categoría en un rango [from,to); null = todos los tiempos. */export async function getCategorySpentInRange(
+/** Gasto de una categoría en un rango [from,to); null = todos los tiempos. */
+export async function getCategorySpentInRange(
   db: Database,
   categoryId: string,
   range: EpochRange | null,
 ): Promise<number> {
+  if (isSqlite(db)) {
+    let sql =
+      "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM transactions WHERE kind = 'expense' AND category_id = ? AND _status != 'deleted'";
+    const args: Array<string | number> = [categoryId];
+    if (range) {
+      sql += ' AND occurred_on >= ? AND occurred_on < ?';
+      args.push(range.from, range.to);
+    }
+    const rows = await rawRows(db, sql, args);
+    return toInt(rows[0]?.total);
+  }
   const rows = await txs(db)
     .query(
       ...rangeClauses(range),
@@ -75,39 +119,45 @@ export async function fetchTransactionsInRange(
       Q.where('category_id', categoryId),
     )
     .fetch();
-  return rows.reduce((acc, t) => acc + t.amountCents, 0);
+  return rows.reduce((acc, t) => toInt(acc + t.amountCents), 0);
 }
 
 /** Fecha (ms) de la transacción más antigua, o null si no hay ninguna. */
-export async function getEarliestTransactionDate(db: Database): Promise<number | null> {
-  const rows = await txs(db).query(Q.sortBy('occurred_on', Q.asc), Q.take(1)).fetch();
+export async function getEarliestTransactionDate(db: Database, accountId?: string | string[] | null): Promise<number | null> {
+  const accountIds = Array.isArray(accountId) ? accountId : accountId ? [accountId] : [];
+  const rows = await txs(db).query(
+    ...(accountIds.length ? [Q.where('account_id', Q.oneOf(accountIds))] : []),
+    Q.sortBy('occurred_on', Q.asc),
+    Q.take(1),
+  ).fetch();
   return rows.length > 0 ? rows[0].occurredOn : null;
 }
 
 /**
  * Balance = initial_balance + SUM(amount_signed). One-shot.
- * Fase 4: migrar a SUM SQL crudo si >100k filas por cuenta.
+ * En SQLite suma en SQL; fallback JS para LokiJS (tests).
  */
 export async function getAccountBalance(db: Database, account: Account): Promise<number> {
+  if (isSqlite(db)) {
+    const rows = await rawRows(
+      db,
+      "SELECT COALESCE(SUM(amount_signed), 0) AS total FROM transactions WHERE account_id = ? AND _status != 'deleted'",
+      [account.id],
+    );
+    return toInt(account.initialBalance + toInt(rows[0]?.total));
+  }
   const rows = await txs(db).query(Q.where('account_id', account.id)).fetch();
   let signed = 0;
   for (const t of rows) {
     signed += t.amountSigned;
   }
-  return account.initialBalance + signed;
+  return toInt(account.initialBalance + signed);
 }
 
-async function buildPie(
+async function slicesFromTotals(
   db: Database,
-  rows: Transaction[],
+  totals: Map<string, number>,
 ): Promise<PieSlice[]> {
-  const totals = new Map<string, number>();
-  for (const t of rows) {
-    if (!t.categoryId) {
-      continue;
-    }
-    totals.set(t.categoryId, (totals.get(t.categoryId) ?? 0) + t.amountCents);
-  }
   const slices: PieSlice[] = [];
   for (const [categoryId, totalCents] of totals) {
     let name = categoryId;
@@ -121,8 +171,43 @@ async function buildPie(
     }
     slices.push({ categoryId, name, color, totalCents });
   }
-  slices.sort((a, b) => b.totalCents - a.totalCents);
+  slices.sort((a, b) => b.totalCents - a.totalCents || a.categoryId.localeCompare(b.categoryId));
   return slices;
+}
+
+async function buildPie(
+  db: Database,
+  rows: Transaction[],
+): Promise<PieSlice[]> {
+  const totals = new Map<string, number>();
+  for (const t of rows) {
+    if (!t.categoryId) {
+      continue;
+    }
+    totals.set(t.categoryId, toInt((totals.get(t.categoryId) ?? 0) + t.amountCents));
+  }
+  return slicesFromTotals(db, totals);
+}
+
+async function getPieSql(
+  db: Database,
+  whereSql: string,
+  args: Array<string | number>,
+): Promise<PieSlice[]> {
+  const rows = await rawRows(
+    db,
+    `SELECT category_id, SUM(amount_cents) AS total_cents FROM transactions WHERE kind = 'expense' AND category_id IS NOT NULL AND _status != 'deleted'${whereSql} GROUP BY category_id`,
+    args,
+  );
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    const categoryId = row.category_id;
+    if (typeof categoryId !== 'string' || !categoryId) {
+      continue;
+    }
+    totals.set(categoryId, (totals.get(categoryId) ?? 0) + toInt(row.total_cents));
+  }
+  return slicesFromTotals(db, totals);
 }
 
 /**
@@ -134,6 +219,15 @@ export async function getPieMonth(
   monthKey: string,
   accountId?: string | null,
 ): Promise<PieSlice[]> {
+  if (isSqlite(db)) {
+    let whereSql = ' AND month_key = ?';
+    const args: Array<string | number> = [monthKey];
+    if (accountId) {
+      whereSql += ' AND account_id = ?';
+      args.push(accountId);
+    }
+    return getPieSql(db, whereSql, args);
+  }
   const clauses: ReturnType<typeof Q.where>[] = [
     Q.where('month_key', monthKey),
     Q.where('kind', 'expense'),
@@ -150,6 +244,19 @@ export async function getPieInRange(
   range: EpochRange | null,
   accountId?: string | null,
 ): Promise<PieSlice[]> {
+  if (isSqlite(db)) {
+    let whereSql = '';
+    const args: Array<string | number> = [];
+    if (range) {
+      whereSql += ' AND occurred_on >= ? AND occurred_on < ?';
+      args.push(range.from, range.to);
+    }
+    if (accountId) {
+      whereSql += ' AND account_id = ?';
+      args.push(accountId);
+    }
+    return getPieSql(db, whereSql, args);
+  }
   const clauses: ReturnType<typeof Q.where>[] = [
     ...rangeClauses(range),
     Q.where('kind', 'expense'),
@@ -158,4 +265,199 @@ export async function getPieInRange(
     clauses.push(Q.where('account_id', accountId));
   }
   return buildPie(db, await txs(db).query(...clauses).fetch());
+}
+
+function startOfLocalDay(ms: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function localMidnightFromKey(key: string): number {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+
+/**
+ * Movimientos agregados por día local y kind para la serie de flujo.
+ * En SQLite agrupa con GROUP BY date_key (sin cargar todas las filas);
+ * fallback JS para LokiJS (tests).
+ */
+export async function getDailyFlowTransactions(
+  db: Database,
+  range: FlowRange,
+  nowMs: number = Date.now(),
+  accountId?: string | string[] | null,
+): Promise<DailyFlowTx[]> {
+  const days = rangeDays(range);
+  const endDay = startOfLocalDay(nowMs);
+  const first = new Date(endDay);
+  const startDay = first.setDate(first.getDate() - days + 1);
+
+  if (isSqlite(db)) {
+    const accountIds = Array.isArray(accountId) ? accountId : accountId ? [accountId] : [];
+    const rows = await rawRows(
+      db,
+      `SELECT date_key, kind, SUM(amount_cents) AS total FROM transactions WHERE kind IN ('income', 'expense') AND date_key >= ? AND date_key <= ? AND _status != 'deleted'${accountIds.length ? ` AND account_id IN (${accountIds.map(() => '?').join(',')})` : ''} GROUP BY date_key, kind`,
+      [dateKeyFromEpoch(startDay), dateKeyFromEpoch(endDay), ...accountIds],
+    );
+    const result: DailyFlowTx[] = [];
+    for (const row of rows) {
+      if ((row.kind !== 'income' && row.kind !== 'expense') || typeof row.date_key !== 'string') {
+        continue;
+      }
+      const occurredOn = localMidnightFromKey(row.date_key);
+      if (!Number.isFinite(occurredOn)) {
+        continue;
+      }
+      result.push({ occurredOn, amountCents: toInt(row.total), kind: row.kind });
+    }
+    return result;
+  }
+
+  const rows = await txs(db).query(
+    Q.where('date_key', Q.gte(dateKeyFromEpoch(startDay))),
+    Q.where('date_key', Q.lte(dateKeyFromEpoch(endDay))),
+    Q.where('kind', Q.oneOf(['income', 'expense'])),
+    ...(Array.isArray(accountId) ? [Q.where('account_id', Q.oneOf(accountId))] : accountId ? [Q.where('account_id', accountId)] : []),
+  ).fetch();
+  const totals = new Map<string, DailyFlowTx>();
+  for (const tx of rows) {
+    if (tx.kind === 'transfer') {
+      continue;
+    }
+    const key = tx.dateKey + tx.kind;
+    const amountCents = toInt((totals.get(key)?.amountCents ?? 0) + tx.amountCents);
+    totals.set(key, { occurredOn: localMidnightFromKey(tx.dateKey), kind: tx.kind, amountCents });
+  }
+  return Array.from(totals.values());
+}
+
+export async function getPeriodTotals(db: Database, range: EpochRange | null, accountId?: string | string[] | null) {
+  const accountIds = Array.isArray(accountId) ? accountId : accountId ? [accountId] : [];
+  if (isSqlite(db)) {
+    const where = `${range ? ' AND occurred_on >= ? AND occurred_on < ?' : ''}${accountIds.length ? ` AND account_id IN (${accountIds.map(() => '?').join(',')})` : ''}`;
+    const [row] = await rawRows(db,
+      `SELECT COALESCE(SUM(CASE WHEN kind='income' THEN amount_cents ELSE 0 END),0) AS income,
+              COALESCE(SUM(CASE WHEN kind='expense' THEN amount_cents ELSE 0 END),0) AS expense
+       FROM transactions WHERE _status != 'deleted'${where}`,
+      [...(range ? [range.from, range.to] : []), ...accountIds],
+    );
+    return { income: toInt(row?.income), expense: toInt(row?.expense) };
+  }
+  const totals = { income: 0, expense: 0 };
+  for (const tx of await txs(db).query(...rangeClauses(range), ...(accountIds.length ? [Q.where('account_id', Q.oneOf(accountIds))] : [])).fetch()) {
+    if (tx.kind === 'income' || tx.kind === 'expense') {
+      totals[tx.kind] = toInt(totals[tx.kind] + tx.amountCents);
+    }
+  }
+  return totals;
+}
+
+export async function getSignedTotal(db: Database, range: EpochRange) {
+  if (isSqlite(db)) {
+    const [row] = await rawRows(db,
+      "SELECT COALESCE(SUM(amount_signed),0) AS total FROM transactions WHERE _status != 'deleted' AND occurred_on >= ? AND occurred_on < ?",
+      [range.from, range.to],
+    );
+    return toInt(row?.total);
+  }
+  const rows = await txs(db).query(...rangeClauses(range)).fetch();
+  return rows.reduce((sum, tx) => toInt(sum + tx.amountSigned), 0);
+}
+
+/**
+ * Total firmado con alcance de divisa contable (P2-05 · D-11): solo gasto e
+ * ingreso (las patas de transferencia jamás cuentan como ahorro/ingreso) en
+ * una sola divisa, opcionalmente acotado a una cuenta. Evita sumas nominales
+ * entre divisas. Legado: currency_code NULL cuenta como USD (backfill v13).
+ */
+export async function getScopedSignedTotal(
+  db: Database,
+  range: EpochRange,
+  currency: string,
+  accountId?: string | null,
+): Promise<number> {
+  if (isSqlite(db)) {
+    const [row] = await rawRows(db,
+      `SELECT COALESCE(SUM(amount_signed),0) AS total FROM transactions
+       WHERE _status != 'deleted' AND occurred_on >= ? AND occurred_on < ?
+         AND kind IN ('income', 'expense') AND COALESCE(currency_code, 'USD') = ?
+         ${accountId ? 'AND account_id = ?' : ''}`,
+      accountId ? [range.from, range.to, currency, accountId] : [range.from, range.to, currency],
+    );
+    return toInt(row?.total);
+  }
+  const clauses: ReturnType<typeof Q.where>[] = [
+    ...rangeClauses(range),
+    Q.where('kind', Q.oneOf(['income', 'expense'])),
+  ];
+  if (accountId) {
+    clauses.push(Q.where('account_id', accountId));
+  }
+  const rows = await txs(db).query(...clauses).fetch();
+  let total = 0;
+  for (const tx of rows) {
+    if ((tx.currencyCode ?? 'USD') !== currency) {
+      continue;
+    }
+    total = toInt(total + tx.amountSigned);
+  }
+  return total;
+}
+
+/**
+ * Gasto de una categoría para un presupuesto con alcance D-11: en la divisa
+ * contable del presupuesto y, si el presupuesto es de cuenta, solo su cuenta.
+ * El consolidado incluye el historial de cuentas archivadas (no se filtra por
+ * is_archived). kind='expense' excluye transferencias por definición.
+ */
+export async function getBudgetSpentCents(
+  db: Database,
+  categoryId: string,
+  range: EpochRange | null,
+  currency: string,
+  accountId?: string | null,
+): Promise<number> {
+  if (isSqlite(db)) {
+    let sql =
+      "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM transactions WHERE kind = 'expense' AND category_id = ? AND _status != 'deleted' AND COALESCE(currency_code, 'USD') = ?";
+    const args: Array<string | number> = [categoryId, currency];
+    if (accountId) {
+      sql += ' AND account_id = ?';
+      args.push(accountId);
+    }
+    if (range) {
+      sql += ' AND occurred_on >= ? AND occurred_on < ?';
+      args.push(range.from, range.to);
+    }
+    const rows = await rawRows(db, sql, args);
+    return toInt(rows[0]?.total);
+  }
+  const clauses: ReturnType<typeof Q.where>[] = [
+    ...rangeClauses(range),
+    Q.where('kind', 'expense'),
+    Q.where('category_id', categoryId),
+  ];
+  if (accountId) {
+    clauses.push(Q.where('account_id', accountId));
+  }
+  const rows = await txs(db).query(...clauses).fetch();
+  let total = 0;
+  for (const tx of rows) {
+    if ((tx.currencyCode ?? 'USD') !== currency) {
+      continue;
+    }
+    total = toInt(total + tx.amountCents);
+  }
+  return total;
+}
+
+export function fetchRecentTransactions(db: Database, range: EpochRange | null, accountId?: string | string[] | null) {
+  const query = txs(db).query(
+    ...rangeClauses(range),
+    ...(Array.isArray(accountId) ? [Q.where('account_id', Q.oneOf(accountId))] : accountId ? [Q.where('account_id', accountId)] : []),
+    Q.sortBy('occurred_on', Q.desc),
+    Q.take(100),
+  );
+  return query.fetch();
 }

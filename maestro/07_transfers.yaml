@@ -1,0 +1,428 @@
+appId: com.docash.e2e
+---
+# P1-05 · Transferencias entre cuentas de la misma moneda (ACCOUNTS_UI y TRANSFERS_UI activos).
+# Precondición: build Android de pruebas con ACCOUNTS_UI=true y TRANSFERS_UI=true, inglés o español.
+# No usa clearState: crea dos cuentas sintéticas QA, prueba crear/editar/borrar
+# transferencia con comisión y limpia la transferencia y las cuentas al final.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- evalScript: ${output.bank = 'QA-Bank-' + Date.now()}
+- evalScript: ${output.savings = 'QA-Sav-' + Date.now()}
+- evalScript: ${output.note = 'QA-transfer-' + Date.now()}
+# Preparar cuentas sintéticas: Bank con 100 y Savings con 25.
+- tapOn:
+    id: open-settings
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 10000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-name
+- inputText: ${output.bank}
+- scrollUntilVisible:
+    element:
+      id: account-opening-balance
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-opening-balance
+- eraseText: 10
+- inputText: '100'
+- scrollUntilVisible:
+    element:
+      id: account-type-bank
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-type-bank
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-save
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-name
+- inputText: ${output.savings}
+- scrollUntilVisible:
+    element:
+      id: account-opening-balance
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-opening-balance
+- eraseText: 10
+- inputText: '25'
+- scrollUntilVisible:
+    element:
+      id: account-type-savings
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-type-savings
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-save
+- scrollUntilVisible:
+    element:
+      id: account-edit-${output.savings}
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: account-edit-${output.savings}
+- scrollUntilVisible:
+    element:
+      id: account-edit-${output.bank}
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: account-edit-${output.bank}
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000
+# Abrir transferencias desde Movimientos.
+- tapOn:
+    id: tab-movements
+- extendedWaitUntil:
+    visible:
+      id: open-transfers
+    timeout: 10000
+- tapOn:
+    id: open-transfers
+- extendedWaitUntil:
+    visible:
+      id: transfer-amount
+    timeout: 10000
+# Crear transferencia Bank -> Savings de 30 con comisión 1.25.
+- tapOn:
+    id: transfer-from-${output.bank}
+- tapOn:
+    id: transfer-to-${output.savings}
+- tapOn:
+    id: transfer-amount
+- eraseText: 10
+- inputText: '30'
+- tapOn:
+    id: transfer-fee
+- eraseText: 10
+- inputText: '1.25'
+- scrollUntilVisible:
+    element:
+      id: transfer-note
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: transfer-note
+- inputText: ${output.note}
+- scrollUntilVisible:
+    element:
+      id: transfer-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: transfer-save
+- scrollUntilVisible:
+    element:
+      text: '.*${output.note}.*'
+    direction: DOWN
+    timeout: 10000
+- assertVisible: '.*${output.note}.*'
+- tapOn:
+    id: transfers-close
+- tapOn:
+    id: tab-home
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000
+# Bank: 100 - 30 - 1.25 = 68.75. Savings: 25 + 30 = 55.
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.bank}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.bank}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.bank}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*68[.,]75.*'
+    timeout: 10000
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.savings}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.savings}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.savings}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*55[.,]00.*'
+    timeout: 10000
+# Editar la transferencia: importe 20, comisión 0.
+- tapOn:
+    id: tab-movements
+- extendedWaitUntil:
+    visible:
+      id: open-transfers
+    timeout: 10000
+- tapOn:
+    id: open-transfers
+- extendedWaitUntil:
+    visible:
+      id: transfer-amount
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: '.*${output.note}.*'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    text: '^(Edit transfer|Editar transferencia)$'
+    below:
+      text: '.*${output.note}.*'
+- scrollUntilVisible:
+    element:
+      id: transfer-amount
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: transfer-amount
+- eraseText: 10
+- inputText: '20'
+- tapOn:
+    id: transfer-fee
+- eraseText: 10
+- inputText: '0'
+- scrollUntilVisible:
+    element:
+      id: transfer-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: transfer-save
+- scrollUntilVisible:
+    element:
+      text: '.*${output.note}.*'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: transfers-close
+- tapOn:
+    id: tab-home
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000
+# Savings: 25 + 20 = 45. Bank: 100 - 20 = 80.
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.savings}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*45[.,]00.*'
+    timeout: 10000
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.bank}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.bank}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.bank}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*80[.,]00.*'
+    timeout: 10000
+# Borrar la transferencia y verificar que ambas cuentas vuelven a su saldo inicial.
+- tapOn:
+    id: tab-movements
+- extendedWaitUntil:
+    visible:
+      id: open-transfers
+    timeout: 10000
+- tapOn:
+    id: open-transfers
+- extendedWaitUntil:
+    visible:
+      id: transfer-amount
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: '.*${output.note}.*'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    text: '^(Delete transfer|Borrar transferencia)$'
+    below:
+      text: '.*${output.note}.*'
+- extendedWaitUntil:
+    visible: '^(Delete this transfer\?|¿Borrar esta transferencia\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      text: '.*${output.note}.*'
+    timeout: 10000
+- tapOn:
+    id: transfers-close
+- tapOn:
+    id: tab-home
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000
+# Bank 100 y Savings 25.
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.savings}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.savings}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.savings}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*25[.,]00.*'
+    timeout: 10000
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.bank}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.bank}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.bank}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*100[.,]00.*'
+    timeout: 10000
+# Limpiar cuentas sintéticas (ya sin transferencias ni movimientos).
+- tapOn:
+    id: open-settings
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 10000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-delete-${output.savings}
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-delete-${output.savings}
+- extendedWaitUntil:
+    visible: '^(Delete account\?|¿Borrar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: account-edit-${output.savings}
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-delete-${output.bank}
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: account-delete-${output.bank}
+- extendedWaitUntil:
+    visible: '^(Delete account\?|¿Borrar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: account-edit-${output.bank}
+    timeout: 10000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000

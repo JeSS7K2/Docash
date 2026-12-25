@@ -1,0 +1,338 @@
+appId: com.docash.e2e
+---
+# P1-05 · Selección de cuenta y aislamiento de saldos (ACCOUNTS_UI activo).
+# Precondición: build Android de pruebas con ACCOUNTS_UI=true, idioma inglés o español.
+# No usa clearState: crea dos cuentas sintéticas QA, registra un gasto asignado
+# explícitamente a Savings desde EntrySheet y limpia el gasto y las cuentas al final.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- evalScript: ${output.bank = 'QA-Bank-' + Date.now()}
+- evalScript: ${output.savings = 'QA-Sav-' + Date.now()}
+- evalScript: ${output.note = 'QA-expense-' + Date.now()}
+# Preparar cuentas sintéticas: Bank con 100 y Savings con 40.
+- tapOn:
+    id: open-settings
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 10000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-name
+- inputText: ${output.bank}
+- scrollUntilVisible:
+    element:
+      id: account-opening-balance
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-opening-balance
+- eraseText: 10
+- inputText: '100'
+- scrollUntilVisible:
+    element:
+      id: account-type-bank
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-type-bank
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-save
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-name
+- inputText: ${output.savings}
+- scrollUntilVisible:
+    element:
+      id: account-opening-balance
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-opening-balance
+- eraseText: 10
+- inputText: '40'
+- scrollUntilVisible:
+    element:
+      id: account-type-savings
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-type-savings
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-save
+- scrollUntilVisible:
+    element:
+      id: account-edit-${output.savings}
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: account-edit-${output.savings}
+- scrollUntilVisible:
+    element:
+      id: account-edit-${output.bank}
+    direction: UP
+    timeout: 10000
+- assertVisible:
+    id: account-edit-${output.bank}
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000
+# Seleccionar Bank en Home y comprobar su saldo inicial.
+- extendedWaitUntil:
+    visible:
+      id: account-selector
+    timeout: 10000
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.bank}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.bank}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.bank}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*100[.,]00.*'
+    timeout: 10000
+# Registrar gasto con Bank como filtro, pero eligiendo Savings en EntrySheet.
+- tapOn:
+    id: fab-expense
+- extendedWaitUntil:
+    visible:
+      id: entry-amount
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: entry-account
+      text: '.*${output.bank}.*'
+    timeout: 10000
+- tapOn:
+    id: entry-account
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.savings}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.savings}
+- extendedWaitUntil:
+    visible:
+      id: entry-account
+      text: '.*${output.savings}.*'
+    timeout: 5000
+- tapOn:
+    id: entry-amount
+- eraseText: 10
+- inputText: '25'
+- tapOn:
+    id: category-select
+- tapOn:
+    id: category-option-cat_food
+- scrollUntilVisible:
+    element:
+      id: entry-note
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: entry-note
+- inputText: ${output.note}
+- scrollUntilVisible:
+    element:
+      id: entry-submit
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: entry-submit
+# EntrySheet propaga la cuenta elegida al filtro: Home muestra Savings.
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.savings}'
+    timeout: 10000
+# Savings: 40 - 25 = 15.
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*15[.,]00.*'
+    timeout: 10000
+# Cambiar a Bank: conserva 100, aislado del gasto en Savings.
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.bank}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.bank}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.bank}'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*100[.,]00.*'
+    timeout: 10000
+# El alcance consolidado se ofrece como Total por moneda.
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-total-USD
+    timeout: 5000
+- tapOn:
+    id: account-option-total-USD
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '.*Total.*USD.*'
+    timeout: 10000
+# Volver a Savings y eliminar el gasto sintético para poder borrar las cuentas.
+- tapOn:
+    id: account-selector
+- extendedWaitUntil:
+    visible:
+      id: account-option-${output.savings}
+    timeout: 5000
+- tapOn:
+    id: account-option-${output.savings}
+- extendedWaitUntil:
+    visible:
+      id: account-name
+      text: '${output.savings}'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: '.*${output.note}.*'
+    direction: DOWN
+    timeout: 10000
+- tapOn: '.*${output.note}.*'
+- scrollUntilVisible:
+    element:
+      id: entry-delete
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: entry-delete
+- extendedWaitUntil:
+    visible: '^(Delete this transaction\?|¿Eliminar esta transacción\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: entry-delete
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: balance-total
+    direction: UP
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+      text: '.*40[.,]00.*'
+    timeout: 10000
+# Limpiar cuentas sintéticas (ya sin movimientos).
+- tapOn:
+    id: open-settings
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 10000
+- tapOn: '^(Accounts|Cuentas)$'
+- extendedWaitUntil:
+    visible:
+      id: account-name
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-delete-${output.savings}
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: account-delete-${output.savings}
+- extendedWaitUntil:
+    visible: '^(Delete account\?|¿Borrar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: account-edit-${output.savings}
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-delete-${output.bank}
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: account-delete-${output.bank}
+- extendedWaitUntil:
+    visible: '^(Delete account\?|¿Borrar la cuenta\?)$'
+    timeout: 5000
+- tapOn:
+    id: 'android:id/button1'
+- extendedWaitUntil:
+    notVisible:
+      id: account-edit-${output.bank}
+    timeout: 10000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible: '^(Accounts|Cuentas)$'
+    timeout: 5000
+- tapOn:
+    id: settings-close
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 10000

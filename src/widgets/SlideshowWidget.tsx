@@ -10,16 +10,20 @@ import { GoalsCard } from './cards/GoalsCard';
 import { StreakMiniCard } from './cards/StreakMiniCard';
 import { FlowChartCard } from './cards/FlowChartCard';
 
-/** Claves de las tarjetas visibles (presupuestos/metas solo si existen). */
+/** Claves de las tarjetas visibles. Con saldo oculto solo quedan saldo (censurado) y racha: presupuestos, metas y flujo llevan importes. */
 export function slideKeys(snapshot: WidgetSnapshot | null): string[] {
   const keys = ['balance'];
-  if (snapshot && snapshot.budgets.length > 0) {
-    keys.push('budgets');
+  if (snapshot && snapshot.showBalance) {
+    if (snapshot.budgets.length > 0) {
+      keys.push('budgets');
+    }
+    if (snapshot.goals.length > 0) {
+      keys.push('goals');
+    }
+    keys.push('streak', 'flow');
+  } else if (snapshot && snapshot.streak) {
+    keys.push('streak');
   }
-  if (snapshot && snapshot.goals.length > 0) {
-    keys.push('goals');
-  }
-  keys.push('streak', 'flow');
   return keys;
 }
 
@@ -60,17 +64,17 @@ export function SlideshowWidget({
       }}>
       <FlexWidget style={{ flex: 1, width: 'match_parent' }}>{card}</FlexWidget>
       <FlexWidget
-        style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', width: 'match_parent', marginTop: 6, flexGap: 4 }}>
-        <TextWidget text="‹" clickAction="slide:prev" style={{ fontSize: 16, color: p.muted, paddingHorizontal: 8 }} />
+        style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', width: 'match_parent', marginTop: 8, flexGap: 8 }}>
+        <TextWidget text="‹" clickAction="slide:prev" style={{ fontSize: 16, color: p.muted, paddingHorizontal: 12, paddingVertical: 16 }} />
         {keys.map((k, i) => (
           <TextWidget
             key={k}
             text="•"
             clickAction={`slide:${i}`}
-            style={{ fontSize: 12, color: i === index ? p.primary : p.track, paddingHorizontal: 2 }}
+            style={{ fontSize: 14, color: i === index ? p.primary : p.track, paddingHorizontal: 6, paddingVertical: 18 }}
           />
         ))}
-        <TextWidget text="›" clickAction="slide:next" style={{ fontSize: 16, color: p.muted, paddingHorizontal: 8 }} />
+        <TextWidget text="›" clickAction="slide:next" style={{ fontSize: 16, color: p.muted, paddingHorizontal: 12, paddingVertical: 16 }} />
       </FlexWidget>
     </FlexWidget>
   );

@@ -26,6 +26,8 @@ import { CategoryIcon, type FeatherName } from '../icons';
 import CategoryPickerModal from './CategoryPickerModal';
 import { makeStyles as makeEntryStyles } from './EntrySheet.styles';
 import SheetScaffold from './SheetScaffold';
+import CalendarSheet from './CalendarSheet';
+import { ACCOUNTS_UI } from '../../config/flags';
 import { makeSheetUi } from './sheetUi.styles';
 import { makeStyles } from './RecurringSheet.styles';
 import { useToast } from '../Toast';
@@ -68,6 +70,8 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
   const [rules, setRules] = useState<RecurringRule[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
   const [account, setAccount] = useState<Account | null>(null);
+  const [calendarAccounts, setCalendarAccounts] = useState<Account[]>([]);
+  const [agenda, setAgenda] = useState<Account | null>(null);
   const [kind, setKind] = useState<EntryKind>('expense');
   const [categoryId, setCategoryId] = useState<string>('');
   const [amountText, setAmountText] = useState('');
@@ -93,6 +97,8 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
     setRules(nextRules);
     setCats(categories);
     setAccount(accounts[0] ?? null);
+    const active = accounts.filter(item => !item.isArchived);
+    setCalendarAccounts(ACCOUNTS_UI ? active : active.slice(0, 1));
   };
 
   useEffect(() => {
@@ -439,6 +445,14 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
         onOpenSettings={onOpenSettings}
         showSheetTitle={!initial}>
         <Box style={ui.body}>
+          {calendarAccounts.map(item => (
+            <Pressable key={item.id} accessibilityRole="button" testID={`calendar-open-${item.id}`}
+              style={[ui.actionButton, styles.addButton]} onPress={() => setAgenda(item)}>
+              <Text style={[ui.actionButtonText, styles.addButtonText]}>
+                {`${locale === 'es' ? 'Calendario' : 'Calendar'} · ${item.name} (${item.currency})`}
+              </Text>
+            </Pressable>
+          ))}
           {rules.length === 0 ? (
             <Box style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>{t('recurring.emptyTitle')}</Text>
@@ -477,6 +491,10 @@ export default function RecurringSheet({ isOpen, onClose, onOpenSettings, db, pr
           </Pressable>
         </Box>
       </SheetScaffold>
+      {agenda && isOpen && !initial ? (
+        <CalendarSheet db={db} visible accountId={agenda.id} currency={agenda.currency}
+          scale={agenda.currencyScale ?? 2} onClose={() => setAgenda(null)} />
+      ) : null}
       {!initial ? (
         <SheetScaffold
           isOpen={isOpen && phase === 'form'}

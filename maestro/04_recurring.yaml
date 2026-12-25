@@ -1,4 +1,4 @@
-appId: com.docash
+appId: com.docash.e2e
 ---
 - launchApp:
     clearState: true

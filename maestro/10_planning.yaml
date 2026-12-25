@@ -1,0 +1,39 @@
+appId: com.docash.e2e
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: open-analytics
+- tapOn:
+    id: open-analytics
+- tapOn:
+    id: analytics-prev
+- assertVisible:
+    id: analytics-period-label
+- tapOn:
+    id: analytics-close
+- scrollUntilVisible:
+    element:
+      id: open-forecast
+- tapOn:
+    id: open-forecast
+- tapOn:
+    id: forecast-horizon-7
+- assertVisible:
+    id: forecast-projected
+- tapOn:
+    id: forecast-close
+- tapOn:
+    id: tab-recurring
+- tapOn:
+    id: calendar-open-acc_cash
+- tapOn:
+    id: calendar-next
+- tapOn:
+    id: calendar-prev
+- assertVisible:
+    id: calendar-grid

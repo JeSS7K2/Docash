@@ -74,7 +74,7 @@ describe('deleteAccount', () => {
   });
 
   it('refuses to delete the last remaining account', async () => {
-    await expect(deleteAccount(db, 'acc_cash')).rejects.toThrow(/last account/);
+    await expect(deleteAccount(db, 'acc_cash')).rejects.toThrow(/last active account/);
   });
 
   it('deletes an empty secondary account', async () => {

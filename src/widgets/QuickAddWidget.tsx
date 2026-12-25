@@ -12,19 +12,22 @@ function actionPill(text: string, uri: string, color: `#${string}`) {
       clickAction="OPEN_URI"
       clickActionData={{ uri }}
       style={{
-        fontSize: 14,
+        fontSize: 16,
         fontWeight: '700',
         color: '#FFFFFF',
         backgroundColor: color,
-        borderRadius: 12,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 14,
       }}
     />
   );
 }
 
-/** Widget de entrada rápida: saldo + botones ingreso/gasto (abren DETALLES). */
+/** Widget de entrada rápida: saldo + botones ingreso/gasto (abren DETALLES).
+ * Headless: solo lee el snapshot de MMKV. Con bloqueo activo el saldo se
+ * redacta (isWidgetBalanceVisible) y el deep link se ignora en la app
+ * mientras esté bloqueada (App.tsx), así el widget nunca filtra ni salta el lock. */
 export function QuickAddWidget({ snapshot }: { snapshot: WidgetSnapshot }) {
   const p = widgetPalette(snapshot.dark);
   const loc = snapshot.locale;

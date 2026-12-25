@@ -66,6 +66,7 @@ export async function seedDatabase(db: Database): Promise<boolean> {
           a.name = DEFAULT_ACCOUNT.name;
           a.icon = DEFAULT_ACCOUNT.icon;
           a.currency = DEFAULT_ACCOUNT.currency;
+            a.currencyScale = 2;
           a.initialBalance = DEFAULT_ACCOUNT.initialBalance;
           a.isArchived = false;
           a.sortOrder = 0;

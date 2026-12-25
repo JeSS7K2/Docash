@@ -16,28 +16,34 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import type { Database } from '@nozbe/watermelondb';
 import { database, ensurePerformanceSetup } from '../db/database';
 import {
-  fetchTransactionsInRange,
+  fetchRecentTransactions,
+  getDailyFlowTransactions,
+  getPeriodTotals,
   getAccountBalance,
   getEarliestTransactionDate,
-  observeTransactionsInRange,
 } from '../db/queries';
 import { seedDatabase } from '../db/seed';
 import { seedMockData } from '../db/mock';
-import { MOCK_DATA } from '../config/flags';
+import { ACCOUNTS_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
 import { deleteTransaction, type EntryKind } from '../db/operations';
 import { runDueRecurring } from '../db/recurring';
 import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
 import { runNotificationChecks, syncScheduledNotifications } from '../notifications/engine';
 import { playSound } from '../services/sound';
-import { saveWidgetSnapshot, type WidgetSnapshot } from '../state/widgetData';
+import { isWidgetBalanceVisible, saveWidgetSnapshot, type WidgetSnapshot } from '../state/widgetData';
 import { buildWidgetSnapshot } from '../widgets/build-snapshot';
 import { SlideshowWidget } from '../widgets/SlideshowWidget';
 import { QuickAddWidget } from '../widgets/QuickAddWidget';
+import { sumSafeCents } from '../utils/currency';
 import { labelForPeriod, rangeForPeriod, shiftAnchor, type EpochRange, type PeriodKind } from '../utils/dateRange';
 import { buildDailyFlow, FLOW_RANGES, type FlowRange } from '../utils/flow';
 import { useEntry } from '../state/useEntry';
 import { useQuickAdd } from '../state/useQuickAdd';
 import { useFilters } from '../state/useFilters';
+import AccountPicker from './components/AccountPicker';
+import TransfersSheet from './components/TransfersSheet';
+import { deleteTransfer } from '../db/transfers';
+import { isAllAccountsSelection, resolveAccountScope } from '../state/accountSelection';
 import { useSettings } from '../state/useSettings';
 import { useTranslation, type TranslationKey } from '../i18n';
 import { useMoney } from '../state/useMoney';
@@ -50,6 +56,13 @@ import QuickAddSheet from './components/QuickAddSheet';
 import NotificationsSheet from './components/NotificationsSheet';
 import PeriodFilter from './components/PeriodFilter';
 import RecurringSheet from './components/RecurringSheet';
+import AnalyticsSheet from './components/AnalyticsSheet';
+import ForecastSheet from './components/ForecastSheet';
+import SubscriptionsSheet from './components/SubscriptionsSheet';
+import ReportSheet from './components/ReportSheet';
+import { reportT } from '../i18n/report';
+import { translateForecast } from '../i18n/forecast';
+import { translateAnalytics } from '../i18n/analytics';
 import StreakCard from './components/StreakCard';
 import FlowChart from './components/FlowChart';
 import HomeCarousel, { type CarouselSlide } from './components/HomeCarousel';
@@ -90,6 +103,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const { t, locale } = useTranslation();
   const { showError } = useToast();
   const userName = useSettings(s => s.userName);
+  const widgetVisible = useSettings(s => s.widgetShowBalance && !s.securityEnabled);
   const installedAt = useSettings(s => s.installedAt);
   const setInstalledAt = useSettings(s => s.setInstalledAt);
   const [ready, setReady] = useState(false);
@@ -106,6 +120,10 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     amountText?: string;
   } | null>(null);
   const [accountName, setAccountName] = useState('');
+  const [accountIcon, setAccountIcon] = useState('');
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountPickerOpen, setAccountPickerOpen] = useState(false);
+  const [transfersOpen, setTransfersOpen] = useState(false);
   const [accountId, setAccountId] = useState<string | undefined>();
   const [balance, setBalance] = useState(0);
   const [incomeTotal, setIncomeTotal] = useState(0);
@@ -127,6 +145,14 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const anchorMs = useFilters(s => s.anchorMs);
   const setPeriod = useFilters(s => s.setPeriod);
   const setAnchorMs = useFilters(s => s.setAnchorMs);
+  const selectedAccountId = useFilters(s => s.accountId);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [forecastOpen, setForecastOpen] = useState(false);
+  const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const analyticsIds = useMemo(() => resolveAccountScope(accounts, ACCOUNTS_UI ? selectedAccountId : null)
+    .accounts.map(item => item.id), [accounts, selectedAccountId]);
+  const setSelectedAccountId = useFilters(s => s.setAccountId);
   const entryOpen = useEntry(s => s.open);
   const quickAddOpen = useQuickAdd(s => s.open);
   const openSheet = useEntry(s => s.openSheet);
@@ -145,47 +171,60 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
 
   useEffect(() => {
     let cancelled = false;
+    let refreshVersion = 0;
     const range = rangeForPeriod(period, anchorMs);
-    const subscription = observeTransactionsInRange(db, range).subscribe(() => {
+    const subscription = db.withChangesForTables(['transactions', 'accounts']).subscribe(() => {
       refresh(range).catch(error => showError(error, 'errors.refresh'));
     });
 
     async function refresh(activeRange: EpochRange | null) {
+      const version = ++refreshVersion;
+      const isCurrent = () => !cancelled && version === refreshVersion;
       const accounts = await db.get<Account>('accounts').query().fetch();
-      const account = accounts[0] ?? null;
-      if (cancelled) {
+      if (!isCurrent()) return;
+      const requestedId = ACCOUNTS_UI ? selectedAccountId : null;
+      const scope = resolveAccountScope(accounts, requestedId);
+      const scopedAccounts = scope.accounts;
+      const account = scopedAccounts[0] ?? null;
+      setAccounts(accounts.filter(item => !item.isArchived));
+      if (ACCOUNTS_UI && account && (!scope.isConsolidated || !isAllAccountsSelection(requestedId)) && requestedId !== account.id) setSelectedAccountId(account.id);
+      if (!isCurrent()) {
         return;
       }
       if (!account) {
         setReady(true);
         return;
       }
-      const [nextBalance, txs, categories, earliestDate, allTransactions] = await Promise.all([
-        getAccountBalance(db, account),
-        fetchTransactionsInRange(db, activeRange),
+      const [balances, txs, categories, earliestDate, dailyFlow, totals] = await Promise.all([
+        Promise.all(scopedAccounts.map(item => getAccountBalance(db, item))),
+        fetchRecentTransactions(db, activeRange, scopedAccounts.map(item => item.id)),
         db.get<Category>('categories').query().fetch(),
-        getEarliestTransactionDate(db),
-        fetchTransactionsInRange(db, null),
+        getEarliestTransactionDate(db, scopedAccounts.map(item => item.id)),
+        getDailyFlowTransactions(db, '1Y', Date.now(), scopedAccounts.map(item => item.id)),
+        getPeriodTotals(db, activeRange, scopedAccounts.map(item => item.id)),
       ]);
-      if (cancelled) {
+      if (!isCurrent()) {
         return;
       }
       setAccountId(account.id);
-      setAccountName(account.name);
-      setBalance(nextBalance);
+      setAccountName(scope.isConsolidated ? t('accounts.consolidated', { currency: account.currency }) : account.name);
+      setAccountIcon(account.icon);
+      setBalance(sumSafeCents(balances));
       setEarliestTransactionDate(earliestDate);
-      setAllTxs(allTransactions.map(tx => ({ occurredOn: tx.occurredOn, amountCents: tx.amountCents, kind: tx.kind })));
-      setIncomeTotal(txs.reduce((sum, tx) => sum + (tx.kind === 'income' ? tx.amountCents : 0), 0));
-      setExpenseTotal(txs.reduce((sum, tx) => sum + (tx.kind === 'expense' ? tx.amountCents : 0), 0));
-      buildWidgetSnapshot(db, themeName === 'dark')
+      setAllTxs(dailyFlow);
+      setIncomeTotal(totals.income);
+      setExpenseTotal(totals.expense);
+      buildWidgetSnapshot(db, themeName === 'dark', ACCOUNTS_UI ? selectedAccountId : null)
         .then(snapshot => {
+          if (!isCurrent() || (ACCOUNTS_UI && useFilters.getState().accountId !== selectedAccountId)) return;
+          if (snapshot.showBalance !== isWidgetBalanceVisible()) return;
           saveWidgetSnapshot(snapshot);
           requestWidgetUpdateAdapter(snapshot);
         })
         .catch(error => showError(error, 'errors.generic'));
       const byId = new Map(categories.map(category => [category.id, category]));
       setRows(
-        txs.slice(0, 100).map(tx => {
+        txs.map(tx => {
           const cat = tx.categoryId ? byId.get(tx.categoryId) : undefined;
           const key = `category.${cat?.id ?? ''}` as TranslationKey;
           const translated = cat ? t(key) : t(CATEGORY_FALLBACK);
@@ -193,11 +232,16 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
             id: tx.id,
             categoryId: cat?.id,
             icon: cat?.icon,
-            title: cat ? (translated === key ? cat.name : translated) : t(CATEGORY_FALLBACK),
+            title: tx.kind === 'transfer' ? t('transfer.title') : cat ? (translated === key ? cat.name : translated) : t(CATEGORY_FALLBACK),
             note: tx.note,
             occurredOn: tx.occurredOn,
             amountCents: tx.amountCents,
+            amountSigned: tx.amountSigned,
             kind: tx.kind,
+            transferGroupId: tx.transferGroupId,
+            originalAmountCents: tx.originalAmountCents,
+            originalCurrencyCode: tx.originalCurrencyCode,
+            originalCurrencyScale: tx.originalCurrencyScale,
           };
         }),
       );
@@ -216,13 +260,17 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       if (!cancelled) {
         await refresh(range);
       }
-    })();
+    })().catch(error => {
+      if (!cancelled) {
+        showError(error, 'errors.generic');
+      }
+    });
 
     return () => {
       cancelled = true;
       subscription.unsubscribe();
     };
-  }, [db, period, anchorMs, t, locale, showError, themeName]);
+  }, [db, period, anchorMs, selectedAccountId, setSelectedAccountId, t, locale, showError, themeName, widgetVisible]);
 
   useEffect(() => {
     const subscription = db.get<Budget>('budgets').query().observe().subscribe(budgets => {
@@ -246,7 +294,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     ? t('period.allTime')
     : labelForPeriod(period, anchorMs, locale === 'es' ? 'es-ES' : 'en-US');
   // Las hojas de racha son Actionsheets: Inicio debe permanecer visible debajo del backdrop.
-  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen;
+  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen;
 
   const refreshStreak = useCallback(async () => {
     try {
@@ -299,6 +347,14 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   };
 
   const confirmDelete = (id: string) => {
+    const transferRow = rows.find(item => item.id === id && item.kind === 'transfer');
+    if (transferRow?.transferGroupId) {
+      Alert.alert(t('transfer.deleteTitle'), t('transfer.deleteBody'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('transfer.delete'), style: 'destructive', onPress: () => deleteTransfer(db, transferRow.transferGroupId!).catch(error => showError(error, 'errors.transferDelete')) },
+      ]);
+      return;
+    }
     Alert.alert(t('entry.delete'), t('tx.deleteConfirm'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
@@ -398,7 +454,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
             <ScrollView contentContainerStyle={styles.homeContent}>
               <TopBar userName={userName} title={t('nav.home')} flush onOpenSettings={() => setSettingsOpen(true)} />
               <View style={styles.balanceCard}>
-                <BalanceHeader balanceCents={balance} accountName={accountName} accountId={accountId} variant="hero" />
+                <BalanceHeader balanceCents={balance} accountName={accountName} accountId={accountId} accountIcon={accountIcon} onPressAccount={ACCOUNTS_UI && accounts.length > 1 ? () => setAccountPickerOpen(true) : undefined} variant="hero" />
               </View>
               <EntryActions onExpense={() => openSheet('expense')} />
               <Text style={styles.monthLabel}>{periodLabel}</Text>
@@ -418,6 +474,28 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   </View>
                 </View>
               </View>
+              <Pressable accessibilityRole="button" testID="open-analytics" style={styles.budgetButton}
+                disabled={!analyticsIds.length} onPress={() => setAnalyticsOpen(true)}>
+                <Text style={styles.budgetButtonText}>{translateAnalytics(locale, 'analytics.title')}</Text>
+                <Icon name="ChevronRight" color={palette.primary} size={20} />
+              </Pressable>
+              <Pressable accessibilityRole="button" testID="open-forecast" style={styles.budgetButton}
+                disabled={!analyticsIds.length} onPress={() => setForecastOpen(true)}>
+                <Text style={styles.budgetButtonText}>{translateForecast(locale, 'forecast.title')}</Text>
+                <Icon name="ChevronRight" color={palette.primary} size={20} />
+              </Pressable>
+              <Pressable accessibilityRole="button" testID="open-report" style={styles.budgetButton}
+                disabled={!analyticsIds.length} onPress={() => setReportOpen(true)}>
+                <Text style={styles.budgetButtonText}>{reportT(locale, 'report.title')}</Text>
+                <Icon name="ChevronRight" color={palette.primary} size={20} />
+              </Pressable>
+              {SUBSCRIPTIONS_UI ? (
+                <Pressable accessibilityRole="button" testID="open-subscriptions" style={styles.budgetButton}
+                  onPress={() => setSubscriptionsOpen(true)}>
+                  <Text style={styles.budgetButtonText}>{t('subs.title')}</Text>
+                  <Icon name="ChevronRight" color={palette.primary} size={20} />
+                </Pressable>
+              ) : null}
               <View style={styles.carouselWrap}>
                 <HomeCarousel slides={carouselSlides} width={carouselWidth} height={172} />
               </View>
@@ -447,6 +525,8 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
               onEdit={editRow}
               onDelete={confirmDelete}
               onAdd={() => openSheet('expense')}
+              onTransfers={() => setTransfersOpen(true)}
+              transfersEnabled={TRANSFERS_UI}
             /></Animated.View>
           ) : null}
 
@@ -473,6 +553,20 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       ) : null}
 
       <EntrySheet db={db} presentation="page" onOpenRecurring={setRecurringFromEntry} />
+      {TRANSFERS_UI ? <TransfersSheet db={db} visible={transfersOpen} onClose={() => setTransfersOpen(false)} presentation="page" /> : null}
+      {ACCOUNTS_UI ? <AccountPicker accounts={accounts} selectedId={selectedAccountId ?? accountId ?? ''} consolidatedCurrency={accounts.length > 1 ? accounts.find(item => item.id === (accountId ?? accounts[0]?.id))?.currency : undefined} visible={accountPickerOpen} onSelect={setSelectedAccountId} onClose={() => setAccountPickerOpen(false)} /> : null}
+      {analyticsOpen && analyticsIds.length > 0 ? (
+        <AnalyticsSheet db={db} visible accountIds={analyticsIds} onClose={() => setAnalyticsOpen(false)} />
+      ) : null}
+      {forecastOpen && analyticsIds.length > 0 ? (
+        <ForecastSheet db={db} visible accountIds={analyticsIds} onClose={() => setForecastOpen(false)} />
+      ) : null}
+      {reportOpen && analyticsIds.length > 0 ? (
+        <ReportSheet db={db} visible accountIds={analyticsIds} onClose={() => setReportOpen(false)} />
+      ) : null}
+      {SUBSCRIPTIONS_UI && subscriptionsOpen ? (
+        <SubscriptionsSheet db={db} visible onClose={() => setSubscriptionsOpen(false)} />
+      ) : null}
       <QuickAddSheet db={db} />
       <SettingsSheet
         isOpen={settingsOpen}
@@ -532,6 +626,8 @@ function MovementsPage({
   onEdit,
   onDelete,
   onAdd,
+  onTransfers,
+  transfersEnabled,
 }: {
   rows: TxRowData[];
   period: PeriodKind;
@@ -543,6 +639,8 @@ function MovementsPage({
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onAdd: () => void;
+  onTransfers: () => void;
+  transfersEnabled: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
@@ -596,6 +694,7 @@ function MovementsPage({
         <Pressable style={styles.primaryButton} onPress={onAdd}>
           <Text style={styles.primaryButtonText}>{`＋ ${t('movement.register')}`}</Text>
         </Pressable>
+        {transfersEnabled ? <Pressable testID="open-transfers" style={styles.secondaryButton} accessibilityRole="button" onPress={onTransfers}><Text style={styles.secondaryButtonText}>{t('transfer.title')}</Text></Pressable> : null}
         <Pressable style={styles.secondaryButton}>
           <Text style={styles.secondaryButtonText}>{t('movement.summary')}</Text>
         </Pressable>

@@ -5,6 +5,8 @@ import { Trash2 } from 'react-native-feather';
 import { useMoney } from '../state/useMoney';
 import { useSettings } from '../state/useSettings';
 import { usePalette, useThemedStyles } from '../theme';
+import { intlLocale } from '../i18n';
+import { formatCents } from '../utils/currency';
 import { formatDateTime } from '../utils/format';
 import { CategoryIcon } from './icons';
 import { makeStyles } from './TxRow.styles';
@@ -18,6 +20,12 @@ export interface TxRowData {
   occurredOn: number;
   amountCents: number;
   kind: 'expense' | 'income' | 'transfer';
+  transferGroupId?: string;
+  amountSigned?: number;
+  /** Snapshot de captura (P2-03): divisa/importe original registrados. */
+  originalAmountCents?: number;
+  originalCurrencyCode?: string;
+  originalCurrencyScale?: number;
 }
 
 interface TxRowProps {
@@ -32,10 +40,23 @@ function TxRow({ row, onPress, onDelete }: TxRowProps) {
   const palette = usePalette();
   const money = useMoney();
   const locale = useSettings(s => s.locale);
-  const sign = row.kind === 'expense' ? '−' : row.kind === 'income' ? '+' : '';
+  const sign = row.kind === 'expense' || (row.kind === 'transfer' && (row.amountSigned ?? 0) < 0) ? '−' : row.kind === 'income' || row.kind === 'transfer' ? '+' : '';
   const amountColor =
     row.kind === 'expense' ? palette.expense : row.kind === 'income' ? palette.income : palette.transfer;
-  const subtitle = [row.note, formatDateTime(row.occurredOn, locale)].filter(Boolean).join(' · ');
+  const subtitle = [
+    // Equivalente mostrado sin recalcular: el importe original capturado (D-05),
+    // puro display; la preferencia de divisa nunca muta datos.
+    row.originalCurrencyCode && row.originalAmountCents != null
+      ? formatCents(
+          row.originalAmountCents,
+          row.originalCurrencyCode,
+          intlLocale(locale),
+          row.originalCurrencyScale ?? 2,
+        )
+      : null,
+    row.note,
+    formatDateTime(row.occurredOn, locale),
+  ].filter(Boolean).join(' · ');
 
   const content = (
     <Pressable

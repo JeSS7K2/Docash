@@ -4,7 +4,10 @@ export type FlowRange = '1W' | '1M' | '3M' | '6M' | '1Y';
 export const FLOW_RANGES: FlowRange[] = ['1W', '1M', '3M', '6M', '1Y'];
 
 const DAYS: Record<FlowRange, number> = { '1W': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365 };
-const DAY_MS = 24 * 60 * 60 * 1000;
+export function localDayAtOffset(ms: number, offset: number): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime();
+}
 
 export interface FlowPoint {
   label: string;
@@ -36,10 +39,11 @@ export function buildDailyFlow(
 ): FlowPoint[] {
   const days = DAYS[range];
   const end = startOfDay(nowMs);
-  const start = end - (days - 1) * DAY_MS;
+  const indices = new Map<number, number>();
   const loc = locale === 'es' ? 'es-ES' : 'en-US';
   const buckets: FlowPoint[] = Array.from({ length: days }, (_, i) => {
-    const d = new Date(end - (days - 1 - i) * DAY_MS);
+    const d = new Date(localDayAtOffset(end, i - days + 1));
+    indices.set(d.getTime(), i);
     return {
       label:
         range === '1W'
@@ -54,11 +58,8 @@ export function buildDailyFlow(
       continue;
     }
     const day = startOfDay(tx.occurredOn);
-    if (day < start || day > end) {
-      continue;
-    }
-    const idx = Math.round((day - start) / DAY_MS);
-    if (idx < 0 || idx >= days) {
+    const idx = indices.get(day);
+    if (idx === undefined) {
       continue;
     }
     if (tx.kind === 'income') {

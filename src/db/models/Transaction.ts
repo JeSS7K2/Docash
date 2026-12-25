@@ -26,6 +26,18 @@ export default class Transaction extends Model {
   @text('month_key') monthKey!: string;
   @text('date_key') dateKey!: string;
   @text('transfer_group_id') transferGroupId?: string;
+  /** Clave `${ruleId}:${runAt}` para recurrentes idempotentes. */
+  @text('occurrence_key') occurrenceKey?: string;
+  @text('currency_code') currencyCode?: string;
+  @field('currency_scale') currencyScale?: number;
+  @field('rate_num') rateNum?: number;
+  @field('rate_den') rateDen?: number;
+  @field('rate_at') rateAt?: number;
+  @text('rate_method') rateMethod?: string;
+  /** Divisa/importe original capturado antes de convertir (D-05); nulo = ordinario. */
+  @text('original_currency_code') originalCurrencyCode?: string;
+  @field('original_currency_scale') originalCurrencyScale?: number;
+  @field('original_amount_cents') originalAmountCents?: number;
   @field('created_at') createdAt!: number;
   @field('updated_at') updatedAt!: number;
 

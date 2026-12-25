@@ -1,6 +1,6 @@
 import React from 'react';
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
-import { readWidgetSnapshot, type WidgetSnapshot } from '../state/widgetData';
+import { readWidgetSnapshot, isWidgetBalanceVisible, type WidgetSnapshot } from '../state/widgetData';
 import { slideKeys, SlideshowWidget } from './SlideshowWidget';
 import { QuickAddWidget } from './QuickAddWidget';
 import { getSlide, setFlowRange, setSlide } from './widgetState';
@@ -8,13 +8,13 @@ import { useSettings } from '../state/useSettings';
 import type { FlowRange } from '../utils/flow';
 
 function emptySnapshot(): WidgetSnapshot {
-  const { currency, exchangeRate, locale, widgetShowBalance } = useSettings.getState();
+  const { currency, exchangeRate, locale } = useSettings.getState();
   return {
     balanceCents: 0,
     currency,
     rate: exchangeRate,
     locale,
-    showBalance: widgetShowBalance,
+    showBalance: isWidgetBalanceVisible(),
     dark: false,
     budgets: [],
     goals: [],
