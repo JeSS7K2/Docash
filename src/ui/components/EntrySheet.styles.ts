@@ -1,19 +1,19 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type, type Palette } from '../../theme';
+import { IOS, iosGroup, iosSegment, radius, safeBottom, spacing, type, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
     // Grupo de botones conectados (M3): separación de 2 dp, extremos en píldora.
-    kindSegment: { flexDirection: 'row', gap: 2, marginHorizontal: spacing.xl, marginTop: spacing.sm },
-    kindOption: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.raised },
-    kindOptionFirst: { borderTopLeftRadius: 24, borderBottomLeftRadius: 24 },
-    kindOptionLast: { borderTopRightRadius: 24, borderBottomRightRadius: 24 },
+    kindSegment: { flexDirection: 'row', gap: 2, marginHorizontal: spacing.xl, marginTop: spacing.sm, ...(IOS ? iosSegment(c).track : {}) },
+    kindOption: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: c.raised, ...(IOS ? iosSegment(c).option : {}) },
+    kindOptionFirst: IOS ? {} : { borderTopLeftRadius: 24, borderBottomLeftRadius: 24 },
+    kindOptionLast: IOS ? {} : { borderTopRightRadius: 24, borderBottomRightRadius: 24 },
     kindOptionSelected: { borderRadius: 24 },
     kindOptionText: { color: c.ink, fontSize: 14, fontWeight: '500' },
     kindOptionSelectedText: { color: c.onAction },
     amountPanel: { paddingVertical: spacing.xl, minHeight: 104, justifyContent: 'center' },
     amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl },
-    amountText: { fontSize: 52, fontWeight: '500' },
+    amountText: { fontSize: IOS ? 56 : 52, fontWeight: IOS ? '700' : '500' },
     amountTextLong: { fontSize: 34 },
     amountInput: { padding: 0, minWidth: 32, minHeight: 64, flexShrink: 1 },
     fxBlock: { marginHorizontal: spacing.xl, marginTop: spacing.sm, alignSelf: 'stretch', gap: spacing.xs },
@@ -39,6 +39,14 @@ export const makeStyles = (c: Palette) =>
     chipText: { color: c.ink, fontSize: 14, fontWeight: '500', flexShrink: 1 },
     currencyChip: { marginLeft: spacing.lg, gap: 2 },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xl, marginHorizontal: spacing.xl, marginTop: spacing.xl },
+    // iPhone: nota, fecha, cuenta y repetición como filas de lista.
+    group: { ...iosGroup(c), marginHorizontal: spacing.xl, marginTop: spacing.lg },
+    groupRows: { marginTop: -1 },
+    groupRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.xl, borderTopWidth: 1, borderTopColor: c.border },
+    groupLabel: { color: c.ink, fontSize: 17 },
+    groupValue: { flex: 1, color: c.muted, fontSize: 17, textAlign: 'right' },
+    groupInput: { flex: 1, minWidth: 0, minHeight: 47, padding: 0, color: c.ink, fontSize: 17, textAlign: 'right' },
+    groupSpacer: { flex: 1 },
     categoryRow: { flexDirection: 'row', marginHorizontal: spacing.md },
     categoryCell: { flex: 1, minWidth: 0 },
     noteInput: {
@@ -49,8 +57,8 @@ export const makeStyles = (c: Palette) =>
     noteHistoryRow: { gap: spacing.md, paddingHorizontal: spacing.xl, paddingTop: spacing.lg, alignItems: 'center' },
     noteClearButton: { height: 32, paddingHorizontal: spacing.md, justifyContent: 'center' },
     noteClearText: { color: c.primary, fontSize: 14, fontWeight: '500' },
-    footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xl, gap: spacing.lg },
-    submitButton: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary },
+    footer: { paddingHorizontal: IOS ? spacing.md : spacing.xl, paddingTop: spacing.md, paddingBottom: safeBottom(IOS ? spacing.md : spacing.xl), gap: spacing.lg, ...(IOS ? { flexDirection: 'column-reverse' } : {}) },
+    submitButton: { height: IOS ? 50 : 56, marginHorizontal: IOS ? spacing.md : 0, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary },
     submitButtonDisabled: { opacity: 0.38 },
-    submitText: { color: c.onAction, fontSize: 16, fontWeight: '500' },
+    submitText: { color: c.onAction, fontSize: IOS ? 17 : 16, fontWeight: IOS ? '600' : '500' },
   });

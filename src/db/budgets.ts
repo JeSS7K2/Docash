@@ -4,6 +4,7 @@ import type Account from './models/Account';
 import { getBudgetSpentCents } from './queries';
 import { budgetWindow, type BudgetPeriod, type IntervalUnit } from '../utils/schedule';
 import { isValidCurrencyCode } from '../utils/fx';
+import { findRecord } from './records';
 
 export const DEFAULT_BUDGET_PERIOD: BudgetPeriod = 'monthly';
 
@@ -62,7 +63,7 @@ export async function setBudget(
     // La divisa de una cuenta se congela al crear el presupuesto (D-11).
     let currency = scope.currency;
     if (scope.accountId) {
-      const account = await db.get<Account>('accounts').find(scope.accountId);
+      const account = await findRecord<Account>(db, 'accounts', scope.accountId);
       currency = account.currency;
     }
     if (!isValidCurrencyCode(currency)) {
@@ -137,7 +138,7 @@ export async function removeBudget(db: Database, categoryId: string, scope?: Bud
           continue;
         }
       }
-      await b.destroyPermanently();
+      await b.markAsDeleted();
     }
   });
 }

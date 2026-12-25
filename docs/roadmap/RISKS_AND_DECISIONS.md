@@ -126,3 +126,16 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 - **Quitar categorías = ocultar.** Esquema v15 añade `categories.is_hidden` (opcional, sin backfill). Borrar rompería historial, reglas y copias. Los pagos recurrentes y suscripciones se siguen anotando por decisión explícita. El presupuesto se elimina en el mismo batch y se puede deshacer mientras el aviso está a la vista.
 - **Más categorías precargadas.** `ensureSystemCategories` añade las que falten al arrancar, sin tocar las existentes ni duplicar una creada a mano con el mismo nombre en español o inglés. Las quitadas siguen quitadas.
 - **Copias.** Siguen en v6: la columna es opcional, las copias antiguas se importan igual. Limitación conocida: al fusionar una copia, una categoría ya presente conserva su estado local (D-07).
+
+## PWA y sincronización en la nube · 2026-12-25
+
+- **Cuenta de Google sin cifrado propio.** Decisión explícita de la persona responsable: quien administre el servidor puede leer los datos. Se avisa antes de conectar y en `/privacidad`. La app sigue funcionando entera sin cuenta ni red.
+- **Solo con invitación.** Un código de un solo uso por persona protege la cuota gratuita. La PWA sin nube está abierta a cualquiera.
+- **Cloudflare Workers + D1.** La PWA y la API comparten dominio (sin CORS, cookie HttpOnly). El Worker no tiene dependencias de ejecución.
+- **Dependencias.** `react-native-web` 0.21.3 pasa a declararse: ya venía instalada por Gluestack. Se empaqueta con el Metro existente. En `cloud/`, solo de desarrollo: `wrangler` 4.100.0 (la última exige Node ≥ 22.19), `typescript` y `@cloudflare/workers-types`. `npm audit` señala avisos en `esbuild`, `sharp`, `undici` y `ws`, que usa el servidor local de pruebas y no se publican.
+- **Web en LokiJS + IndexedDB.** El adaptador web de WatermelonDB guarda todo en memoria. Un bloqueo exclusivo impide abrir dos pestañas a la vez. Si la base es de una versión posterior a la app, no se abre: WatermelonDB la vaciaría.
+- **Borrar = marcar.** Todas las eliminaciones usan `markAsDeleted`; la marca desaparece cuando la nube la recibe. Sin nube se queda en la base y no aparece en consultas ni copias. `findRecord` sustituye a `find`, que sí devuelve filas borradas.
+- **Ids deterministas.** Ocurrencias recurrentes (`occ-regla:fecha`) y cobros de suscripción (`charge-…`) tienen el mismo id en todos los equipos y no se duplican.
+- **Conflictos.** Gana columna a columna lo que cambió el equipo que sincroniza después; importe con divisa, fecha con sus claves y categoría con tipo viajan juntos. Borrar gana a editar, salvo una cuenta en la que otro equipo anotó. Tras fusionar se recalculan las patas de transferencias.
+- **Primera conexión.** Los datos del equipo se suman a los de la cuenta; en filas con el mismo id manda la nube. Entrar con otra cuenta pide confirmación.
+- **Riesgos abiertos.** CPU real del Worker sin medir hasta desplegar; avisos programados solo en Android; el PIN en la web es disuasorio (los datos de IndexedDB no están cifrados); un navegador puede vaciar el almacenamiento si no concede persistencia.

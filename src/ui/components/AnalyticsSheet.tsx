@@ -19,6 +19,7 @@ import { usePalette, useThemedStyles } from '../../theme';
 import { formatCents } from '../../utils/currency';
 import { useTranslation, intlLocale } from '../../i18n';
 import { translateAnalytics, type AnalyticsKey } from '../../i18n/analytics';
+import { categoryLabel } from '../categoryLabel';
 import { Icon } from '../icons';
 import PieChart from '../PieChart';
 import SheetScaffold from './SheetScaffold';
@@ -157,7 +158,7 @@ function CompareBarsImpl({
 export default function AnalyticsSheet({ db, visible, onClose, accountId = null, accountIds, presentation = 'page' }: AnalyticsSheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { locale } = useTranslation();
+  const { t, locale } = useTranslation();
   const ta = useCallback(
     (key: AnalyticsKey, params?: Record<string, string | number>) =>
       translateAnalytics(locale, key, params),
@@ -275,8 +276,11 @@ export default function AnalyticsSheet({ db, visible, onClose, accountId = null,
     if (!categoryGroup) {
       return [] as PieSlice[];
     }
-    return topSlices(categoryGroup.slices, LEGEND_MAX, ta('analytics.others'));
-  }, [categoryGroup, ta]);
+    const named = categoryGroup.slices.map(slice => ({
+      ...slice, name: categoryLabel({ id: slice.categoryId, name: slice.name }, t),
+    }));
+    return topSlices(named, LEGEND_MAX, ta('analytics.others'));
+  }, [categoryGroup, t, ta]);
 
   const expenseTotal = useMemo(
     () => slices.reduce((acc, s) => acc + s.totalCents, 0),

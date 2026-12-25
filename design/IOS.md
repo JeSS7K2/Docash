@@ -1,6 +1,6 @@
 # Docash para iPhone
 
-Diseño en [`docash-ios.pen`](docash-ios.pen), a 402 pt de ancho. Nada de esto está programado. Usa los mismos datos ficticios y las mismas reglas que Android: gasto rojo, ingreso verde, todo en el teléfono.
+Diseño en [`docash-ios.pen`](docash-ios.pen), a 402 pt de ancho. La PWA ya lo usa en iPhone y iPad (`src/theme/ios.web.ts`); la app nativa de iOS no existe todavía. Usa los mismos datos ficticios y las mismas reglas que Android: gasto rojo, ingreso verde, todo en el teléfono.
 
 ## Qué cambia frente a Android
 
@@ -16,7 +16,16 @@ Diseño en [`docash-ios.pen`](docash-ios.pen), a 402 pt de ancho. Nada de esto e
 | Huella y PIN | Face ID y código de 4 dígitos |
 | Descargar informe | Compartir |
 
-## Para programarlo
+## En la PWA
+
+Hechos: colores, barra de vidrio con +, títulos grandes, controles segmentados, listas agrupadas, filas al anotar, alertas y Ajustes con iconos. Diferencias con las pantallas:
+
+- El teclado del importe es el propio, con aspecto de iOS: el del sistema taparía la hoja.
+- Los iconos son Feather y Material: los SF Symbols no se pueden usar en la web.
+- El borrado y el gráfico de Inicio siguen siendo los de la app actual.
+- No hay Face ID ni widgets.
+
+## Para la app nativa
 
 - **Letra:** el archivo usa Inter porque Pencil no incluye San Francisco. En la app va la del sistema, con tamaños dinámicos.
 - **Iconos:** son de Phosphor, como sustitutos. En la app van SF Symbols: `house`, `list.bullet.rectangle`, `target`, `chart.bar`, `plus`, `gearshape`, `square.and.arrow.up`, `faceid`.

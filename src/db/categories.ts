@@ -6,6 +6,7 @@ import type { CategoryKind } from './models/Category';
 import type RecurringRule from './models/RecurringRule';
 import type Subscription from './models/Subscription';
 import type Transaction from './models/Transaction';
+import { findRecord, forgetDeletions, plainRow } from './records';
 
 /** Siempre queda una salida: estas no se pueden quitar. */
 const PROTECTED_CATEGORY_IDS = new Set(['cat_other_exp', 'cat_extra']);
@@ -93,12 +94,12 @@ export async function hideCategory(db: Database, id: string): Promise<DirtyRaw[]
     throw new Error(`Category cannot be removed: ${id}`);
   }
   return db.write(async () => {
-    const category = await db.get<Category>('categories').find(id);
+    const category = await findRecord<Category>(db, 'categories', id);
     const budgets = await db.get<Budget>('budgets').query(Q.where('category_id', id)).fetch();
     const removed = budgets.map(budget => ({ ...budget._raw }) as DirtyRaw);
     await db.batch([
       category.prepareUpdate(row => { row.isHidden = true; }),
-      ...budgets.map(budget => budget.prepareDestroyPermanently()),
+      ...budgets.map(budget => budget.prepareMarkAsDeleted()),
     ]);
     return removed;
   });
@@ -107,16 +108,12 @@ export async function hideCategory(db: Database, id: string): Promise<DirtyRaw[]
 /** Devuelve una categoría a las listas; `budgets` son los que entregó hideCategory. */
 export async function restoreCategory(db: Database, id: string, budgets: DirtyRaw[] = []): Promise<void> {
   await db.write(async () => {
-    const category = await db.get<Category>('categories').find(id);
+    const category = await findRecord<Category>(db, 'categories', id);
     const collection = db.get<Budget>('budgets');
+    await forgetDeletions(db, 'budgets', budgets.map(raw => raw.id));
     await db.batch([
       category.prepareUpdate(row => { row.isHidden = false; }),
-      ...budgets.map(raw => {
-        const clean = { ...raw };
-        delete clean._status;
-        delete clean._changed;
-        return collection.prepareCreateFromDirtyRaw(clean);
-      }),
+      ...budgets.map(raw => collection.prepareCreateFromDirtyRaw(plainRow(raw))),
     ]);
   });
 }

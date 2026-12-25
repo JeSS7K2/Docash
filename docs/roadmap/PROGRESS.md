@@ -182,3 +182,15 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Compilación en Windows: desde `Documents\Personal Files\…` falla `react-native-reanimated` por longitud de ruta (ninja `mkdir`); compila desde una copia en una ruta corta.
 - Pendiente: ejecutar Maestro (04, 09 y 10 adaptados, 11 nuevo, sin ejecutar), revisar la pantalla de bloqueo en dispositivo e iOS, y rediseñar el contenido de Inicio, Plan y Análisis.
 - Publicación 1.1.0 (versionCode 2): `app-release.apk` de producto (`com.docash`, arm64-v8a y x86_64, 65.746.173 bytes, firma `debug.keystore`). Instalado como actualización sobre la 1.0 en el AVD (sesión de solo lectura): abre sin errores. Jest 457 y SQLite 76 en verde.
+
+## PWA y sincronización en la nube · 2026-12-25
+
+- [x] PWA instalable y sin conexión (`npm run web:build`), con el mismo código de la app. Entrada y adaptadores en `web/`.
+- [x] Backend en `cloud/`: entrada con Google, invitaciones, sincronización y borrado de cuenta.
+- [x] Cliente en `src/cloud/`, página «Sincronizar en la nube» en Ajustes, y en la web descarga e importación de la copia como archivo.
+- Validado: tsc y ESLint sin errores; Jest 479 y SQLite 95; Worker 10/10 con D1 local y Google simulado; recorrido en Chrome con dos navegadores (alta, sincronización en ambos sentidos, sin conexión, copia, PIN, CSV/PDF, claro/oscuro, móvil/escritorio).
+- [x] Publicado en Cloudflare: D1 creada y migrada, Worker y PWA en línea, `SIGNING_KEY` puesta.
+- [x] Credenciales de Google puestas y aceptadas; `/about`, `/privacy` y prueba de propiedad para Google publicadas.
+- [x] Estilo de iPhone en la PWA (`src/theme/ios.web.ts`, `iosStyles.ts`) y aviso para instalarla a pantalla completa. Recorrido en WebKit a 402 × 874, claro y oscuro.
+- [x] Nube en Android probada en emulador (API 36, APK release con R8) contra el Worker local y un Google simulado: entrada, vuelta por `docash://auth`, sincronización en ambos sentidos con la web y reinicio.
+- Pendiente: revisar en un iPhone real los márgenes de la isla y la barra de inicio, reintentar la verificación de marca de Google, medir CPU, probar Safari/iOS y Firefox, y activar la nube en Android (`src/config/cloud.ts`) con un APK nuevo probado en dispositivo.

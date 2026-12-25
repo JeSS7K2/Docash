@@ -2,7 +2,7 @@
 
 **English** · [Español](README.es.md)
 
-Personal finance app for Android. Everything stays on the phone: no account, no login, no server. Open it, log your stuff, close it.
+Personal finance app for Android and the web (PWA). Your data lives on your device and no account is needed. If you want it on several devices, you can turn on cloud sync.
 
 ## What it does
 
@@ -22,7 +22,7 @@ Personal finance app for Android. Everything stays on the phone: no account, no 
 
 ## Stack
 
-React Native 0.76 on the new architecture, WatermelonDB (on-device SQLite, via JSI), Skia for charts, Reanimated + Gesture Handler for transitions, Gluestack for components and Zustand for state. Nothing leaves the device.
+React Native 0.76 on the new architecture, WatermelonDB (on-device SQLite, via JSI), Skia for charts, Reanimated + Gesture Handler for transitions, Gluestack for components and Zustand for state. Nothing leaves the device unless you turn on sync.
 
 ## Running it
 
@@ -42,6 +42,14 @@ cd android
 ```
 
 The APK ends up in `android/app/build/outputs/apk/release/`.
+
+## Web and cloud
+
+```bash
+npm run web:build   # outputs the PWA to dist-web/
+```
+
+The backend (Cloudflare Workers + D1), how to deploy it and its limits are in [`cloud/`](cloud/README.md).
 
 ## Design
 

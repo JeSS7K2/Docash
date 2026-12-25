@@ -48,7 +48,7 @@ import { isAllAccountsSelection, resolveAccountScope } from '../state/accountSel
 import { useSettings } from '../state/useSettings';
 import { useTranslation, type TranslationKey } from '../i18n';
 import { useMoney } from '../state/useMoney';
-import { usePalette, useThemedStyles, useThemeName, spacing } from '../theme';
+import { IOS, usePalette, useThemedStyles, useThemeName, spacing } from '../theme';
 import BalanceHeader from './components/BalanceHeader';
 import EntrySheet from './components/EntrySheet';
 import QuickAddSheet from './components/QuickAddSheet';
@@ -56,7 +56,9 @@ import NotificationsSheet from './components/NotificationsSheet';
 import PeriodFilter from './components/PeriodFilter';
 import RecurringSheet from './components/RecurringSheet';
 import CalendarSheet from './components/CalendarSheet';
-import { AddFab, BottomNav, type MainTab } from './components/BottomNav';
+import { AddFab, FloatingNav, BottomNav, type MainTab } from './components/BottomNav';
+import InstallHint from './components/InstallHint';
+import ListGroup from './components/ListGroup';
 import AppLogo from './AppLogo';
 import AnalysisScreen from './AnalysisScreen';
 import PlanScreen, { type PlanTab } from './PlanScreen';
@@ -73,6 +75,7 @@ import TopBar from './components/TopBar';
 import TxRow, { type TxRowData } from './TxRow';
 import { Icon, MaterialIcon } from './icons';
 import { makeStyles } from './HomeScreen.styles';
+import { startCloud } from '../cloud/useCloud';
 import { useToast } from './Toast';
 import type Account from '../db/models/Account';
 import type Category from '../db/models/Category';
@@ -286,6 +289,9 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     tabProgress.value = withTiming(1, { duration: 240 });
   }, [activeTab, tabProgress]);
 
+  // Después de sembrar: así lo que baja no choca con los datos de fábrica.
+  useEffect(() => (ready ? startCloud(db) : undefined), [db, ready]);
+
   const minDate = Math.min(installedAt || Infinity, earliestTransactionDate || Infinity);
   const canGoPrev = currentRange ? currentRange.from > minDate : true;
   const periodLabel = period === 'all'
@@ -473,9 +479,19 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
               actions={[{ icon: 'settings', label: t('settings.open'), testID: 'open-settings', onPress: () => setSettingsOpen(true) }]}
             />
             <ScrollView contentContainerStyle={styles.homeContent}>
+              <InstallHint dismissible />
               <View style={styles.balanceCard}>
                 <BalanceHeader balanceCents={balance} accountName={accountName} accountId={accountId} accountIcon={accountIcon} onPressAccount={ACCOUNTS_UI && accounts.length > 1 ? () => setAccountPickerOpen(true) : undefined} variant="hero" />
               </View>
+              {IOS ? (
+                <View style={styles.monthLine}>
+                  <Icon name="ArrowUp" color={palette.income} size={16} strokeWidth={2.5} />
+                  <Text style={[styles.monthLineText, styles.incomeAmount]} accessibilityLabel={`${t('home.monthIncome')}: ${money(incomeTotal)}`}>{money(incomeTotal)}</Text>
+                  <Icon name="ArrowDown" color={palette.expense} size={16} strokeWidth={2.5} />
+                  <Text style={[styles.monthLineText, styles.expenseAmount]} accessibilityLabel={`${t('home.monthExpense')}: ${money(expenseTotal)}`}>{money(expenseTotal)}</Text>
+                  <Text style={styles.monthLineLabel} numberOfLines={1}>{periodLabel}</Text>
+                </View>
+              ) : <>
               <Text style={styles.monthLabel}>{periodLabel}</Text>
               <View style={styles.summaryRow}>
                 <View style={[styles.summaryCard, styles.incomeCard]}>
@@ -493,6 +509,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   </View>
                 </View>
               </View>
+              </>}
               <View style={styles.carouselWrap}>
                 <HomeCarousel slides={carouselSlides} width={carouselWidth} height={172} />
               </View>
@@ -503,9 +520,11 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   <Icon name="ChevronRight" color={palette.primary} size={20} strokeWidth={2.5} />
                 </Pressable>
               </View>
-              {rows.slice(0, 3).map(row => (
-                <TxRow key={row.id} row={row} onPress={editRow} onDelete={confirmDelete} />
-              ))}
+              <ListGroup>
+                {rows.slice(0, 3).map(row => (
+                  <TxRow key={row.id} row={row} onPress={editRow} onDelete={confirmDelete} />
+                ))}
+              </ListGroup>
             </ScrollView>
             </Animated.View>
           ) : null}
@@ -542,9 +561,11 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
               onExport={() => setReportOpen(true)}
             /></Animated.View>
           ) : null}
-          {activeTab === 'home' || activeTab === 'movements' ? <AddFab onPress={() => openSheet('expense')} /> : null}
+          {!IOS && (activeTab === 'home' || activeTab === 'movements') ? <AddFab onPress={() => openSheet('expense')} /> : null}
           </View>
-          <BottomNav active={activeTab} onChange={setActiveTab} />
+          {IOS
+            ? <FloatingNav active={activeTab} onChange={setActiveTab} onAdd={() => openSheet('expense')} />
+            : <BottomNav active={activeTab} onChange={setActiveTab} />}
         </>
       ) : null}
 
@@ -609,6 +630,20 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   );
 }
 
+/** Movimientos seguidos del mismo día, en el orden recibido. */
+function groupByDay(rows: TxRowData[]): TxRowData[][] {
+  const groups: TxRowData[][] = [];
+  rows.forEach(row => {
+    const last = groups[groups.length - 1];
+    if (last && new Date(last[0].occurredOn).toDateString() === new Date(row.occurredOn).toDateString()) {
+      last.push(row);
+    } else {
+      groups.push([row]);
+    }
+  });
+  return groups;
+}
+
 function MovementsPage({
   rows,
   period,
@@ -636,7 +671,8 @@ function MovementsPage({
 }) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const money = useMoney();
   const [kind, setKind] = useState<MovementKind>('all');
   const [search, setSearch] = useState('');
   const filtered = rows.filter(row =>
@@ -678,14 +714,32 @@ function MovementsPage({
               hitSlop={8}
               style={[styles.filterChip, active && styles.filterChipActive]}
               onPress={() => setKind(filter.value)}>
-              {active ? <MaterialIcon name="check" color={palette.ink} size={18} /> : null}
+              {active && !IOS ? <MaterialIcon name="check" color={palette.ink} size={18} /> : null}
               <Text style={[styles.filterText, active && styles.filterTextActive]}>{filter.label}</Text>
             </Pressable>
           );
         })}
       </View>
       <ScrollView contentContainerStyle={styles.movementList}>
-        {filtered.map(row => <TxRow key={row.id} row={row} onPress={onEdit} onDelete={onDelete} />)}
+        {!IOS ? filtered.map(row => <TxRow key={row.id} row={row} onPress={onEdit} onDelete={onDelete} />) : null}
+        {IOS ? groupByDay(filtered).map(day => {
+          // Las transferencias entre cuentas propias no son gasto ni ingreso.
+          const net = sumSafeCents(day.map(row => row.kind === 'income' ? row.amountCents : row.kind === 'expense' ? -row.amountCents : 0));
+          return (
+            <View key={day[0].id}>
+              <View style={styles.dayHeader}>
+                <Text style={styles.dayTitle}>
+                  {new Date(day[0].occurredOn).toLocaleDateString(locale === 'es' ? 'es-ES' : 'en-US', { weekday: 'long', day: 'numeric', month: 'short' })
+                    .replace(/^./, letter => letter.toUpperCase())}
+                </Text>
+                {net ? <Text style={[styles.dayNet, net > 0 && styles.incomeAmount]}>{`${net > 0 ? '+' : '−'}${money(Math.abs(net))}`}</Text> : null}
+              </View>
+              <ListGroup>
+                {day.map(row => <TxRow key={row.id} row={row} onPress={onEdit} onDelete={onDelete} />)}
+              </ListGroup>
+            </View>
+          );
+        }) : null}
         {!filtered.length ? <Text style={styles.emptyText}>{t('list.empty')}</Text> : null}
         {transfersEnabled ? <Pressable testID="open-transfers" style={styles.secondaryButton} accessibilityRole="button" onPress={onTransfers}><Text style={styles.secondaryButtonText}>{t('transfer.title')}</Text></Pressable> : null}
         <Pressable testID="open-category-summary" style={styles.secondaryButton} accessibilityRole="button" onPress={onSummary}>

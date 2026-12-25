@@ -5,6 +5,7 @@ import { rangeDays, type FlowRange } from '../utils/flow';
 import type Account from './models/Account';
 import type Category from './models/Category';
 import type Transaction from './models/Transaction';
+import { findRecord } from './records';
 
 export interface PieSlice {
   categoryId: string;
@@ -163,7 +164,7 @@ async function slicesFromTotals(
     let name = categoryId;
     let color = '#BDBDBD';
     try {
-      const cat = await db.get<Category>('categories').find(categoryId);
+      const cat = await findRecord<Category>(db, 'categories', categoryId);
       name = cat.name;
       color = cat.color;
     } catch {

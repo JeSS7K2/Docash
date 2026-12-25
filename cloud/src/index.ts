@@ -1,0 +1,75 @@
+import { exchangeCode, finishLogin, startLogin } from './auth';
+import { DAY, HttpError, json, type Env } from './env';
+import { requireSession, readToken, sessionCookie, SESSION_DAYS } from './session';
+import { pull, push } from './sync';
+
+async function me(request: Request, env: Env): Promise<Response> {
+  const session = await requireSession(request, env);
+  const headers: Record<string, string> = {};
+  // Se renueva sola mientras se use: caduca a los 90 días sin abrir la app.
+  if (session.expiresAt - Date.now() < (SESSION_DAYS - 7) * DAY) {
+    await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
+      .bind(Date.now() + SESSION_DAYS * DAY, session.tokenHash).run();
+    if (session.kind === 'web') { headers['Set-Cookie'] = sessionCookie(readToken(request)!); }
+  }
+  return json({ id: session.id, email: session.email, seq: session.seq }, 200, headers);
+}
+
+async function logout(request: Request, env: Env): Promise<Response> {
+  const session = await requireSession(request, env);
+  await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session.tokenHash).run();
+  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+}
+
+/** Borra la copia en la nube y todo lo que identifica a la persona. */
+async function deleteAccount(request: Request, env: Env): Promise<Response> {
+  const { id } = await requireSession(request, env);
+  await env.DB.batch([
+    'DELETE FROM records WHERE user_id = ?', 'DELETE FROM push_chunks WHERE user_id = ?',
+    'DELETE FROM auth_codes WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
+    'DELETE FROM invites WHERE used_by = ?', 'DELETE FROM users WHERE id = ?',
+  ].map(sql => env.DB.prepare(sql).bind(id)));
+  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
+}
+
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  switch (`${request.method} ${url.pathname}`) {
+    // Prueba de propiedad para Google: debe seguir publicada. Va aquí porque los
+    // archivos estáticos redirigen las direcciones terminadas en .html.
+    case 'HEAD /google6af00e0a091ab913.html':
+    case 'GET /google6af00e0a091ab913.html':
+      return new Response('google-site-verification: google6af00e0a091ab913.html', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    case 'GET /api/auth/google/start': return startLogin(url, env);
+    case 'GET /api/auth/google/callback': return finishLogin(request, url, env);
+    case 'POST /api/auth/token': return exchangeCode(request, env);
+    case 'POST /api/auth/logout': return logout(request, env);
+    case 'GET /api/me': return me(request, env);
+    case 'DELETE /api/account': return deleteAccount(request, env);
+    case 'GET /api/sync/pull': return pull(request, url, env, await requireSession(request, env));
+    case 'POST /api/sync/push': return push(request, url, env, await requireSession(request, env));
+    default: throw new HttpError(404, 'not_found');
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (error) {
+      if (error instanceof HttpError) { return json({ error: error.code }, error.status); }
+      console.error(error);
+      return json({ error: 'internal' }, 500);
+    }
+  },
+
+  async scheduled(_event, env) {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+      env.DB.prepare('DELETE FROM auth_codes WHERE expires_at < ?').bind(now),
+      env.DB.prepare('DELETE FROM push_chunks WHERE created_at < ?').bind(now - DAY),
+      env.DB.prepare('DELETE FROM invites WHERE used_by IS NULL AND expires_at < ?').bind(now),
+    ]);
+  },
+} satisfies ExportedHandler<Env>;

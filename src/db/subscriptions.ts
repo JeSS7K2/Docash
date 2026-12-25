@@ -12,6 +12,7 @@ import {
 import type Subscription from './models/Subscription';
 import type SubscriptionCharge from './models/SubscriptionCharge';
 import type RecurringRule from './models/RecurringRule';
+import { findRecord, forgetDeletions, withId } from './records';
 
 const MAX_NAME = 80;
 const MAX_CATCHUP = 60; // tope anti-bucle si next_charge quedó muy atrás
@@ -145,7 +146,7 @@ export async function updateSubscription(
   now = Date.now(),
 ): Promise<Subscription> {
   return db.write(async () => {
-    const sub = await db.get<Subscription>('subscriptions').find(id);
+    const sub = await findRecord<Subscription>(db, 'subscriptions', id);
     const nextCurrency = patch.currencyCode ?? sub.currencyCode;
     if (patch.currencyCode !== undefined && patch.amountCents === undefined && patch.currencyCode !== sub.currencyCode) {
       throw new Error('Amount required when changing currency');
@@ -212,7 +213,7 @@ export async function setSubscriptionStatus(
     throw new Error(`Invalid subscription status: ${status}`);
   }
   return db.write(async () => {
-    const sub = await db.get<Subscription>('subscriptions').find(id);
+    const sub = await findRecord<Subscription>(db, 'subscriptions', id);
     let nextCharge = sub.nextCharge;
     if (status === 'active' && sub.status !== 'active' && nextCharge <= now) {
       const schedule = subscriptionSchedule(sub);
@@ -239,13 +240,13 @@ export async function setSubscriptionStatus(
 
 export async function deleteSubscription(db: Database, id: string): Promise<void> {
   await db.write(async () => {
-    const sub = await db.get<Subscription>('subscriptions').find(id);
+    const sub = await findRecord<Subscription>(db, 'subscriptions', id);
     const charges = await db
       .get<SubscriptionCharge>('subscription_charges')
       .query(Q.where('subscription_id', id))
       .fetch();
-    const batch: Model[] = charges.map(c => c.prepareDestroyPermanently());
-    batch.push(sub.prepareDestroyPermanently());
+    const batch: Model[] = charges.map(c => c.prepareMarkAsDeleted());
+    batch.push(sub.prepareMarkAsDeleted());
     await db.batch(batch);
   });
 }
@@ -262,7 +263,7 @@ export async function markSubscriptionCharged(
   occurredOn?: number,
 ): Promise<{ charge: SubscriptionCharge; nextCharge: number } | null> {
   return db.write(async () => {
-    const sub = await db.get<Subscription>('subscriptions').find(id);
+    const sub = await findRecord<Subscription>(db, 'subscriptions', id);
     if (sub.status === 'cancelled') {
       throw new Error('Cannot charge a cancelled subscription');
     }
@@ -293,14 +294,17 @@ export async function markSubscriptionCharged(
       throw new Error('Invalid subscription schedule');
     }
 
-    const charge = db.get<SubscriptionCharge>('subscription_charges').prepareCreate(c => {
+    // Mismo id en todos los equipos: marcar el cobro en dos cuenta una vez.
+    const chargeId = `charge-${sub.id}:${chargeDate}`;
+    await forgetDeletions(db, 'subscription_charges', [chargeId]);
+    const charge = withId(db.get<SubscriptionCharge>('subscription_charges').prepareCreate(c => {
       c.subscriptionId = sub.id;
       c.occurredOn = chargeDate;
       c.amountCents = sub.amountCents;
       c.currencyCode = sub.currencyCode;
       c.currencyScale = sub.currencyScale;
       c.createdAt = now;
-    });
+    }), chargeId);
     const previous = { ...sub._raw };
     sub.prepareUpdate(s => {
       s.nextCharge = nextCharge;

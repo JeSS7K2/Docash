@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useThemedStyles, type Palette } from '../../theme';
+import { IOS, iosSegment, useThemedStyles, type Palette } from '../../theme';
 
 interface PrimaryTabsProps<T extends string> {
   tabs: { id: T; label: string }[];
@@ -9,7 +9,7 @@ interface PrimaryTabsProps<T extends string> {
   onChange: (id: T) => void;
 }
 
-/** Pestañas primarias de Material 3 (48 dp, indicador de 3 dp). */
+/** Pestañas primarias de Material 3 (48 dp, indicador de 3 dp); control segmentado en iPhone. */
 export default function PrimaryTabs<T extends string>({ tabs, active, testIDPrefix, onChange }: PrimaryTabsProps<T>) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -22,11 +22,11 @@ export default function PrimaryTabs<T extends string>({ tabs, active, testIDPref
             testID={`${testIDPrefix}-${tab.id}`}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            style={styles.tab}
+            style={[styles.tab, IOS && selected && styles.tabActive]}
             onPress={() => onChange(tab.id)}>
             <View style={styles.tabInner}>
               <Text style={[styles.label, selected && styles.labelActive]} numberOfLines={1}>{tab.label}</Text>
-              {selected ? <View style={styles.indicator} /> : null}
+              {selected && !IOS ? <View style={styles.indicator} /> : null}
             </View>
           </Pressable>
         );
@@ -35,10 +35,20 @@ export default function PrimaryTabs<T extends string>({ tabs, active, testIDPref
   );
 }
 
-const makeStyles = (c: Palette) =>
-  StyleSheet.create({
+const makeStyles = (c: Palette) => {
+  const segment = iosSegment(c);
+  return IOS ? StyleSheet.create({
+    root: { ...segment.track, marginHorizontal: 16, marginTop: 4, marginBottom: 4 },
+    tab: segment.option,
+    tabActive: segment.selected,
+    tabInner: {},
+    label: segment.text,
+    labelActive: segment.selectedText,
+    indicator: {},
+  }) : StyleSheet.create({
     root: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.border },
     tab: { flex: 1, height: 48, alignItems: 'center' },
+    tabActive: {},
     tabInner: { height: 48, justifyContent: 'center', paddingHorizontal: 4 },
     label: { fontSize: 14, fontWeight: '500', color: c.muted },
     labelActive: { color: c.primary },
@@ -47,3 +57,4 @@ const makeStyles = (c: Palette) =>
       borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: c.primary,
     },
   });
+};

@@ -7,7 +7,8 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest --forceExit"
+    "test": "jest --forceExit",
+    "web:build": "node web/build.js"
   },
   "dependencies": {
     "@gluestack-style/react": "1.0.57",
@@ -33,6 +34,7 @@
     "react-native-reanimated": "3.16.7",
     "react-native-sound": "0.13.0",
     "react-native-svg": "15.8.0",
+    "react-native-web": "0.21.3",
     "zustand": "5.0.2"
   },
   "devDependencies": {

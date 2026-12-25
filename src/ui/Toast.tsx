@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation, type TranslationKey } from '../i18n';
-import { usePalette } from '../theme';
+import { IOS, safeBottom, usePalette } from '../theme';
 import { errorKey } from './userError';
 
 type ToastTone = 'error' | 'success';
@@ -81,11 +81,11 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     justifyContent: 'flex-end',
     paddingHorizontal: 16,
-    paddingBottom: 28,
+    paddingBottom: IOS ? safeBottom(86) : 28,
   },
   toast: {
     minHeight: 52,
-    borderRadius: 12,
+    borderRadius: IOS ? 22 : 12,
     paddingHorizontal: 16,
     paddingVertical: 13,
     flexDirection: 'row',

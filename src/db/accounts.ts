@@ -5,6 +5,7 @@ import type Account from './models/Account';
 import type Transaction from './models/Transaction';
 import type RecurringRule from './models/RecurringRule';
 import type TransferRecord from './models/TransferRecord';
+import { findRecord } from './records';
 
 export const MAX_ACCOUNT_NAME_LENGTH = 40;
 export const ACCOUNT_TYPES = ['bank', 'cash', 'savings', 'credit'] as const;
@@ -68,7 +69,7 @@ export async function updateAccount(db: Database, id: string, input: { name?: st
   const name = input.name === undefined ? undefined : cleanName(input.name);
   const icon = input.icon ?? (input.type ? ICONS[input.type] : undefined);
   return db.write(async () => {
-    const account = await accountsOf(db).find(id);
+    const account = await findRecord<Account>(db, 'accounts', id);
     return account.update(a => {
       if (name !== undefined) {a.name = name;}
       if (icon !== undefined) {a.icon = icon;}
@@ -82,7 +83,7 @@ export const renameAccount = async (db: Database, id: string, name: string) => u
 /** Archive and pause all active recurring rules atomically. Repeated archive is a no-op. */
 export async function setAccountArchived(db: Database, accountId: string, archived: boolean): Promise<Account> {
   return db.write(async () => {
-    const account = await accountsOf(db).find(accountId);
+    const account = await findRecord<Account>(db, 'accounts', accountId);
     if (account.isArchived === archived) {return account;}
     const rules = db.get<RecurringRule>('recurring_rules');
     const activeRules = archived
@@ -123,6 +124,6 @@ export async function deleteAccount(db: Database, accountId: string): Promise<vo
     }
     const remainingActive = await accountsOf(db).query(Q.where('is_archived', false)).fetchCount();
     if (!account.isArchived && remainingActive <= 1) {throw new Error('Cannot delete the last active account');}
-    await db.batch(account.prepareDestroyPermanently());
+    await db.batch(account.prepareMarkAsDeleted());
   });
 }

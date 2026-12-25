@@ -5,6 +5,7 @@ import type { Frequency, IntervalUnit } from './models/RecurringRule';
 import type Transaction from './models/Transaction';
 import type Account from './models/Account';
 import { advanceSchedule, isoWeekday, type Schedule } from '../utils/schedule';
+import { findRecord, withId } from './records';
 
 export interface RecurringInput {
   accountId: string;
@@ -49,10 +50,10 @@ export async function setRecurringRuleActive(
   now = Date.now(),
 ): Promise<RecurringRule> {
   return db.write(async () => {
-    const rule = await db.get<RecurringRule>('recurring_rules').find(ruleId);
+    const rule = await findRecord<RecurringRule>(db, 'recurring_rules', ruleId);
     if (rule.active === active) return rule;
     if (active) {
-      const account = await db.get<Account>('accounts').find(rule.accountId);
+      const account = await findRecord<Account>(db, 'accounts', rule.accountId);
       if (account.isArchived) throw new Error('Cannot resume a recurring rule for an archived account');
     }
     const nextRun = active && rule.nextRun <= now ? advanceSchedule(scheduleOf(rule), now) : rule.nextRun;
@@ -86,7 +87,7 @@ export async function createRecurringRule(
   const nextRun = input.nextRun ?? advanceSchedule(schedule, now);
 
   return db.write(async () => {
-    const account = await db.get<Account>('accounts').find(input.accountId);
+    const account = await findRecord<Account>(db, 'accounts', input.accountId);
     if (account.isArchived) {
       throw new Error('Cannot create a recurring rule for an archived account');
     }
@@ -114,8 +115,8 @@ export async function createRecurringRule(
 
 export async function deleteRecurringRule(db: Database, id: string): Promise<void> {
   await db.write(async () => {
-    const rule = await db.get<RecurringRule>('recurring_rules').find(id);
-    await rule.destroyPermanently();
+    const rule = await findRecord<RecurringRule>(db, 'recurring_rules', id);
+    await rule.markAsDeleted();
   });
 }
 
@@ -140,7 +141,7 @@ export async function runDueRecurring(db: Database, now = Date.now()): Promise<n
       const ruleCreated = await db.write(async () => {
         let fresh: RecurringRule;
         try {
-          fresh = await db.get<RecurringRule>('recurring_rules').find(rule.id);
+          fresh = await findRecord<RecurringRule>(db, 'recurring_rules', rule.id);
         } catch {
           return 0; // borrada mientras tanto
         }
@@ -172,14 +173,19 @@ export async function runDueRecurring(db: Database, now = Date.now()): Promise<n
             }
           }
         }
+        // Una ocurrencia borrada en otro equipo no se vuelve a anotar.
+        const deletedIds = new Set(await db.adapter.getDeletedRecords('transactions'));
 
         const batch: Model[] = [];
         for (let i = 0; i < occurrences.length; i += 1) {
-          if (existingKeys.has(keys[i])) {
+          // Mismo id en todos los equipos: si dos la anotan sin conexión, al
+          // sincronizar es una sola.
+          const id = `occ-${keys[i]}`;
+          if (existingKeys.has(keys[i]) || deletedIds.has(id)) {
             continue;
           }
           batch.push(
-            await prepareNewTransaction(db, {
+            withId(await prepareNewTransaction(db, {
               accountId: fresh.accountId,
               categoryId: fresh.categoryId,
               kind: fresh.kind,
@@ -187,7 +193,7 @@ export async function runDueRecurring(db: Database, now = Date.now()): Promise<n
               note: fresh.note,
               occurredOn: occurrences[i],
               occurrenceKey: keys[i],
-            }),
+            }), id),
           );
         }
         const createdCount = batch.length;

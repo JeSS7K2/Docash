@@ -6,7 +6,9 @@ import { analyticsStrings } from '../src/i18n/analytics';
 import { createTestDatabase } from '../src/db/testDb';
 import { seedDatabase } from '../src/db/seed';
 import { createAccount } from '../src/db/accounts';
+import { createCategory } from '../src/db/categories';
 import { createTransaction } from '../src/db/operations';
+import { useSettings } from '../src/state/useSettings';
 import type { Database } from '@nozbe/watermelondb';
 
 jest.mock('@gluestack-ui/themed', () => jest.requireActual('./helpers/gluestackMock'));
@@ -36,6 +38,7 @@ let db: Database;
 beforeEach(async () => {
   db = createTestDatabase();
   await seedDatabase(db);
+  useSettings.getState().setLocale('en');
 });
 
 describe('analytics i18n', () => {
@@ -91,6 +94,17 @@ describe('AnalyticsSheet', () => {
     const legend = await screen.findByTestId('analytics-legend-cat_food');
     expect(legend.props.accessibilityLabel).toBe('Food: $7.50, 100% of expenses');
     expect(screen.getByText('Food')).toBeTruthy();
+  });
+
+  it('names preloaded categories in the chosen language and keeps custom ones', async () => {
+    useSettings.getState().setLocale('es');
+    const custom = await createCategory(db, { name: 'Food truck', kind: 'expense', icon: 'star' });
+    for (const categoryId of ['cat_food', custom.id]) {
+      await createTransaction(db, { accountId: 'acc_cash', categoryId, kind: 'expense', amountCents: 500, note: '', occurredOn: Date.now() });
+    }
+    const screen = render(<AnalyticsSheet db={db} visible onClose={jest.fn<() => void>()} accountIds={['acc_cash']} />);
+    expect((await screen.findByTestId('analytics-legend-cat_food')).props.accessibilityLabel).toContain('Comida');
+    expect(screen.getByTestId(`analytics-legend-${custom.id}`).props.accessibilityLabel).toContain('Food truck');
   });
 
   it('never mixes currencies: shows one chip per currency and switches totals', async () => {

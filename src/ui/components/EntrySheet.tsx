@@ -19,10 +19,10 @@ import { useTranslation, type TranslationKey } from '../../i18n';
 import { useEntry } from '../../state/useEntry';
 import { useSettings } from '../../state/useSettings';
 import { playSound } from '../../services/sound';
-import { usePalette, useThemedStyles } from '../../theme';
+import { IOS, usePalette, useThemedStyles } from '../../theme';
 import { useToast } from '../Toast';
 import { categoryLabel } from '../categoryLabel';
-import { categoryIconName, MaterialIcon, type MaterialIconName } from '../icons';
+import { Icon, categoryIconName, MaterialIcon, type MaterialIconName } from '../icons';
 import CategoryPickerModal from './CategoryPickerModal';
 import CategoryTile from './CategoryTile';
 import CurrencyPicker from './CurrencyPicker';
@@ -36,6 +36,7 @@ import AccountPicker from './AccountPicker';
 import { useFilters } from '../../state/useFilters';
 import { ACCOUNTS_UI, TRANSFERS_UI } from '../../config/flags';
 import { openingAccountFilterId, resolveEntryAccountSelection } from '../../state/accountSelection';
+import { findRecord } from '../../db/records';
 
 interface EntrySheetProps {
   db: Database;
@@ -208,7 +209,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
           let accountId = openingFilterAccountId;
           if (editingId) {
             try {
-              const tx = await db.get<Transaction>('transactions').find(editingId);
+              const tx = await findRecord<Transaction>(db, 'transactions', editingId);
               accountId = tx.accountId;
               if (!cancelled) {
                 setEditingTx(tx);
@@ -438,7 +439,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
   /** Edición de un movimiento convertido: antes/después + confirmación (D-05). */
   const commitConvertedEdit = async (tx: Transaction, categoryId: string) => {
     const account = accounts.find(item => item.id === tx.accountId)
-      ?? await db.get<Account>('accounts').find(tx.accountId);
+      ?? await findRecord<Account>(db, 'accounts', tx.accountId);
     const toCurrency = account.currency;
     const originalCurrency = tx.originalCurrencyCode!;
     const originalScale = tx.originalCurrencyScale
@@ -510,13 +511,13 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
       if (editingId) {
         const tx = editingTx?.id === editingId
           ? editingTx
-          : await db.get<Transaction>('transactions').find(editingId);
+          : await findRecord<Transaction>(db, 'transactions', editingId);
         if (tx.originalCurrencyCode != null && tx.originalAmountCents != null) {
           await commitConvertedEdit(tx, categoryId);
         } else {
           // Movimiento ordinario: la edición del importe no exige confirmación FX.
           const account = accounts.find(item => item.id === tx.accountId)
-            ?? await db.get<Account>('accounts').find(tx.accountId);
+            ?? await findRecord<Account>(db, 'accounts', tx.accountId);
           const scale = account.currencyScale
             ?? (account.currency === 'JPY' ? 0 : account.currency === 'KWD' ? 3 : 2);
           const amountCents = parseCaptureAmount(amountText, scale);
@@ -630,6 +631,20 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
     </Pressable>
   );
 
+  const groupRow = (testID: string, label: string, value: string, onPress?: () => void) => (
+    <Pressable
+      testID={testID}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${label}: ${value}`}
+      disabled={!onPress}
+      style={styles.groupRow}
+      onPress={onPress}>
+      <Text style={styles.groupLabel}>{label}</Text>
+      <Text style={styles.groupValue} numberOfLines={1}>{value}</Text>
+      {onPress ? <Icon name="ChevronRight" color={palette.muted} size={18} /> : null}
+    </Pressable>
+  );
+
   const footer = (
     <View style={styles.footer}>
       {systemKeyboard ? null : <Numpad onKey={pressKey} decimalLabel={decimalSeparator} />}
@@ -704,11 +719,15 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
             <TextInput
               testID="entry-amount"
               accessibilityLabel={t('entry.amount')}
-              style={[styles.amountText, styles.amountInput, { color: accent }, amountText.length > 7 && styles.amountTextLong]}
+              style={[styles.amountText, styles.amountInput, { color: accent }, amountText.length > 7 && styles.amountTextLong,
+                // En la web el campo no se ajusta a su texto y descentraría el importe.
+                Platform.OS === 'web' && { width: amountText.length * (amountText.length > 7 ? 21 : 34) + 4 }]}
               value={amountText.replace('.', decimalSeparator)}
               onChangeText={text => setAmountText(text.replace(',', '.'))}
               keyboardType="decimal-pad"
               showSoftInputOnFocus={false}
+              // Safari no atiende lo anterior y abriría su teclado sobre el nuestro.
+              {...(IOS ? { inputMode: 'none' as const } : {})}
               caretHidden
               selectTextOnFocus={false}
             />
@@ -782,18 +801,20 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
           </View>
         </View>
 
-        <TextInput
-          testID="entry-note"
-          style={[styles.noteInput, noteFocused && styles.noteInputFocused]}
-          value={note}
-          onChangeText={setNote}
-          onFocus={() => setNoteFocused(true)}
-          onBlur={() => setNoteFocused(false)}
-          placeholder={t('entry.note')}
-          accessibilityLabel={t('entry.note')}
-          placeholderTextColor={palette.muted}
-          maxLength={280}
-        />
+        {IOS ? null : (
+          <TextInput
+            testID="entry-note"
+            style={[styles.noteInput, noteFocused && styles.noteInputFocused]}
+            value={note}
+            onChangeText={setNote}
+            onFocus={() => setNoteFocused(true)}
+            onBlur={() => setNoteFocused(false)}
+            placeholder={t('entry.note')}
+            accessibilityLabel={t('entry.note')}
+            placeholderTextColor={palette.muted}
+            maxLength={280}
+          />
+        )}
         {noteFocused && noteHistory.length > 0 ? (
           <ScrollView
             horizontal
@@ -821,13 +842,44 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
           </ScrollView>
         ) : null}
 
-        <View style={styles.chipRow}>
-          {chip('entry-date', 'calendar_today', dateLabel, t('entry.date'), openDatePicker)}
-          {chip('entry-account', 'account_balance_wallet', accountName || currency, t('entry.account'),
-            canPickAccount ? () => setAccountPickerOpen(true) : undefined)}
-          {onOpenRecurring ? chip('entry-repeat', 'repeat', t('entry.noRepeat'), t('entry.repeat'), () =>
-            onOpenRecurring({ kind, categoryId: selectedCategoryId ?? undefined, amountText })) : null}
-        </View>
+        {IOS ? (
+          <View style={styles.group}>
+            <View style={styles.groupRows}>
+              <View style={styles.groupRow}>
+                <Text style={styles.groupLabel}>{locale === 'es' ? 'Nota' : 'Note'}</Text>
+                <TextInput
+                  testID="entry-note"
+                  style={styles.groupInput}
+                  value={note}
+                  onChangeText={setNote}
+                  onFocus={() => setNoteFocused(true)}
+                  onBlur={() => setNoteFocused(false)}
+                  placeholder={locale === 'es' ? 'Opcional' : 'Optional'}
+                  accessibilityLabel={t('entry.note')}
+                  placeholderTextColor={palette.muted}
+                  maxLength={280}
+                />
+              </View>
+              <View style={styles.groupRow} testID="entry-date">
+                <Text style={styles.groupLabel}>{t('entry.date')}</Text>
+                <View style={styles.groupSpacer} />
+                <DateTimePicker value={date} mode="date" onChange={onDateChange} />
+              </View>
+              {groupRow('entry-account', t('entry.account'), accountName || currency,
+                canPickAccount ? () => setAccountPickerOpen(true) : undefined)}
+              {onOpenRecurring ? groupRow('entry-repeat', t('entry.repeat'), t('entry.noRepeat'), () =>
+                onOpenRecurring({ kind, categoryId: selectedCategoryId ?? undefined, amountText })) : null}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.chipRow}>
+            {chip('entry-date', 'calendar_today', dateLabel, t('entry.date'), openDatePicker)}
+            {chip('entry-account', 'account_balance_wallet', accountName || currency, t('entry.account'),
+              canPickAccount ? () => setAccountPickerOpen(true) : undefined)}
+            {onOpenRecurring ? chip('entry-repeat', 'repeat', t('entry.noRepeat'), t('entry.repeat'), () =>
+              onOpenRecurring({ kind, categoryId: selectedCategoryId ?? undefined, amountText })) : null}
+          </View>
+        )}
       </SheetScaffold>
       {Platform.OS !== 'android' && iosDatePickerOpen ? (
         <DateTimePicker value={date} mode="date" onChange={onDateChange} />

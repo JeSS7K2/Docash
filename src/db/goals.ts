@@ -3,6 +3,7 @@ import type Goal from './models/Goal';
 import type Account from './models/Account';
 import { getScopedSignedTotal } from './queries';
 import { isValidCurrencyCode } from '../utils/fx';
+import { findRecord } from './records';
 
 export const MAX_GOAL_NAME_LENGTH = 40;
 
@@ -43,7 +44,7 @@ export async function createGoal(db: Database, input: GoalInput): Promise<Goal> 
     // La divisa de una cuenta se congela al crear la meta (D-11).
     let currency = input.currency ?? LEGACY_GOAL_CURRENCY;
     if (input.accountId) {
-      const account = await db.get<Account>('accounts').find(input.accountId);
+      const account = await findRecord<Account>(db, 'accounts', input.accountId);
       currency = account.currency;
     }
     if (!isValidCurrencyCode(currency)) {
@@ -70,8 +71,8 @@ export async function createGoal(db: Database, input: GoalInput): Promise<Goal> 
 
 export async function removeGoal(db: Database, id: string): Promise<void> {
   await db.write(async () => {
-    const goal = await db.get<Goal>('goals').find(id);
-    await goal.destroyPermanently();
+    const goal = await findRecord<Goal>(db, 'goals', id);
+    await goal.markAsDeleted();
   });
 }
 

@@ -1,0 +1,31 @@
+html, body { height: 100%; margin: 0; overscroll-behavior: none; background: #F7F9FC; }
+@media (prefers-color-scheme: dark) { html { background: #0F1216; } }
+body { background: transparent; font-family: system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+#root { display: flex; position: relative; height: 100dvh; max-width: 560px; margin: 0 auto; overflow: hidden; }
+.docash-splash { margin: auto; }
+input, textarea { outline-color: #4D9CFF; }
+.docash-date { font: inherit; font-size: 16px; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid #8A94A3; color-scheme: inherit; }
+.docash-dialog { max-width: 340px; width: calc(100% - 48px); box-sizing: border-box; border: 0; border-radius: 24px; padding: 24px; color: CanvasText; background: Canvas; }
+.docash-dialog::backdrop { background: rgb(0 0 0 / .5); }
+.docash-dialog h2 { font-size: 20px; margin: 0 0 8px; }
+.docash-dialog p { font-size: 15px; line-height: 1.4; margin: 0 0 16px; }
+.docash-dialog div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.docash-dialog button, .docash-message button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 16px; border: 0; border-radius: 24px; background: transparent; color: light-dark(#0D62D0, #4D9CFF); cursor: pointer; }
+.docash-dialog button.destructive { color: light-dark(#C62828, #FF7B7B); }
+.docash-message { margin: auto; padding: 24px; text-align: center; color: light-dark(#0D1A33, #F2F4F7); color-scheme: light dark; }
+
+/* iPhone y iPad */
+.ios body { font-family: -apple-system, system-ui, sans-serif; -webkit-touch-callout: none; }
+.ios #root { -webkit-user-select: none; user-select: none; }
+.ios input, .ios textarea { -webkit-user-select: text; user-select: text; outline: none; }
+.ios .docash-date { font-size: 17px; width: auto; min-height: 34px; padding: 0 12px; border: 0; border-radius: 17px; color: light-dark(#0D62D0, #4D9CFF); background: light-dark(#E3E3E9, #2C2C2E); -webkit-appearance: none; appearance: none; }
+.ios .docash-dialog { max-width: 300px; border-radius: 34px; padding: 22px 16px 16px; background: light-dark(#FFFFFFE6, #2C2C2EE6); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.ios .docash-dialog button:focus { outline: none; }
+.ios .docash-dialog button:focus-visible { outline: 2px solid #4D9CFF; }
+.ios .docash-dialog::backdrop { background: rgb(0 0 0 / .3); }
+.ios .docash-dialog h2 { font-size: 17px; font-weight: 600; margin: 0 8px 6px; }
+.ios .docash-dialog p { margin: 0 8px 18px; }
+.ios .docash-dialog div { flex-wrap: nowrap; }
+.ios .docash-dialog div:has(> :nth-child(3)) { flex-direction: column-reverse; }
+.ios .docash-dialog button { flex: 1 0 auto; font-size: 17px; border-radius: 24px; padding: 0 10px; background: light-dark(#7878801F, #7878805C); color: light-dark(#000000, #FFFFFF); }
+.ios .docash-dialog button.destructive { color: light-dark(#C62828, #FF7B7B); }

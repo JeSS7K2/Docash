@@ -4,6 +4,23 @@ Todas las versiones notables de **Docash**. Formato basado en [Keep a Changelog]
 
 Detalle por versión en [`changelogs/`](./changelogs).
 
+## [Sin publicar]
+
+## [1.2.0] - 2026-12-25
+
+### Añadido
+- **Versión web instalable (PWA)** que funciona sin conexión.
+- **Sincronización opcional en la nube** entre equipos, con cuenta de Google e invitación. Se puede borrar la copia en cualquier momento.
+- En la web, la copia cifrada se descarga y se importa como archivo.
+- **Estilo de iPhone en la web:** barra de vidrio, títulos grandes, listas agrupadas y alertas de iOS, con aviso para instalarla a pantalla completa.
+
+### Corregido
+- **Previsión:** el saldo actual, y la salud financiera que se calcula con él, ya cuentan los movimientos de hoy.
+- **Análisis:** las categorías precargadas salen en el idioma elegido.
+
+### Cambiado
+- Un pago recurrente anotado en dos equipos cuenta una sola vez.
+
 ## [1.1.0] - 2026-12-25
 
 ### Añadido
