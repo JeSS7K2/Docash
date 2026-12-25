@@ -174,7 +174,7 @@ export default function ForecastSheet({ db, visible, onClose, accountIds, presen
     }
     const { assumptions } = forecast30;
     return buildHealthReport({
-      currentBalanceCents: forecast30.startBalanceCents,
+      currentBalanceCents: forecast30.currentBalanceCents,
       avgDailyIncomeCents: assumptions.avgDailyIncomeCents,
       avgDailyExpenseCents: assumptions.avgDailyExpenseCents,
       historyDays: assumptions.historyDays,
@@ -253,7 +253,7 @@ export default function ForecastSheet({ db, visible, onClose, accountIds, presen
               {tc('forecast.currentBalance')}
             </Text>
             <Text style={styles.big} maxFontSizeMultiplier={1.4}>
-              {money(forecast.startBalanceCents)}
+              {money(forecast.currentBalanceCents)}
             </Text>
             <Text style={styles.label} maxFontSizeMultiplier={1.4}>
               {tc('forecast.projected', { days: forecast.horizonDays })}

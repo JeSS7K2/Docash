@@ -76,6 +76,8 @@ export interface ForecastResult {
   /** Medianoche local del día 0. */
   windowFrom: number;
   startBalanceCents: number;
+  /** Saldo inicial más todo lo ya registrado hoy. Es el que se muestra como actual. */
+  currentBalanceCents: number;
   endBalanceCents: number;
   real: ForecastTotals;
   scheduled: ForecastTotals;
@@ -216,6 +218,11 @@ export function buildForecast(input: ForecastInputs): ForecastResult {
     scheduledCount,
   };
 
+  const today = byDay.get(localDayKey(windowFrom)) ?? emptyDay();
+  const currentBalanceCents = sumSafeCents([
+    input.startBalanceCents, today.transferNet, today.realIncome, -today.realExpense,
+  ]);
+
   const days: ForecastDay[] = [];
   let balance = sumSafeCents([input.startBalanceCents, 0]);
   let scheduledI = 0;
@@ -259,6 +266,7 @@ export function buildForecast(input: ForecastInputs): ForecastResult {
     horizonDays,
     windowFrom,
     startBalanceCents: input.startBalanceCents,
+    currentBalanceCents,
     endBalanceCents: balance,
     real,
     scheduled: scheduledTotals,

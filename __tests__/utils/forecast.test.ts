@@ -24,6 +24,24 @@ function inputs(overrides: Partial<ForecastInputs> = {}): ForecastInputs {
 }
 
 describe('buildForecast', () => {
+  it('includes everything registered today in the current balance, but nothing postdated', () => {
+    const base = inputs({});
+    const today = new Date(base.nowMs);
+    const at = (days: number, hour: number) =>
+      new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, hour).getTime();
+    const result = buildForecast(inputs({
+      realUpcoming: [
+        { kind: 'income', amountCents: 5000, at: at(0, 0) },
+        { kind: 'expense', amountCents: 1200, at: at(0, 23) },
+        { kind: 'income', amountCents: 700, at: at(1, 0) },
+      ],
+      transfers: [{ at: at(0, 9), signed: -300 }, { at: at(2, 9), signed: 999 }],
+      scheduled: [{ kind: 'expense', amountCents: 800, at: at(0, 20) }],
+    }));
+    expect(result.startBalanceCents).toBe(10000);
+    expect(result.currentBalanceCents).toBe(10000 + 5000 - 1200 - 300);
+  });
+
   it('projects the horizon with real, scheduled and estimated layers, no overlap', () => {
     const realUpcoming: ForecastFlow[] = [
       { kind: 'income', amountCents: 500, at: new Date(2026, 5, 17, 9, 0).getTime() },

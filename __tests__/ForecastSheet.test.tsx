@@ -89,8 +89,9 @@ describe('ForecastSheet', () => {
     const screen = render(<ForecastSheet db={db} visible onClose={jest.fn<() => void>()} accountIds={['acc_cash']} />);
 
     await waitFor(() => expect(screen.getByTestId('forecast-summary')).toBeTruthy());
-    // Saldo real antes de hoy: +45000 − 22500 = 22500 → $225.00
-    expect(screen.getByText('$225.00')).toBeTruthy();
+    // Saldo real con lo de hoy: +45000 − 22500 − 500 = 22000 → $220.00.
+    // El ingreso posfechado (+700) solo cuenta en la proyección.
+    expect(screen.getByText('$220.00')).toBeTruthy();
     // Proyección 30d: 22500 + 700 − 500 − 8700 + 30000 − 6300 = 37700
     expect(screen.getByTestId('forecast-projected').props.children).toBe('$377.00');
     // Supuestos visibles.
@@ -111,11 +112,11 @@ describe('ForecastSheet', () => {
     const screen = render(<ForecastSheet db={db} visible onClose={jest.fn<() => void>()} accountIds={['acc_cash']} />);
 
     await waitFor(() => expect(screen.getByTestId('forecast-health')).toBeTruthy());
-    // Runway floor(22500/500)=45 → 50; ahorro 50% → 100; pronóstico ≥0 → 100.
-    // Media = round(250/3) = 83. Cobertura 45 días → incertidumbre media.
+    // Runway floor(22000/500)=44 → 49; ahorro 50% → 100; pronóstico ≥0 → 100.
+    // Media = round(249/3) = 83. Cobertura 45 días → incertidumbre media.
     expect(screen.getByTestId('forecast-health-score').props.children).toBe('Score 83/100');
     expect(screen.getByText('Uncertainty: Medium')).toBeTruthy();
-    expect(screen.getByTestId('forecast-health-runway').props.children[1].props.children).toBe('45 days of expenses covered');
+    expect(screen.getByTestId('forecast-health-runway').props.children[1].props.children).toBe('44 days of expenses covered');
     expect(screen.getByTestId('forecast-health-savingsRate').props.children[1].props.children).toBe('50% of income');
     // Todo dentro de umbral: sin recomendaciones, y así se dice (nada inventado).
     expect(screen.getByText('No recommendations: nothing out of threshold')).toBeTruthy();
