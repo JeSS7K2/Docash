@@ -1,6 +1,7 @@
 # Diseño de Docash
 
 - [`docash-ux.pen`](docash-ux.pen): diseño actual. Se abre con [Pencil](https://pencil.dev).
+- [`docash-ios.pen`](docash-ios.pen): versión para iPhone, solo diseño. Guía en [`IOS.md`](IOS.md).
 - [`docash-ux-v1.pen`](docash-ux-v1.pen): primera propuesta, como referencia.
 - [`screens/`](screens): exportación de las pantallas actuales.
 - [`../DESIGN.md`](../DESIGN.md): tokens, componentes y reglas que sigue el código.
