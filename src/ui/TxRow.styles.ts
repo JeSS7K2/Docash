@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { spacing, type, type Palette } from '../theme';
+import { IOS, spacing, type, type Palette } from '../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
@@ -7,10 +7,11 @@ export const makeStyles = (c: Palette) =>
       flexDirection: 'row',
       alignItems: 'center',
       paddingVertical: spacing.md,
-      paddingHorizontal: 0,
+      paddingHorizontal: IOS ? spacing.xl : 0,
       minHeight: 62,
-      backgroundColor: c.paper,
+      backgroundColor: IOS ? c.faint : c.paper,
     },
+    separator: { position: 'absolute', top: 0, left: 64, right: 0, height: 1, backgroundColor: c.border },
     iconWrap: {
       width: 40,
       height: 40,
@@ -24,9 +25,9 @@ export const makeStyles = (c: Palette) =>
     iconExpense: { backgroundColor: c.expenseSoft },
     iconTransfer: { backgroundColor: c.faint },
     meta: { flex: 1, marginRight: spacing.md },
-    title: { fontSize: 16, fontWeight: '400', color: c.ink },
+    title: { fontSize: IOS ? 17 : 16, fontWeight: '400', color: c.ink },
     subtitle: { fontSize: type.metaSize, color: c.muted, marginTop: spacing.xs },
-    amount: { fontSize: 15, fontWeight: '500' },
+    amount: { fontSize: IOS ? 17 : 15, fontWeight: IOS ? '600' : '500' },
     deleteAction: {
       width: 72,
       alignItems: 'center',

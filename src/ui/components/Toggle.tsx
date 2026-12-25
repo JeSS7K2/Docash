@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { radius, usePalette } from '../../theme';
+import { IOS, radius, usePalette } from '../../theme';
 
 interface ToggleProps {
   value: boolean;
@@ -21,7 +21,7 @@ export default function Toggle({ value, onValueChange, disabled = false, testID 
       onPress={() => onValueChange(!value)}
       style={[styles.control, disabled && styles.disabled]}>
       <View style={[styles.track, { backgroundColor: value ? palette.primary : palette.track }]}>
-        <View style={[styles.thumb, { backgroundColor: palette.paper }, value && styles.thumbOn]} />
+        <View style={[styles.thumb, { backgroundColor: IOS ? '#FFFFFF' : palette.paper }, value && styles.thumbOn]} />
       </View>
     </Pressable>
   );
@@ -30,15 +30,15 @@ export default function Toggle({ value, onValueChange, disabled = false, testID 
 const styles = StyleSheet.create({
   control: { minWidth: 52, minHeight: 36, justifyContent: 'center', alignItems: 'flex-end' },
   track: {
-    width: 40,
-    height: 22,
-    borderRadius: 7,
+    width: IOS ? 51 : 40,
+    height: IOS ? 31 : 22,
+    borderRadius: IOS ? 16 : 7,
     padding: 2,
     justifyContent: 'center',
   },
   thumb: {
-    width: 18,
-    height: 18,
+    width: IOS ? 27 : 18,
+    height: IOS ? 27 : 18,
     borderRadius: radius.icon,
     shadowColor: '#000',
     shadowOpacity: 0.18,

@@ -71,6 +71,14 @@ El registro enseña las cuatro más usadas y «Ver más». La lista completa (`C
 
 `EntrySheet` se abre como página: tipo (gasto, ingreso, transferir), importe con signo y color, divisa, categorías, nota, y chips de fecha, cuenta y repetición. El teclado numérico propio (`Numpad`) y Guardar quedan fijos abajo; el del sistema lo sustituye al escribir la nota o la tasa. Al editar, borrar está en la barra y pide confirmación.
 
+### Web (PWA)
+
+- Mismas pantallas que Android, centradas en una columna de 560 px como máximo. Las hojas respetan ese ancho.
+- El botón atrás del navegador cierra la pantalla u hoja abierta. Las confirmaciones usan un diálogo propio (`web/platform.js`).
+- «Sincronizar en la nube» explica antes de conectar qué se guarda y quién puede leerlo. Los fallos nunca bloquean la app.
+
+En iPhone y iPad la web sigue `design/IOS.md`: los valores salen de `src/theme/iosStyles.ts` y se activan con `IOS`. Android y la app nativa no cambian.
+
 ## Sheets y componentes
 
 Los flujos presentados como hoja usan `SheetScaffold`: acento, título cuando corresponde, cierre, backdrop, gesto/atrás y desplazamiento. El componente también soporta presentación de página con encabezado y botón atrás/cerrar. Usar acento semántico de gasto/ingreso/primario/presupuesto/recurrente donde el token exista; no dar por hecho que los acentos de presupuesto y recurrente ya difieren.

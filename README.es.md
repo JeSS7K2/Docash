@@ -2,7 +2,7 @@
 
 [English](README.md) · **Español**
 
-App de gastos personales para Android. Todo vive en el teléfono: no hay cuenta, ni login, ni servidor. La abres, anotas y cierras.
+App de gastos personales para Android y para la web (PWA). Tus datos viven en tu dispositivo y no hace falta cuenta. Si quieres usarlos en varios equipos, puedes activar la sincronización en la nube.
 
 ## Qué hace
 
@@ -22,7 +22,7 @@ App de gastos personales para Android. Todo vive en el teléfono: no hay cuenta,
 
 ## Con qué está hecho
 
-React Native 0.76 con la nueva arquitectura, WatermelonDB (SQLite en el dispositivo, vía JSI), Skia para las gráficas, Reanimated + Gesture Handler para las transiciones, Gluestack para los componentes y Zustand para el estado. Nada sale del teléfono.
+React Native 0.76 con la nueva arquitectura, WatermelonDB (SQLite en el dispositivo, vía JSI), Skia para las gráficas, Reanimated + Gesture Handler para las transiciones, Gluestack para los componentes y Zustand para el estado. Nada sale del dispositivo salvo que actives la sincronización.
 
 ## Levantarlo
 
@@ -42,6 +42,14 @@ cd android
 ```
 
 El APK queda en `android/app/build/outputs/apk/release/`.
+
+## Web y nube
+
+```bash
+npm run web:build   # deja la PWA en dist-web/
+```
+
+El backend (Cloudflare Workers + D1), cómo desplegarlo y sus límites están en [`cloud/`](cloud/README.md).
 
 ## Diseño
 

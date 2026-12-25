@@ -1,7 +1,8 @@
 import React from 'react';
-import { TextInput } from 'react-native';
+import { Platform, TextInput } from 'react-native';
 import { Box, Text } from '@gluestack-ui/themed';
 import { useTranslation } from '../../i18n';
+import { useCloudText } from '../../i18n/cloud';
 import { useSettings } from '../../state/useSettings';
 import { usePalette, useThemedStyles } from '../../theme';
 import SheetScaffold from './SheetScaffold';
@@ -18,6 +19,7 @@ export default function NotificationsSheet({ isOpen, onClose, presentation = 'sh
   const ui = useThemedStyles(makeSheetUi);
   const palette = usePalette();
   const { t } = useTranslation();
+  const cloudText = useCloudText();
   const s = useSettings();
 
   return (
@@ -29,6 +31,7 @@ export default function NotificationsSheet({ isOpen, onClose, presentation = 'sh
       accentSoft={palette.primarySoft}
       presentation={presentation}>
       <Box style={ui.body}>
+        {Platform.OS === 'web' ? <Text style={ui.toggleLabel}>{cloudText('cloud.webNotifications')}</Text> : null}
         <Box style={ui.toggleRow}>
           <Text style={ui.toggleLabel}>{t('notif.daily')}</Text>
           <Toggle value={s.reminderEnabled} onValueChange={s.setReminderEnabled} />

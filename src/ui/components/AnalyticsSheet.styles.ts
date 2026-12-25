@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type, type Palette } from '../../theme';
+import { IOS, radius, spacing, type, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
@@ -77,6 +77,7 @@ export const makeStyles = (c: Palette) =>
       flexDirection: 'row',
       gap: spacing.lg,
       marginTop: spacing.sm,
+      alignSelf: IOS ? 'center' : undefined,
     },
     legendItem: {
       flexDirection: 'row',

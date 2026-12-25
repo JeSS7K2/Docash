@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type, type Palette } from '../../theme';
+import { IOS, radius, spacing, type, type Palette } from '../../theme';
 
 /** Estilos comunes de los sheets de opciones (settings/budgets/recurring). */
 export const makeSheetUi = (c: Palette) =>
@@ -28,7 +28,7 @@ export const makeSheetUi = (c: Palette) =>
       fontWeight: '700',
       marginTop: spacing.lg,
       marginBottom: spacing.md,
-      textTransform: 'uppercase',
+      textTransform: IOS ? 'none' : 'uppercase',
     },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
     chip: {
@@ -70,7 +70,8 @@ export const makeSheetUi = (c: Palette) =>
       justifyContent: 'space-between',
       minHeight: 44,
       marginTop: spacing.md,
+      ...(IOS ? { minHeight: 54, paddingHorizontal: spacing.xl, borderRadius: 24, backgroundColor: c.paper === c.surface ? c.faint : c.raised } : {}),
     },
-    toggleLabel: { fontSize: type.bodySize, color: c.ink },
+    toggleLabel: { fontSize: type.bodySize, color: c.ink, ...(IOS ? { flexShrink: 1 } : {}) },
     spacer: { flex: 1 },
   });

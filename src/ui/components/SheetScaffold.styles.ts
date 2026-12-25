@@ -1,18 +1,22 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type Palette } from '../../theme';
+import { IOS, radius, safeBottom, spacing, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
     page: { flex: 1 },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay },
-    pageScroll: { paddingBottom: 16 },
-    embeddedScroll: { paddingTop: 16, paddingBottom: 16 },
+    pageScroll: { paddingBottom: safeBottom(16) },
+    embeddedScroll: { paddingTop: 16, paddingBottom: IOS ? safeBottom(96) : 16 },
+    embeddedFooter: { paddingBottom: safeBottom(84) },
     content: {
+      alignSelf: 'center',
+      width: '100%',
+      maxWidth: 560,
       backgroundColor: c.surface,
-      borderTopLeftRadius: 28,
-      borderTopRightRadius: 28,
+      borderTopLeftRadius: IOS ? 38 : 28,
+      borderTopRightRadius: IOS ? 38 : 28,
       paddingTop: spacing.lg,
-      paddingBottom: spacing.xl,
+      paddingBottom: safeBottom(spacing.xl),
       maxHeight: '92%',
       overflow: 'hidden',
       elevation: 18,
@@ -24,8 +28,8 @@ export const makeStyles = (c: Palette) =>
     dragHandle: { width: '100%', alignItems: 'center' },
     scrollBody: { paddingBottom: spacing.md },
     accentBar: {
-      width: 32,
-      height: 4,
+      width: IOS ? 36 : 32,
+      height: IOS ? 5 : 4,
       borderRadius: 2,
       backgroundColor: c.muted,
       alignSelf: 'center',

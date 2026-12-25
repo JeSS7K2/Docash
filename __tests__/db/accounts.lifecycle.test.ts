@@ -1,3 +1,4 @@
+import { findRecord } from '../../src/db/records';
 import type { Database } from '@nozbe/watermelondb';
 import { createAccount, deleteAccount, renameAccount, setAccountArchived, updateAccount } from '../../src/db/accounts';
 import { getAccountBalance } from '../../src/db/queries';
@@ -110,7 +111,7 @@ describe('account lifecycle', () => {
     const empty = await createAccount(db, { name: 'Empty' });
     await deleteAccount(db, empty.id);
     await deleteAccount(db, empty.id);
-    await expect(db.get('accounts').find(empty.id)).rejects.toThrow();
+    await expect(findRecord(db, 'accounts', empty.id)).rejects.toThrow();
   });
 
   it('restores cached account and recurring state when the archive batch fails, then retries cleanly', async () => {

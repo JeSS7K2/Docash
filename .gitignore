@@ -73,3 +73,9 @@ screenshots/
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# PWA compilada y backend
+/dist-web/
+/cloud/node_modules/
+.wrangler/
+.dev.vars*

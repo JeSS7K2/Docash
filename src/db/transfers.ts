@@ -11,6 +11,7 @@ import type Account from './models/Account';
 import type Transaction from './models/Transaction';
 import type TransferRecord from './models/TransferRecord';
 import type TransferFxEdit from './models/TransferFxEdit';
+import { findRecord } from './records';
 
 export interface TransferFxInput {
   rateNum: number;
@@ -114,7 +115,6 @@ export async function createTransfer(
 
   const txs = db.get<Transaction>('transactions');
   const records = db.get<TransferRecord>('transfers');
-  const accounts = db.get<Account>('accounts');
 
   const buildLeg = (
     prep: Transaction,
@@ -157,8 +157,8 @@ export async function createTransfer(
     }
     // Las cuentas se verifican dentro del writer para que la transferencia
     // sea atómica también frente a borrados concurrentes.
-    const fromAccount = await accounts.find(fromAccountId);
-    const toAccount = await accounts.find(toAccountId);
+    const fromAccount = await findRecord<Account>(db, 'accounts', fromAccountId);
+    const toAccount = await findRecord<Account>(db, 'accounts', toAccountId);
     if (fromAccount.isArchived || toAccount.isArchived) {
       throw new Error('Cannot transfer to or from an archived account');
     }
@@ -239,13 +239,12 @@ export async function updateTransfer(db: Database, groupId: string, input: Updat
   const note = (input.note ?? '').trim();
   if (note.length > MAX_NOTE_LENGTH) {throw new Error(`Note exceeds ${MAX_NOTE_LENGTH} chars`);}
   await db.write(async () => {
-    const record = await db.get<TransferRecord>('transfers').find(groupId);
+    const record = await findRecord<TransferRecord>(db, 'transfers', groupId);
     const legs = await db.get<Transaction>('transactions').query(Q.where('transfer_group_id', groupId)).fetch();
     const from = legs.find(leg => leg.id === record.fromTxId);
     const to = legs.find(leg => leg.id === record.toTxId);
     if (!from || !to || legs.length !== 2) {throw new Error('Transfer pair is incomplete');}
-    const accounts = db.get<Account>('accounts');
-    const [fromAccount, toAccount] = await Promise.all([accounts.find(record.fromAccountId), accounts.find(record.toAccountId)]);
+    const [fromAccount, toAccount] = await Promise.all([findRecord<Account>(db, 'accounts', record.fromAccountId), findRecord<Account>(db, 'accounts', record.toAccountId)]);
     if (fromAccount.isArchived || toAccount.isArchived) {throw new Error('Transfer accounts are no longer compatible');}
     // Las cuentas no se redenominan (D-01): la divisa congelada del pareo
     // debe seguir siendo la divisa actual de cada cuenta.
@@ -365,7 +364,7 @@ export async function deleteTransfer(db: Database, groupId: string): Promise<voi
     try {
       await db.batch([
         ...legs.map(leg => leg.prepareMarkAsDeleted()),
-        record.prepareDestroyPermanently(),
+        record.prepareMarkAsDeleted(),
         ...audits.map(audit => audit.prepareUpdate(row => {
           row.transferDeletedAt = now;
         })),

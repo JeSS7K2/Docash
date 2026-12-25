@@ -1,12 +1,14 @@
+import { IOS } from './ios';
+
 // Geometría y tipografía (independientes del tema).
 export const type = {
-  balanceSize: 34,
-  balanceWeight: '800' as const,
-  titleSize: 15,
+  balanceSize: IOS ? 40 : 34,
+  balanceWeight: (IOS ? '700' : '800') as '700' | '800',
+  titleSize: IOS ? 17 : 15,
   titleWeight: '600' as const,
-  bodySize: 13,
-  metaSize: 12,
-  actionSize: 16,
+  bodySize: IOS ? 16 : 13,
+  metaSize: IOS ? 13 : 12,
+  actionSize: IOS ? 17 : 16,
   actionWeight: '700' as const,
 } as const;
 
@@ -20,7 +22,7 @@ export const spacing = {
 
 export const radius = {
   icon: 20,
-  action: 14,
+  action: IOS ? 16 : 14,
 } as const;
 
 export const monthDonutSize = 220;

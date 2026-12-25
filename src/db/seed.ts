@@ -1,8 +1,9 @@
-import type { Database, Model } from '@nozbe/watermelondb';
+import type { Database } from '@nozbe/watermelondb';
 import { BASE_CURRENCY } from '../utils/currency';
 import Account from './models/Account';
 import Category, { type CategoryKind } from './models/Category';
 import User from './models/User';
+import { withId } from './records';
 
 /** Bloques de la lista completa de categorías. `custom` = creadas por la persona. */
 export type CategoryGroup = 'food' | 'home' | 'transport' | 'personal' | 'leisure' | 'income' | 'custom';
@@ -70,12 +71,6 @@ export const DEFAULT_ACCOUNT = {
   currency: BASE_CURRENCY,
   initialBalance: 0,
 } as const;
-
-/** Fija un id Watermelon determinista (necesario para categorías sistema). */
-function withId<T extends Model>(record: T, id: string): T {
-  (record as unknown as { _raw: { id: string } })._raw.id = id;
-  return record;
-}
 
 function prepareSystemCategory(db: Database, c: SeedCategory): Category {
   return withId(

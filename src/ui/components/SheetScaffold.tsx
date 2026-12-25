@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { BackHandler, ScrollView, View } from 'react-native';
+import { BackHandler, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import {
   Actionsheet,
   ActionsheetBackdrop,
@@ -15,7 +15,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { usePalette, useThemedStyles } from '../../theme';
+import { IOS, usePalette, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../i18n';
 import TopBar, { type TopBarAction } from './TopBar';
 import { makeStyles } from './SheetScaffold.styles';
@@ -67,6 +67,7 @@ export default function SheetScaffold({
   const { t } = useTranslation();
 
   const pageProgress = useSharedValue(0);
+  const window = useWindowDimensions();
 
   useEffect(() => {
     if (presentation === 'page' && isOpen) {
@@ -76,7 +77,9 @@ export default function SheetScaffold({
   }, [isOpen, pageProgress, presentation]);
 
   useEffect(() => {
-    if (presentation !== 'page' || !isOpen) {
+    // En Android la hoja ya atiende el botón atrás; en la web, no.
+    const handlesBack = presentation === 'page' || (presentation === 'sheet' && Platform.OS === 'web');
+    if (!handlesBack || !isOpen) {
       return;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -86,10 +89,15 @@ export default function SheetScaffold({
     return () => subscription.remove();
   }, [isOpen, onClose, presentation]);
 
-  const pageAnim = useAnimatedStyle(() => ({
-    opacity: pageProgress.value,
-    transform: [{ translateY: (1 - pageProgress.value) * 16 }],
-  }));
+  // iPhone: las páginas entran desde la derecha y las de cerrar, desde abajo.
+  const fromRight = IOS && pageHeaderMode === 'back';
+  const pageAnim = useAnimatedStyle(() => {
+    const left = 1 - pageProgress.value;
+    return {
+      opacity: IOS ? 1 : pageProgress.value,
+      transform: fromRight ? [{ translateX: left * window.width }] : [{ translateY: left * (IOS ? window.height : 16) }],
+    };
+  }, [fromRight, window.width, window.height]);
 
   if (presentation !== 'sheet' && !isOpen) {
     return null;
@@ -105,7 +113,7 @@ export default function SheetScaffold({
           keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
-        {footer}
+        {footer && IOS ? <View style={styles.embeddedFooter}>{footer}</View> : footer}
       </View>
     );
   }

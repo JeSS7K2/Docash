@@ -11,6 +11,7 @@ import type Account from './models/Account';
 import type Category from './models/Category';
 import type Transaction from './models/Transaction';
 import type TransactionFxEdit from './models/TransactionFxEdit';
+import { findRecord } from './records';
 
 export type EntryKind = 'expense' | 'income';
 
@@ -120,11 +121,11 @@ export async function prepareNewTransaction(
   }
   const occurredOn = input.occurredOn ?? Date.now();
 
-  const account = await db.get<Account>('accounts').find(accountId);
+  const account = await findRecord<Account>(db, 'accounts', accountId);
   if (account.isArchived) {
     throw new Error('Cannot create a transaction in an archived account');
   }
-  const category = await db.get<Category>('categories').find(categoryId);
+  const category = await findRecord<Category>(db, 'categories', categoryId);
   if (category.kind !== kind) {
     throw new Error(`Category "${categoryId}" is ${category.kind}, not ${kind}`);
   }
@@ -233,16 +234,16 @@ export async function updateTransaction(
     validateAmountCents(input.amountCents);
   }
   const category = input.categoryId
-    ? await db.get<Category>('categories').find(input.categoryId)
+    ? await findRecord<Category>(db, 'categories', input.categoryId)
     : null;
   const now = Date.now();
 
   return db.write(async () => {
-    const tx = await db.get<Transaction>('transactions').find(txId);
+    const tx = await findRecord<Transaction>(db, 'transactions', txId);
     if (tx.kind === 'transfer') {
       throw new Error('Cannot edit a transfer leg');
     }
-    const account = await db.get<Account>('accounts').find(tx.accountId);
+    const account = await findRecord<Account>(db, 'accounts', tx.accountId);
     const nextCurrency = tx.currencyCode ?? account.currency;
     const nextScale = tx.currencyScale ?? accountCurrencyScale(account);
     const wasConverted = tx.rateNum != null || tx.originalCurrencyCode != null;
@@ -366,12 +367,12 @@ export async function deleteTransaction(db: Database, txId: string): Promise<voi
     const audits = await db.get<TransactionFxEdit>('transaction_fx_edits')
       .query(Q.where('transaction_id', txId)).fetch();
     if (audits.length === 0) {
-      await db.batch(tx.prepareDestroyPermanently());
+      await db.batch(tx.prepareMarkAsDeleted());
       return;
     }
     const now = Date.now();
     await db.batch([
-      tx.prepareDestroyPermanently(),
+      tx.prepareMarkAsDeleted(),
       ...audits.map(audit => audit.prepareUpdate(row => {
         row.transactionDeletedAt = now;
       })),

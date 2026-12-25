@@ -1,6 +1,7 @@
 import type { Database } from '@nozbe/watermelondb';
 import type { Model } from '@nozbe/watermelondb';
 import type { DirtyRaw } from '@nozbe/watermelondb/RawRecord';
+import { forgetDeletions } from './records';
 import { useSettings, type SettingsState } from '../state/useSettings';
 import { convertCents, currencyScale, isValidCurrencyCode } from '../utils/fx';
 
@@ -642,6 +643,8 @@ export async function importData(db: Database, json: string): Promise<ImportCoun
       }
       const collection = db.get(table);
       const existing = new Set(await collection.query().fetchIds());
+      // Restaurar una copia también recupera lo que se había borrado después.
+      await forgetDeletions(db, table, rowIds(rows));
       for (const raw of rows) {
         const id = (raw as { id: string }).id;
         if (existing.has(id)) {

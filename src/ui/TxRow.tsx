@@ -4,7 +4,7 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { Trash2 } from 'react-native-feather';
 import { useMoney } from '../state/useMoney';
 import { useSettings } from '../state/useSettings';
-import { usePalette, useThemedStyles } from '../theme';
+import { IOS, usePalette, useThemedStyles } from '../theme';
 import { intlLocale } from '../i18n';
 import { formatCents } from '../utils/currency';
 import { formatDateTime } from '../utils/format';
@@ -64,6 +64,7 @@ function TxRow({ row, onPress, onDelete }: TxRowProps) {
       testID={`tx-row-${row.id}`}
       accessibilityRole="button"
       onPress={onPress ? () => onPress(row.id) : undefined}>
+      {IOS ? <View style={styles.separator} /> : null}
       <View style={[styles.iconWrap, row.kind === 'income' ? styles.iconIncome : row.kind === 'transfer' ? styles.iconTransfer : styles.iconExpense]}>
         {row.kind === 'transfer'
           ? <MaterialIcon name="sync_alt" color={amountColor} size={22} />

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Share, TextInput } from 'react-native';
+import { Platform, TextInput } from 'react-native';
 import { Box, Pressable, Text } from '@gluestack-ui/themed';
 import type { Database } from '@nozbe/watermelondb';
 import { exportData, importData } from '../../db/backup';
@@ -10,6 +10,10 @@ import {
   isBiometricAvailable,
 } from '../../security/biometrics';
 import { useTranslation, type TranslationKey } from '../../i18n';
+import { cloudErrorKey, useCloudText } from '../../i18n/cloud';
+import { useCloud } from '../../cloud/useCloud';
+import { CLOUD_ENABLED } from '../../config/cloud';
+import { PICKS_FILES, pickBackupFile, saveBackupFile } from '../../services/backupFile';
 import { playSound } from '../../services/sound';
 import {
   decryptBackup,
@@ -23,11 +27,15 @@ import {
   type Locale,
   type ThemePreference,
 } from '../../state/useSettings';
-import { usePalette, useThemedStyles } from '../../theme';
+import { IOS, usePalette, useThemedStyles } from '../../theme';
+import { Icon, type FeatherName } from '../icons';
+import InstallHint from './InstallHint';
+import ListGroup from './ListGroup';
 import PinForm, { type PinMode } from './PinForm';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './SettingsSheet.styles';
 import AccountsSheet from './AccountsSheet';
+import CloudSettings from './CloudSettings';
 import Toggle from './Toggle';
 import { useToast } from '../Toast';
 
@@ -40,7 +48,7 @@ interface SettingsSheetProps {
   presentation?: 'sheet' | 'page';
 }
 
-type SettingsPage = 'main' | 'appearance' | 'currency' | 'privacy' | 'backup' | 'export' | 'import' | 'accounts';
+type SettingsPage = 'main' | 'appearance' | 'currency' | 'privacy' | 'backup' | 'export' | 'import' | 'accounts' | 'cloud';
 
 export default function SettingsSheet({
   isOpen,
@@ -55,7 +63,12 @@ export default function SettingsSheet({
   const { t } = useTranslation();
   const { showError, showToast } = useToast();
   const s = useSettings();
+  const cloudText = useCloudText();
+  const cloudEmail = useCloud(state => state.email);
+  const cloudError = useCloud(state => state.error);
+  const cloudOther = useCloud(state => state.otherAccount);
   const [importText, setImportText] = useState<string | null>(null);
+  const [importName, setImportName] = useState('');
   const [importPass, setImportPass] = useState('');
   const [exportPass, setExportPass] = useState<string | null>(null);
   const [exportPassConfirm, setExportPassConfirm] = useState<string | null>(null);
@@ -109,6 +122,7 @@ export default function SettingsSheet({
     if (!isOpen || page !== 'import') {
       setImportPass('');
       setImportText(null);
+      setImportName('');
     }
   }, [isOpen, page]);
 
@@ -150,6 +164,18 @@ export default function SettingsSheet({
     }
   };
 
+  const onPickFile = async () => {
+    try {
+      const file = await pickBackupFile();
+      if (file) {
+        setImportText(file.content);
+        setImportName(file.name);
+      }
+    } catch (error) {
+      showError(error, 'errors.backupImport');
+    }
+  };
+
   // D-09: exportación siempre cifrada con frase confirmada. La frase nunca se
   // registra ni viaja junto al backup más allá del Share del usuario.
   const onExportEncrypted = async () => {
@@ -170,7 +196,7 @@ export default function SettingsSheet({
       setExportPass(null);
       setExportPassConfirm(null);
       setPage('backup');
-      await Share.share({ title: 'Docash backup', message: encrypted });
+      await saveBackupFile(encrypted);
       playSound('success');
     } catch (error) {
       showError(error, 'errors.backupExport');
@@ -189,9 +215,15 @@ export default function SettingsSheet({
           : page === 'privacy' ? t('security.title')
             : page === 'backup' ? t('settings.backup')
               : page === 'export' ? t('settings.exportEncrypted')
+              : page === 'cloud' ? cloudText('cloud.title')
               : page === 'accounts' ? t('accounts.title')
               : t('settings.import');
   const back = page === 'main' ? onClose : () => setPage('main');
+
+  // iPhone: icono en cuadro de color, como en los Ajustes del sistema.
+  const rowIcon = (name: FeatherName, color: string) => IOS ? (
+    <Box style={[styles.rowIcon, { backgroundColor: color }]}><Icon name={name} color="#FFFFFF" size={18} /></Box>
+  ) : null;
 
   return (
     <SheetScaffold
@@ -204,12 +236,15 @@ export default function SettingsSheet({
       presentation={presentation}>
       {page === 'main' ? (
         <Box style={styles.body}>
+          <InstallHint />
           <Box style={styles.callout}>
-            <Text style={styles.calloutTitle}>{t('settings.deviceOnly')}</Text>
-            <Text style={styles.calloutBody}>{t('settings.deviceOnlyBody')}</Text>
+            <Text style={styles.calloutTitle}>{cloudEmail ? cloudText('cloud.homeTitle') : t('settings.deviceOnly')}</Text>
+            <Text style={styles.calloutBody}>{cloudEmail ? cloudText('cloud.homeBody') : t('settings.deviceOnlyBody')}</Text>
           </Box>
           <Text style={styles.section}>{t('settings.personalization')}</Text>
+          <ListGroup>
           <Pressable style={styles.linkCard} onPress={() => setPage('appearance')}>
+            {rowIcon('Sun', '#636366')}
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('settings.appearance')}</Text>
               <Text style={styles.linkBody}>{t('settings.appearanceSummary')}</Text>
@@ -217,12 +252,14 @@ export default function SettingsSheet({
             <Text style={styles.chevron}>›</Text>
           </Pressable>
           <Pressable style={styles.linkCard} onPress={() => setPage('currency')}>
+            {rowIcon('DollarSign', '#1B7534')}
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('settings.currency')}</Text>
               <Text style={styles.linkBody}>{t('settings.currencySummary')}</Text>
             </Box>
             <Text style={styles.linkValue}>{s.currency} ›</Text>
           </Pressable>
+          </ListGroup>
           <Box style={styles.nameCard}>
             <Text style={styles.linkTitle}>{t('settings.name')}</Text>
             <Text style={styles.linkBody}>{t('settings.nameSummary')}</Text>
@@ -238,7 +275,9 @@ export default function SettingsSheet({
           </Box>
 
           <Text style={styles.section}>{t('settings.privacyData')}</Text>
+          <ListGroup>
           <Pressable style={styles.linkCard} accessibilityRole="button" onPress={() => setPage('accounts')}>
+            {rowIcon('CreditCard', '#0D62D0')}
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('accounts.title')}</Text>
               <Text style={styles.linkBody}>{t('accounts.description')}</Text>
@@ -246,6 +285,7 @@ export default function SettingsSheet({
             <Text style={styles.chevron}>›</Text>
           </Pressable>
           <Pressable style={styles.linkCard} onPress={() => setPage('privacy')}>
+            {rowIcon('Lock', '#636366')}
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('security.title')}</Text>
               <Text style={styles.linkBody}>{t('settings.securitySummary')}</Text>
@@ -253,6 +293,7 @@ export default function SettingsSheet({
             <Text style={styles.chevron}>›</Text>
           </Pressable>
           <Pressable style={styles.linkCard} onPress={onOpenNotifications}>
+            {rowIcon('Bell', '#C62828')}
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('notif.title')}</Text>
               <Text style={styles.linkBody}>{t('settings.notificationsSummary')}</Text>
@@ -261,6 +302,7 @@ export default function SettingsSheet({
           </Pressable>
           {onOpenStreakSettings ? (
             <Pressable style={styles.linkCard} onPress={onOpenStreakSettings}>
+              {rowIcon('CheckCircle', '#8A4B00')}
               <Box style={styles.linkCopy}>
                 <Text style={styles.linkTitle}>{t('streak.settings')}</Text>
                 <Text style={styles.linkBody}>{t('settings.streakSummary')}</Text>
@@ -268,13 +310,28 @@ export default function SettingsSheet({
               <Text style={styles.chevron}>›</Text>
             </Pressable>
           ) : null}
+          {CLOUD_ENABLED ? (
+            <Pressable testID="settings-cloud" accessibilityRole="button" style={styles.linkCard} onPress={() => setPage('cloud')}>
+              {rowIcon('Cloud', '#0D62D0')}
+              <Box style={styles.linkCopy}>
+                <Text style={styles.linkTitle}>{cloudText('cloud.title')}</Text>
+                <Text style={styles.linkBody}>
+                  {cloudError || cloudOther ? cloudText(cloudOther ? 'cloud.otherTitle' : cloudErrorKey(cloudError!))
+                    : cloudEmail ? cloudText('cloud.summaryOn', { email: cloudEmail }) : cloudText('cloud.summaryOff')}
+                </Text>
+              </Box>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          ) : null}
           <Pressable style={styles.linkCard} onPress={() => setPage('backup')}>
+            {rowIcon('Archive', '#1B7534')}
             <Box style={styles.linkCopy}>
               <Text style={styles.linkTitle}>{t('settings.backup')}</Text>
               <Text style={styles.linkBody}>{t('settings.backupSummary')}</Text>
             </Box>
             <Text style={styles.chevron}>›</Text>
           </Pressable>
+          </ListGroup>
         </Box>
       ) : null}
 
@@ -337,9 +394,12 @@ export default function SettingsSheet({
 
       {page === 'accounts' ? <AccountsSheet db={db} /> : null}
 
+      {page === 'cloud' ? <CloudSettings db={db} /> : null}
+
       {page === 'currency' ? (
         <Box style={styles.body}>
           <Text style={styles.pageDescription}>{t('settings.currencySummary')}</Text>
+          <ListGroup>
           {currencies.map(cur => {
             const active = s.currency === cur;
             return (
@@ -355,6 +415,7 @@ export default function SettingsSheet({
               </Pressable>
             );
           })}
+          </ListGroup>
         </Box>
       ) : null}
 
@@ -372,13 +433,13 @@ export default function SettingsSheet({
                 <Text style={styles.toggleLabel}>{t('security.pinLock')}</Text>
                 <Toggle testID="pin-toggle" value={s.securityEnabled} onValueChange={onToggleSecurity} />
               </Box>
-              <Box style={styles.toggleRow}>
+              {Platform.OS !== 'web' ? <Box style={styles.toggleRow}>
                 <Text style={styles.toggleLabel}>
                   {s.locale === 'es' ? 'Mostrar importes en widgets' : 'Show amounts in widgets'}
                 </Text>
                 <Toggle testID="widget-balance-toggle" value={s.widgetShowBalance && !s.securityEnabled}
                   disabled={s.securityEnabled} onValueChange={s.setWidgetShowBalance} />
-              </Box>
+              </Box> : null}
               {s.securityEnabled ? (
                 <Box style={styles.chips}>
                   <Pressable testID="open-change-pin" style={styles.actionButton} onPress={() => setPinMode('change')}>
@@ -389,7 +450,7 @@ export default function SettingsSheet({
                   </Pressable>
                 </Box>
               ) : null}
-              <Box style={styles.toggleRow}>
+              {Platform.OS !== 'web' ? <Box style={styles.toggleRow}>
                 <Text style={styles.toggleLabel}>{t('security.biometrics')}</Text>
                 <Toggle
                   testID="biometric-toggle"
@@ -397,7 +458,7 @@ export default function SettingsSheet({
                   disabled={!s.securityEnabled || !bioAvailable}
                   onValueChange={onToggleBiometric}
                 />
-              </Box>
+              </Box> : null}
             </>
           )}
         </Box>
@@ -451,7 +512,7 @@ export default function SettingsSheet({
             autoCorrect={false}
           />
           <Pressable testID="settings-export-confirm" style={styles.primaryButton} disabled={backupBusy} onPress={onExportEncrypted}>
-            <Text style={styles.primaryButtonText}>{t('settings.exportEncrypted')}</Text>
+            <Text style={styles.primaryButtonText}>{PICKS_FILES ? cloudText('cloud.saveFile') : t('settings.exportEncrypted')}</Text>
           </Pressable>
           <Pressable style={styles.secondaryButton} onPress={() => setPage('backup')}>
             <Text style={styles.secondaryButtonText}>{t('common.cancel')}</Text>
@@ -462,15 +523,24 @@ export default function SettingsSheet({
       {page === 'import' ? (
         <Box style={styles.body}>
           <Text style={styles.pageDescription}>{t('settings.importPaste')}</Text>
-          <TextInput
-            testID="settings-import-text"
-            style={styles.importInput}
-            multiline
-            value={importText ?? ''}
-            onChangeText={setImportText}
-            placeholder={t('settings.importPaste')}
-            placeholderTextColor={palette.muted}
-          />
+          {PICKS_FILES ? (
+            <Pressable testID="settings-import-file" accessibilityRole="button" style={styles.secondaryButton} onPress={onPickFile}>
+              <Text style={styles.secondaryButtonText}>
+                {importName ? cloudText('cloud.pickedFile', { name: importName }) : cloudText('cloud.pickFile')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {importName ? null : (
+            <TextInput
+              testID="settings-import-text"
+              style={styles.importInput}
+              multiline
+              value={importText ?? ''}
+              onChangeText={setImportText}
+              placeholder={t('settings.importPaste')}
+              placeholderTextColor={palette.muted}
+            />
+          )}
           <TextInput
             testID="settings-import-pass"
             style={[styles.input, styles.importConfirm]}

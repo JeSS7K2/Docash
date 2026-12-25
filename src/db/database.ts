@@ -2,21 +2,7 @@ import { Database } from '@nozbe/watermelondb';
 import SQLiteAdapter from '@nozbe/watermelondb/adapters/sqlite';
 import schema, { OCCURRENCE_INDEX } from './schema';
 import migrations from './migrations';
-import User from './models/User';
-import Account from './models/Account';
-import Category from './models/Category';
-import Transaction from './models/Transaction';
-import TransferRecord from './models/TransferRecord';
-import Budget from './models/Budget';
-import RecurringRule from './models/RecurringRule';
-import Goal from './models/Goal';
-import StreakSettings from './models/StreakSettings';
-import DailyReview from './models/DailyReview';
-import MilestoneUnlock from './models/MilestoneUnlock';
-import TransactionFxEdit from './models/TransactionFxEdit';
-import TransferFxEdit from './models/TransferFxEdit';
-import Subscription from './models/Subscription';
-import SubscriptionCharge from './models/SubscriptionCharge';
+import { modelClasses } from './modelClasses';
 
 const adapter = new SQLiteAdapter({
   dbName: 'docash',
@@ -34,7 +20,7 @@ const adapter = new SQLiteAdapter({
 // Singleton. Prohibido instanciar Database en componentes.
 export const database = new Database({
   adapter,
-  modelClasses: [User, Account, Category, Transaction, TransferRecord, Budget, RecurringRule, Goal, StreakSettings, DailyReview, MilestoneUnlock, TransactionFxEdit, TransferFxEdit, Subscription, SubscriptionCharge],
+  modelClasses,
 });
 
 export type AppDatabase = typeof database;

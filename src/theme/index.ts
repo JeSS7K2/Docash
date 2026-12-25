@@ -6,6 +6,8 @@ import { darkPalette, lightPalette, type Palette } from './palette';
 export type { Palette } from './palette';
 export { lightPalette, darkPalette } from './palette';
 export * from './tokens';
+export { IOS, NEEDS_INSTALL, safeBottom } from './ios';
+export { iosGlass, iosGroup, iosSegment } from './iosStyles';
 
 /** Tema efectivo resuelto (system -> preferencia del SO). */
 export function useThemeName(): 'light' | 'dark' {

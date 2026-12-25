@@ -1,5 +1,7 @@
 // Paletas claro/oscuro. Toda la UI consume colores vía usePalette(), nunca
 // constantes sueltas, para que el cambio de tema sea reactivo.
+import { IOS } from './ios';
+
 export interface Palette {
   paper: string;
   ink: string;
@@ -36,7 +38,7 @@ export interface Palette {
 
 // Azul confianza: blanco/gris limpio con primario azul, rojo gasto y verde
 // ingreso. Look fintech sobrio; gasto/ingreso por semántica.
-export const lightPalette: Palette = {
+const materialLight: Palette = {
   paper: '#F7F9FC',
   ink: '#0D1A33',
   muted: '#525F73',
@@ -62,7 +64,7 @@ export const lightPalette: Palette = {
   overlay: 'rgba(17,20,24,0.45)',
 };
 
-export const darkPalette: Palette = {
+const materialDark: Palette = {
   paper: '#0F1216',
   ink: '#F2F4F7',
   muted: '#A9B2BE',
@@ -87,3 +89,18 @@ export const darkPalette: Palette = {
   border: '#2A313C',
   overlay: 'rgba(0,0,0,0.62)',
 };
+
+// iPhone: fondos agrupados de iOS con los acentos de Docash.
+const iosLight: Palette = {
+  ...materialLight,
+  paper: '#F2F2F7', ink: '#000000', muted: '#636368', faint: '#FFFFFF', surface: '#F2F2F7',
+  raised: '#E3E3E9', track: '#E3E3E9', outline: '#C6C6CB', border: '#E1E1E6', overlay: 'rgba(0,0,0,0.3)',
+};
+const iosDark: Palette = {
+  ...materialDark,
+  paper: '#000000', ink: '#FFFFFF', muted: '#A0A0A7', faint: '#1C1C1E', surface: '#1C1C1E',
+  raised: '#2C2C2E', track: '#39393D', outline: '#48484A', border: '#2C2C2E', overlay: 'rgba(0,0,0,0.55)',
+};
+
+export const lightPalette: Palette = IOS ? iosLight : materialLight;
+export const darkPalette: Palette = IOS ? iosDark : materialDark;

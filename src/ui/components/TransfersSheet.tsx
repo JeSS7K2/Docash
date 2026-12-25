@@ -17,6 +17,7 @@ import { usePalette, useThemedStyles } from '../../theme';
 import { useToast } from '../Toast';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './TransfersSheet.styles';
+import { findRecord } from '../../db/records';
 
 type Item = {
   id: string;
@@ -96,8 +97,8 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
       const from = allAccounts.find(a => a.id === r.fromAccountId);
       const to = allAccounts.find(a => a.id === r.toAccountId);
       const [fromLeg, toLeg] = await Promise.all([
-        db.get<Transaction>('transactions').find(r.fromTxId).catch(() => null),
-        db.get<Transaction>('transactions').find(r.toTxId).catch(() => null),
+        findRecord<Transaction>(db, 'transactions', r.fromTxId).catch(() => null),
+        findRecord<Transaction>(db, 'transactions', r.toTxId).catch(() => null),
       ]);
       if (!from || !to || !fromLeg || !toLeg) { return null; }
       return {
@@ -334,7 +335,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
           ],
         );
       };
-      const editingRecord = editing ? await db.get<TransferRecord>('transfers').find(editing) : null;
+      const editingRecord = editing ? await findRecord<TransferRecord>(db, 'transfers', editing) : null;
       await resolveRate(async (rate, rateRecord) => {
         if (editing && editingRecord && !fxRateTouched && editingRecord.rateNum != null && editingRecord.rateDen != null) {
           // Tasa congelada del pareo: se reutiliza tal cual (D-06).
@@ -352,7 +353,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
   };
 
   const edit = async (item: Item) => {
-    const record = await db.get<TransferRecord>('transfers').find(item.id).catch(() => null);
+    const record = await findRecord<TransferRecord>(db, 'transfers', item.id).catch(() => null);
     setFromId(record?.fromAccountId ?? '');
     setToId(record?.toAccountId ?? '');
     const editScale = scaleFromCode(item.fromCurrency);
