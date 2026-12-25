@@ -4,7 +4,12 @@ export interface Palette {
   paper: string;
   ink: string;
   muted: string;
+  /** Relleno de controles y tarjetas sobre `paper`. */
   faint: string;
+  /** Barra de navegación y hojas (M3 surface container). */
+  surface: string;
+  /** Controles sobre `surface` (M3 surface container highest). */
+  raised: string;
   track: string;
   expense: string;
   income: string;
@@ -19,7 +24,12 @@ export interface Palette {
   budgetSoft: string;
   recurring: string;
   recurringSoft: string;
+  /** Texto/icono sobre primary, expense o income. */
   onAction: string;
+  /** Contorno de chips y campos (M3 outline). */
+  outline: string;
+  /** Acción sobre fondo `ink` (snackbar). */
+  onInk: string;
   border: string;
   overlay: string;
 }
@@ -27,45 +37,53 @@ export interface Palette {
 // Azul confianza: blanco/gris limpio con primario azul, rojo gasto y verde
 // ingreso. Look fintech sobrio; gasto/ingreso por semántica.
 export const lightPalette: Palette = {
-  paper: '#FFFFFF',
+  paper: '#F7F9FC',
   ink: '#0D1A33',
-  muted: '#64738A',
-  faint: '#F4F7FA',
+  muted: '#525F73',
+  faint: '#EBF0F7',
+  surface: '#FFFFFF',
+  raised: '#E3E9F2',
   track: '#E4EAF2',
-  expense: '#D32F2F',
-  income: '#2E7D32',
+  expense: '#C62828',
+  income: '#1B7534',
   transfer: '#546E7A',
-  expenseSoft: '#FBEAEA',
-  incomeSoft: '#E6F4EA',
-  primary: '#0D70E8',
-  primarySoft: '#EAF4FF',
-  budget: '#0D70E8',
-  budgetSoft: '#EAF4FF',
-  recurring: '#0D70E8',
-  recurringSoft: '#EAF4FF',
+  expenseSoft: '#FCE3E3',
+  incomeSoft: '#DDF3E2',
+  primary: '#0D62D0',
+  primarySoft: '#D6E6FF',
+  budget: '#0D62D0',
+  budgetSoft: '#D6E6FF',
+  recurring: '#0D62D0',
+  recurringSoft: '#D6E6FF',
   onAction: '#FFFFFF',
-  border: '#E8EAF0',
+  outline: '#C6CEDA',
+  onInk: '#8FC1FF',
+  border: '#DCE3EC',
   overlay: 'rgba(17,20,24,0.45)',
 };
 
 export const darkPalette: Palette = {
-  paper: '#121417',
+  paper: '#0F1216',
   ink: '#F2F4F7',
-  muted: '#9AA3AF',
-  faint: '#1E232B',
+  muted: '#A9B2BE',
+  faint: '#1A1F27',
+  surface: '#1A1F27',
+  raised: '#2A313C',
   track: '#2A2F38',
-  expense: '#FF6B6B',
+  expense: '#FF7B7B',
   income: '#4ADE80',
   transfer: '#94A3B8',
-  expenseSoft: '#311A1C',
-  incomeSoft: '#12291B',
+  expenseSoft: '#3D1C1F',
+  incomeSoft: '#12301D',
   primary: '#4D9CFF',
-  primarySoft: '#142B49',
+  primarySoft: '#183A61',
   budget: '#4D9CFF',
-  budgetSoft: '#142B49',
+  budgetSoft: '#183A61',
   recurring: '#4D9CFF',
-  recurringSoft: '#142B49',
-  onAction: '#FFFFFF',
-  border: '#2A2F38',
+  recurringSoft: '#183A61',
+  onAction: '#06182F',
+  outline: '#3A424E',
+  onInk: '#0D62D0',
+  border: '#2A313C',
   overlay: 'rgba(0,0,0,0.62)',
 };

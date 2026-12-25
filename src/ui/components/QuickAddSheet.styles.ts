@@ -49,6 +49,6 @@ export const makeStyles = (c: Palette) =>
       justifyContent: 'center',
       marginTop: spacing.xl,
     },
-    confirmText: { color: '#FFFFFF', fontSize: type.actionSize, fontWeight: '700' },
+    confirmText: { color: c.onAction, fontSize: type.actionSize, fontWeight: '700' },
     disabled: { opacity: 0.5 },
   });

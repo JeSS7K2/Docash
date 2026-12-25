@@ -3,6 +3,13 @@ import { radius, spacing, type, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
+    unlimitedTitle: { color: c.ink, fontSize: 16, fontWeight: '500', marginTop: spacing.xl, marginBottom: spacing.lg },
+    unlimitedChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingBottom: spacing.xl },
+    unlimitedChip: {
+      height: 36, borderRadius: 8, borderWidth: 1, borderColor: c.outline,
+      flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.md, paddingRight: spacing.xl,
+    },
+    unlimitedText: { color: c.ink, fontSize: 14, fontWeight: '500' },
     barTrack: {
       height: 6,
       borderRadius: 3,

@@ -27,8 +27,8 @@ export const makeStyles = (c: Palette) =>
       padding: spacing.xl,
       marginBottom: spacing.lg,
     },
-    calloutTitle: { color: '#FFFFFF', fontSize: type.actionSize, fontWeight: '800' },
-    calloutBody: { color: '#FFFFFF', opacity: 0.9, fontSize: type.metaSize, marginTop: spacing.sm },
+    calloutTitle: { color: c.onAction, fontSize: type.actionSize, fontWeight: '800' },
+    calloutBody: { color: c.onAction, opacity: 0.9, fontSize: type.metaSize, marginTop: spacing.sm },
     linkCard: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -102,7 +102,7 @@ export const makeStyles = (c: Palette) =>
     },
     chipActive: { backgroundColor: c.primary },
     chipText: { fontSize: type.bodySize, color: c.ink },
-    chipTextActive: { color: '#FFFFFF' },
+    chipTextActive: { color: c.onAction },
     avatarRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.lg },
     avatarCell: {
       width: 40,

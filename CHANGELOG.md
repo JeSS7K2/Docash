@@ -4,9 +4,12 @@ Todas las versiones notables de **Docash**. Formato basado en [Keep a Changelog]
 
 Detalle por versión en [`changelogs/`](./changelogs).
 
-## [No publicado] (1.1.0)
+## [1.1.0] - 2026-12-25
 
 ### Añadido
+- **Categorías**: 17 nuevas precargadas, lista completa con buscador y grupos, 80 iconos para crear las tuyas, y opción de **quitar y recuperar** cualquiera (también las precargadas) sin perder historial.
+- **Registro**: teclado numérico propio y las cuatro categorías más usadas a la vista.
+- **Logo** en Inicio, pantalla de carga y bloqueo.
 - **Home – carrusel** que reemplaza las tarjetas sueltas: slides de **Gráfico / Plan / Recurrente / Racha**, auto-avance cada 10 s, swipe y dots.
 - **Gráfico de ingresos y gastos por día** (curva suave, Skia) con filtros **1W / 1M / 3M / 6M / 1Y**.
 - **Widget Android: Slideshow** (`SlideshowWidget`): saldo, presupuestos activos, metas, racha y gráfico; navegación con ‹ › + dots y filtros del gráfico. Tarjetas de presupuestos/metas solo si existen.
@@ -16,6 +19,8 @@ Detalle por versión en [`changelogs/`](./changelogs).
 - **Historial de notas** (chips reutilizables y borrables) en el registro.
 
 ### Cambiado
+- **Navegación Material 3**: Inicio, Movimientos, Plan y Análisis, con botón flotante «Anotar». Recurrentes pasa a Plan; Estadísticas y Previsión, a Análisis.
+- Gastos siempre en rojo e ingresos en verde, también en los iconos de la lista.
 - **Tema azul** ("Azul confianza") e ícono/logo de app en azul.
 - **Tamaños revertidos** a la escala previa y **blindaje anti-desborde** (saldo y tarjetas Ingreso/Gasto con `adjustsFontSizeToFit`).
 - Tarjetas del Home: Income verde (flecha arriba, sin "+"), Expenses con fondo rojizo y números en rojo.
@@ -48,5 +53,5 @@ Primera versión estable. App de finanzas personales **local-first**.
 - **Widget** de balance en el home de Android.
 - **Rediseño** de UI con navegación por pestañas (Inicio/Movimientos/Plan/Recurrentes).
 
-[No publicado]: https://github.com/JeSS7K2/Docash/compare/a89d1a1...HEAD
+[1.1.0]: https://github.com/JeSS7K2/Docash/releases/tag/v1.1.0
 [1.0.0]: https://github.com/JeSS7K2/Docash/releases

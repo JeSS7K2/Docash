@@ -173,3 +173,12 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
   - Exportación nativa en el AVD: informe PDF y CSV abren el share sheet de Android (`ChooserActivityLauncher`); la copia cifrada también. Con `POST_NOTIFICATIONS` revocado, activar el toggle de suscripciones volvió a conceder el permiso (`granted=false→true`) y el flujo 09 pasó de nuevo.
   - `gradlew :app:assembleRelease --offline --console=plain` (producto, flags activados): BUILD SUCCESSFUL en 2m20s; `app-release.apk` con `package name='com.docash'`, 65.712.257 bytes. No se instaló sobre la app de desarrollo.
 - Limitaciones abiertas (no bloquean las fichas cerradas): revisión manual/visual en dispositivo de widgets (launcher/QuickAdd), PIN/biometría y ciclo de vida; compilación y prueba iOS del módulo nativo de backup; SQLite y MMKV siguen sin cifrado propio (D-09); proveedor FX externo desactivado y pendiente de preservar el literal decimal (D-04); paginación completa de Movimientos y perfilado de render (R-08); D-07 (reemplazo, vista previa y resolución interactiva de conflictos de backup) sigue parcial.
+
+## Rediseño Android (Material 3), fase 1 · 2026-12-25
+
+- [x] Navegación Inicio · Movimientos · Plan · Análisis con botón «Anotar»; registro con teclado propio y categorías más usadas; lista completa de categorías con crear, quitar, deshacer y recuperar (esquema v15); 17 categorías precargadas nuevas; logo en Inicio, carga y bloqueo.
+- Corregidos: texto negro del selector Gasto/Ingreso, botón «Ver resumen por categorías» sin acción, barra de estado ilegible en tema claro y prueba de `build-snapshot` fijada al 24-12-2026.
+- Validado: tsc y ESLint sin errores, Jest en tres shards y SQLite completos. APK `com.docash.e2e` (release, x86_64) revisado a mano en AVD: alta de gasto, quitar categoría, tema claro/oscuro y es/en.
+- Compilación en Windows: desde `Documents\Personal Files\…` falla `react-native-reanimated` por longitud de ruta (ninja `mkdir`); compila desde una copia en una ruta corta.
+- Pendiente: ejecutar Maestro (04, 09 y 10 adaptados, 11 nuevo, sin ejecutar), revisar la pantalla de bloqueo en dispositivo e iOS, y rediseñar el contenido de Inicio, Plan y Análisis.
+- Publicación 1.1.0 (versionCode 2): `app-release.apk` de producto (`com.docash`, arm64-v8a y x86_64, 65.746.173 bytes, firma `debug.keystore`). Instalado como actualización sobre la 1.0 en el AVD (sesión de solo lectura): abre sin errores. Jest 457 y SQLite 76 en verde.

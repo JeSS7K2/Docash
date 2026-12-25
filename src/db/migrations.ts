@@ -24,6 +24,7 @@ import { OCCURRENCE_INDEX } from './schema';
 //      queda NULL (consolidado).
 // v14: suscripciones e historial de cobros (P7-01). Solo createTable: sin
 //      backfill ni transformación de datos (tablas nuevas vacías).
+// v15: categories.is_hidden (quitar sin borrar). Solo addColumns, sin backfill.
 //
 // Los índices compuestos (no soportados por el builder) se crean idempotente
 // en cada arranque (ver database.ts).
@@ -333,6 +334,16 @@ export default schemaMigrations({
             { name: 'currency_scale', type: 'number' },
             { name: 'created_at', type: 'number' },
           ],
+        }),
+      ],
+    },
+    {
+      // Aditiva: null/false = visible. No toca ninguna fila existente.
+      toVersion: 15,
+      steps: [
+        addColumns({
+          table: 'categories',
+          columns: [{ name: 'is_hidden', type: 'boolean', isOptional: true }],
         }),
       ],
     },

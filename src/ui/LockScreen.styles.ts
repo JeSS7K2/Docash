@@ -4,7 +4,8 @@ import { spacing, type, type Palette } from '../theme';
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: c.paper, alignItems: 'center', justifyContent: 'center' },
-    title: { fontSize: 20, fontWeight: '800', color: c.ink, marginBottom: spacing.md },
+    title: { fontSize: 22, fontWeight: '400', color: c.ink, marginTop: spacing.xl, marginBottom: spacing.md },
+    numpad: { alignSelf: 'stretch', paddingHorizontal: 24 },
     subtitle: { fontSize: type.bodySize, color: c.muted, marginBottom: spacing.xl },
     dots: { flexDirection: 'row', gap: spacing.lg, marginBottom: spacing.xl },
     dot: {

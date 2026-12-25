@@ -7,6 +7,10 @@ appId: com.docash.e2e
     visible:
       id: balance-total
     timeout: 60000
+- tapOn:
+    id: tab-plan
+- tapOn:
+    id: plan-tab-recurring
 - scrollUntilVisible:
     element:
       id: open-subscriptions

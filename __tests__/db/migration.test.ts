@@ -28,6 +28,13 @@ import type TransferRecord from '../../src/db/models/TransferRecord';
 // Instante determinista cualquiera: el backfill no depende del reloj.
 const NOW = 1766534400000;
 
+it('upgrades v14 to v15 additively: categories stay visible and money intact', async () => {
+  const { upgraded } = await migrateFrom(14);
+  await expectLegacyMoneyPreserved(upgraded, 1);
+  const [category] = await upgraded.get('categories').query().fetch();
+  expect(category._raw).toMatchObject({ id: 'cat_food', name: 'Food', is_hidden: null });
+});
+
 const TRANSFER_V10_COLUMNS = [
   'from_currency_code', 'from_currency_scale', 'to_currency_code', 'to_currency_scale',
   'rate_num', 'rate_den', 'rate_at', 'rate_method',
@@ -38,8 +45,9 @@ const TRANSACTION_V11_COLUMNS = ['original_currency_code', 'original_currency_sc
 const FX_EDIT_V11_COLUMNS = ['before_original_amount_cents', 'after_original_amount_cents'];
 const FX_EDIT_V12_COLUMNS = ['transaction_deleted_at'];
 const SCOPE_V13_COLUMNS = ['account_id', 'currency_code'];
+const CATEGORY_V15_COLUMNS = ['is_hidden'];
 
-function legacySchema(version: 8 | 9 | 10 | 11 | 12 | 13): AppSchema {
+function legacySchema(version: 8 | 9 | 10 | 11 | 12 | 13 | 14): AppSchema {
   const removedTransactionColumns = version === 8
     ? ['occurrence_key', ...TRANSACTION_V10_COLUMNS, ...TRANSACTION_V11_COLUMNS]
     : version === 9
@@ -61,6 +69,9 @@ function legacySchema(version: 8 | 9 | 10 | 11 | 12 | 13): AppSchema {
             name: table.name,
             columns: table.columnArray.filter(c => !removedTransactionColumns.includes(c.name)),
           });
+        }
+        if (table.name === 'categories') {
+          return tableSchema({ name: table.name, columns: table.columnArray.filter(c => !CATEGORY_V15_COLUMNS.includes(c.name)) });
         }
         if (table.name === 'accounts') {
           return tableSchema({
@@ -93,9 +104,12 @@ const historical = (id: string, columns: Record<string, unknown>): Record<string
   id, _status: 'synced', ...columns,
 });
 
-async function insertHistory(db: Database, version: 8 | 9 | 10 | 11 | 12 | 13): Promise<void> {
+async function insertHistory(db: Database, version: 8 | 9 | 10 | 11 | 12 | 13 | 14): Promise<void> {
   await db.write(async () => {
     const batch = [
+      db.get('categories').prepareCreateFromDirtyRaw(historical('cat_food', {
+        name: 'Food', icon: '🍔', color: '#FF7043', kind: 'expense', sort_order: 0, is_system: true,
+      })),
       db.get<Account>('accounts').prepareCreateFromDirtyRaw(historical('acc_cash', {
         name: 'Cash', icon: '💵', currency: 'USD', initial_balance: 0,
         is_archived: false, sort_order: 0, created_at: NOW, updated_at: NOW,
@@ -154,7 +168,7 @@ async function insertHistory(db: Database, version: 8 | 9 | 10 | 11 | 12 | 13): 
   });
 }
 
-async function migrateFrom(version: 8 | 9 | 10 | 11 | 12 | 13): Promise<{ upgraded: Database; isLoki: boolean }> {
+async function migrateFrom(version: 8 | 9 | 10 | 11 | 12 | 13 | 14): Promise<{ upgraded: Database; isLoki: boolean }> {
   const legacyDb = createTestDatabase(legacySchema(version));
   await insertHistory(legacyDb, version);
   const original = legacyDb.adapter.underlyingAdapter as unknown as LokiJSAdapter | SQLiteAdapter;

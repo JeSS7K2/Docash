@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   AppState,
   Alert,
+  BackHandler,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -22,7 +23,7 @@ import {
   getAccountBalance,
   getEarliestTransactionDate,
 } from '../db/queries';
-import { seedDatabase } from '../db/seed';
+import { ensureSystemCategories, seedDatabase } from '../db/seed';
 import { seedMockData } from '../db/mock';
 import { ACCOUNTS_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
 import { deleteTransaction, type EntryKind } from '../db/operations';
@@ -49,20 +50,18 @@ import { useTranslation, type TranslationKey } from '../i18n';
 import { useMoney } from '../state/useMoney';
 import { usePalette, useThemedStyles, useThemeName, spacing } from '../theme';
 import BalanceHeader from './components/BalanceHeader';
-import BudgetsSheet from './components/BudgetsSheet';
-import EntryActions from './components/EntryActions';
 import EntrySheet from './components/EntrySheet';
 import QuickAddSheet from './components/QuickAddSheet';
 import NotificationsSheet from './components/NotificationsSheet';
 import PeriodFilter from './components/PeriodFilter';
 import RecurringSheet from './components/RecurringSheet';
-import AnalyticsSheet from './components/AnalyticsSheet';
-import ForecastSheet from './components/ForecastSheet';
+import CalendarSheet from './components/CalendarSheet';
+import { AddFab, BottomNav, type MainTab } from './components/BottomNav';
+import AppLogo from './AppLogo';
+import AnalysisScreen from './AnalysisScreen';
+import PlanScreen, { type PlanTab } from './PlanScreen';
 import SubscriptionsSheet from './components/SubscriptionsSheet';
 import ReportSheet from './components/ReportSheet';
-import { reportT } from '../i18n/report';
-import { translateForecast } from '../i18n/forecast';
-import { translateAnalytics } from '../i18n/analytics';
 import StreakCard from './components/StreakCard';
 import FlowChart from './components/FlowChart';
 import HomeCarousel, { type CarouselSlide } from './components/HomeCarousel';
@@ -72,7 +71,7 @@ import StreakSettingsSheet from './components/StreakSettingsSheet';
 import SettingsSheet from './components/SettingsSheet';
 import TopBar from './components/TopBar';
 import TxRow, { type TxRowData } from './TxRow';
-import { Icon, type FeatherName } from './icons';
+import { Icon, MaterialIcon } from './icons';
 import { makeStyles } from './HomeScreen.styles';
 import { useToast } from './Toast';
 import type Account from '../db/models/Account';
@@ -80,7 +79,6 @@ import type Category from '../db/models/Category';
 import type Budget from '../db/models/Budget';
 
 const CATEGORY_FALLBACK: TranslationKey = 'category.cat_other_exp';
-type MainTab = 'home' | 'movements' | 'plan' | 'recurring';
 type MovementKind = 'all' | 'income' | 'expense';
 
 /** Actualiza el widget si está instalado; no requiere que exista en el launcher. */
@@ -102,12 +100,13 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const money = useMoney();
   const { t, locale } = useTranslation();
   const { showError } = useToast();
-  const userName = useSettings(s => s.userName);
   const widgetVisible = useSettings(s => s.widgetShowBalance && !s.securityEnabled);
   const installedAt = useSettings(s => s.installedAt);
   const setInstalledAt = useSettings(s => s.setInstalledAt);
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [planTab, setPlanTab] = useState<PlanTab>('budgets');
+  const [agenda, setAgenda] = useState<Account | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [streakReviewOpen, setStreakReviewOpen] = useState(false);
@@ -146,8 +145,6 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const setPeriod = useFilters(s => s.setPeriod);
   const setAnchorMs = useFilters(s => s.setAnchorMs);
   const selectedAccountId = useFilters(s => s.accountId);
-  const [analyticsOpen, setAnalyticsOpen] = useState(false);
-  const [forecastOpen, setForecastOpen] = useState(false);
   const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const analyticsIds = useMemo(() => resolveAccountScope(accounts, ACCOUNTS_UI ? selectedAccountId : null)
@@ -251,6 +248,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     (async () => {
       await ensurePerformanceSetup(db);
       await seedDatabase(db);
+      await ensureSystemCategories(db);
       if (MOCK_DATA) {
         await seedMockData(db);
       }
@@ -294,7 +292,24 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     ? t('period.allTime')
     : labelForPeriod(period, anchorMs, locale === 'es' ? 'es-ES' : 'en-US');
   // Las hojas de racha son Actionsheets: Inicio debe permanecer visible debajo del backdrop.
-  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen;
+  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null;
+
+  // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
+  useEffect(() => {
+    if (routeOpen || activeTab === 'home') {
+      return;
+    }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setActiveTab('home');
+      return true;
+    });
+    return () => subscription.remove();
+  }, [activeTab, routeOpen]);
+
+  const openPlan = (tab: PlanTab) => {
+    setPlanTab(tab);
+    setActiveTab('plan');
+  };
 
   const refreshStreak = useCallback(async () => {
     try {
@@ -369,7 +384,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   };
 
   if (!ready) {
-    return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color={palette.primary} /></SafeAreaView>;
+    return <SafeAreaView style={styles.center}><AppLogo size={72} /><ActivityIndicator size="large" color={palette.primary} /></SafeAreaView>;
   }
 
   const carouselWidth = Math.max(0, windowWidth - spacing.xl * 2);
@@ -412,7 +427,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         <View style={styles.slideCard}>
           <Text style={styles.slideTitle}>{t('home.planPromptTitle')}</Text>
           <Text style={styles.slideBody}>{t('home.planPromptBody', { amount: money(balance) })}</Text>
-          <Pressable style={styles.slideButton} onPress={() => setActiveTab('plan')}>
+          <Pressable style={styles.slideButton} onPress={() => openPlan('budgets')}>
             <Text style={styles.slideButtonText}>{hasBudget ? t('nav.plan') : t('home.createBudget')}</Text>
           </Pressable>
         </View>
@@ -424,7 +439,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         <View style={styles.slideCard}>
           <Text style={styles.slideTitle}>{t('recurring.emptyTitle')}</Text>
           <Text style={styles.slideBody}>{t('recurring.emptyBody')}</Text>
-          <Pressable style={styles.slideButton} onPress={() => setActiveTab('recurring')}>
+          <Pressable style={styles.slideButton} onPress={() => openPlan('recurring')}>
             <Text style={styles.slideButtonText}>{t('recurring.title')}</Text>
           </Pressable>
         </View>
@@ -449,14 +464,18 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     <SafeAreaView style={styles.root}>
       {!routeOpen ? (
         <>
+          <View style={styles.tabContent}>
           {activeTab === 'home' ? (
             <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}>
+            <TopBar
+              title="Docash"
+              logo
+              actions={[{ icon: 'settings', label: t('settings.open'), testID: 'open-settings', onPress: () => setSettingsOpen(true) }]}
+            />
             <ScrollView contentContainerStyle={styles.homeContent}>
-              <TopBar userName={userName} title={t('nav.home')} flush onOpenSettings={() => setSettingsOpen(true)} />
               <View style={styles.balanceCard}>
                 <BalanceHeader balanceCents={balance} accountName={accountName} accountId={accountId} accountIcon={accountIcon} onPressAccount={ACCOUNTS_UI && accounts.length > 1 ? () => setAccountPickerOpen(true) : undefined} variant="hero" />
               </View>
-              <EntryActions onExpense={() => openSheet('expense')} />
               <Text style={styles.monthLabel}>{periodLabel}</Text>
               <View style={styles.summaryRow}>
                 <View style={[styles.summaryCard, styles.incomeCard]}>
@@ -474,28 +493,6 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   </View>
                 </View>
               </View>
-              <Pressable accessibilityRole="button" testID="open-analytics" style={styles.budgetButton}
-                disabled={!analyticsIds.length} onPress={() => setAnalyticsOpen(true)}>
-                <Text style={styles.budgetButtonText}>{translateAnalytics(locale, 'analytics.title')}</Text>
-                <Icon name="ChevronRight" color={palette.primary} size={20} />
-              </Pressable>
-              <Pressable accessibilityRole="button" testID="open-forecast" style={styles.budgetButton}
-                disabled={!analyticsIds.length} onPress={() => setForecastOpen(true)}>
-                <Text style={styles.budgetButtonText}>{translateForecast(locale, 'forecast.title')}</Text>
-                <Icon name="ChevronRight" color={palette.primary} size={20} />
-              </Pressable>
-              <Pressable accessibilityRole="button" testID="open-report" style={styles.budgetButton}
-                disabled={!analyticsIds.length} onPress={() => setReportOpen(true)}>
-                <Text style={styles.budgetButtonText}>{reportT(locale, 'report.title')}</Text>
-                <Icon name="ChevronRight" color={palette.primary} size={20} />
-              </Pressable>
-              {SUBSCRIPTIONS_UI ? (
-                <Pressable accessibilityRole="button" testID="open-subscriptions" style={styles.budgetButton}
-                  onPress={() => setSubscriptionsOpen(true)}>
-                  <Text style={styles.budgetButtonText}>{t('subs.title')}</Text>
-                  <Icon name="ChevronRight" color={palette.primary} size={20} />
-                </Pressable>
-              ) : null}
               <View style={styles.carouselWrap}>
                 <HomeCarousel slides={carouselSlides} width={carouselWidth} height={172} />
               </View>
@@ -521,51 +518,48 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
               canGoPrev={canGoPrev}
               onPeriodChange={setPeriod}
               onShift={direction => setAnchorMs(shiftAnchor(period, anchorMs, direction))}
-              onOpenSettings={() => setSettingsOpen(true)}
               onEdit={editRow}
               onDelete={confirmDelete}
-              onAdd={() => openSheet('expense')}
+              onSummary={() => setActiveTab('analysis')}
               onTransfers={() => setTransfersOpen(true)}
               transfersEnabled={TRANSFERS_UI}
             /></Animated.View>
           ) : null}
 
           {activeTab === 'plan' ? (
-            <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}><BudgetsSheet
-              isOpen
-              onClose={() => setActiveTab('home')}
-              onOpenSettings={() => setSettingsOpen(true)}
+            <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}><PlanScreen
               db={db}
-              presentation="page"
+              tab={planTab}
+              onTabChange={setPlanTab}
+              onOpenCalendar={setAgenda}
+              onOpenSubscriptions={() => setSubscriptionsOpen(true)}
             /></Animated.View>
           ) : null}
-          {activeTab === 'recurring' ? (
-            <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}><RecurringSheet
-              isOpen
-              onClose={() => setActiveTab('home')}
-              onOpenSettings={() => setSettingsOpen(true)}
+          {activeTab === 'analysis' ? (
+            <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}><AnalysisScreen
               db={db}
-              presentation="page"
+              accountIds={analyticsIds}
+              onExport={() => setReportOpen(true)}
             /></Animated.View>
           ) : null}
-          <BottomTabs active={activeTab} onChange={setActiveTab} />
+          {activeTab === 'home' || activeTab === 'movements' ? <AddFab onPress={() => openSheet('expense')} /> : null}
+          </View>
+          <BottomNav active={activeTab} onChange={setActiveTab} />
         </>
       ) : null}
 
-      <EntrySheet db={db} presentation="page" onOpenRecurring={setRecurringFromEntry} />
+      <EntrySheet db={db} presentation="page" onOpenRecurring={setRecurringFromEntry} onOpenTransfer={() => setTransfersOpen(true)} />
       {TRANSFERS_UI ? <TransfersSheet db={db} visible={transfersOpen} onClose={() => setTransfersOpen(false)} presentation="page" /> : null}
       {ACCOUNTS_UI ? <AccountPicker accounts={accounts} selectedId={selectedAccountId ?? accountId ?? ''} consolidatedCurrency={accounts.length > 1 ? accounts.find(item => item.id === (accountId ?? accounts[0]?.id))?.currency : undefined} visible={accountPickerOpen} onSelect={setSelectedAccountId} onClose={() => setAccountPickerOpen(false)} /> : null}
-      {analyticsOpen && analyticsIds.length > 0 ? (
-        <AnalyticsSheet db={db} visible accountIds={analyticsIds} onClose={() => setAnalyticsOpen(false)} />
-      ) : null}
-      {forecastOpen && analyticsIds.length > 0 ? (
-        <ForecastSheet db={db} visible accountIds={analyticsIds} onClose={() => setForecastOpen(false)} />
-      ) : null}
       {reportOpen && analyticsIds.length > 0 ? (
         <ReportSheet db={db} visible accountIds={analyticsIds} onClose={() => setReportOpen(false)} />
       ) : null}
       {SUBSCRIPTIONS_UI && subscriptionsOpen ? (
         <SubscriptionsSheet db={db} visible onClose={() => setSubscriptionsOpen(false)} />
+      ) : null}
+      {agenda ? (
+        <CalendarSheet db={db} visible accountId={agenda.id} currency={agenda.currency}
+          scale={agenda.currencyScale ?? 2} onClose={() => setAgenda(null)} />
       ) : null}
       <QuickAddSheet db={db} />
       <SettingsSheet
@@ -622,10 +616,9 @@ function MovementsPage({
   canGoPrev,
   onPeriodChange,
   onShift,
-  onOpenSettings,
   onEdit,
   onDelete,
-  onAdd,
+  onSummary,
   onTransfers,
   transfersEnabled,
 }: {
@@ -635,10 +628,9 @@ function MovementsPage({
   canGoPrev: boolean;
   onPeriodChange: (period: PeriodKind) => void;
   onShift: (direction: 1 | -1) => void;
-  onOpenSettings: () => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
-  onAdd: () => void;
+  onSummary: () => void;
   onTransfers: () => void;
   transfersEnabled: boolean;
 }) {
@@ -659,7 +651,7 @@ function MovementsPage({
 
   return (
     <View style={styles.page}>
-      <TopBar userName="" title={t('nav.movements')} onOpenSettings={onOpenSettings} />
+      <TopBar title={t('nav.movements')} />
       <PeriodFilter
         period={period}
         anchorMs={anchorMs}
@@ -681,8 +673,12 @@ function MovementsPage({
           return (
             <Pressable
               key={filter.value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              hitSlop={8}
               style={[styles.filterChip, active && styles.filterChipActive]}
               onPress={() => setKind(filter.value)}>
+              {active ? <MaterialIcon name="check" color={palette.ink} size={18} /> : null}
               <Text style={[styles.filterText, active && styles.filterTextActive]}>{filter.label}</Text>
             </Pressable>
           );
@@ -691,48 +687,11 @@ function MovementsPage({
       <ScrollView contentContainerStyle={styles.movementList}>
         {filtered.map(row => <TxRow key={row.id} row={row} onPress={onEdit} onDelete={onDelete} />)}
         {!filtered.length ? <Text style={styles.emptyText}>{t('list.empty')}</Text> : null}
-        <Pressable style={styles.primaryButton} onPress={onAdd}>
-          <Text style={styles.primaryButtonText}>{`＋ ${t('movement.register')}`}</Text>
-        </Pressable>
         {transfersEnabled ? <Pressable testID="open-transfers" style={styles.secondaryButton} accessibilityRole="button" onPress={onTransfers}><Text style={styles.secondaryButtonText}>{t('transfer.title')}</Text></Pressable> : null}
-        <Pressable style={styles.secondaryButton}>
+        <Pressable testID="open-category-summary" style={styles.secondaryButton} accessibilityRole="button" onPress={onSummary}>
           <Text style={styles.secondaryButtonText}>{t('movement.summary')}</Text>
         </Pressable>
       </ScrollView>
-    </View>
-  );
-}
-
-function BottomTabs({ active, onChange }: { active: MainTab; onChange: (tab: MainTab) => void }) {
-  const styles = useThemedStyles(makeStyles);
-  const palette = usePalette();
-  const { t } = useTranslation();
-  const tabs: { id: MainTab; label: string }[] = [
-    { id: 'home', label: t('nav.home') },
-    { id: 'movements', label: t('nav.movements') },
-    { id: 'plan', label: t('nav.plan') },
-    { id: 'recurring', label: t('nav.recurring') },
-  ];
-  const icons: Record<MainTab, FeatherName> = {
-    home: 'Home',
-    movements: 'FileText',
-    plan: 'PieChart',
-    recurring: 'RefreshCw',
-  };
-  return (
-    <View style={styles.bottomTabs}>
-      {tabs.map(tab => (
-        <Pressable
-          key={tab.id}
-          testID={`tab-${tab.id}`}
-          accessibilityRole="button"
-          accessibilityState={{ selected: active === tab.id }}
-          style={[styles.tabButton, active === tab.id && styles.tabButtonActive]}
-          onPress={() => onChange(tab.id)}>
-          <Icon name={icons[tab.id]} color={active === tab.id ? palette.primary : palette.muted} size={22} strokeWidth={2.2} />
-          <Text style={[styles.tabLabel, active === tab.id && styles.tabLabelActive]}>{tab.label}</Text>
-        </Pressable>
-      ))}
     </View>
   );
 }

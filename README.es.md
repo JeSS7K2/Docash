@@ -9,7 +9,7 @@ App de gastos personales para Android. Todo vive en el teléfono: no hay cuenta,
 - Anotar gastos e ingresos con teclado numérico propio, categoría, nota y fecha.
 - Balance total, ingresos y gastos del mes en la pantalla principal.
 - Lista de movimientos con filtros por día, semana, mes, año o todo, y buscador.
-- Categorías con icono; puedes crear las que te falten.
+- Categorías con icono; puedes crear las que te falten y quitar o recuperar cualquiera.
 - Presupuestos por categoría (diario, semanal o mensual) con barra de avance y aviso cuando te pasas.
 - Metas de ahorro con progreso. La fecha límite es opcional; si no pones, es indefinida.
 - Movimientos recurrentes: diario, semanal, mensual o cada N días/semanas/meses. Se aplican solos al abrir la app.
@@ -34,7 +34,7 @@ npm start          # arranca Metro
 npm run android    # compila e instala en el emulador o dispositivo
 ```
 
-Para un APK de release (por defecto solo arm64-v8a):
+Para un APK de release (por defecto arm64-v8a y x86_64):
 
 ```bash
 cd android
@@ -42,6 +42,10 @@ cd android
 ```
 
 El APK queda en `android/app/build/outputs/apk/release/`.
+
+## Diseño
+
+Pantallas y archivos de Pencil en [`design/`](design/README.md); tokens y reglas en [`DESIGN.md`](DESIGN.md).
 
 ## Tests
 

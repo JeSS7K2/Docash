@@ -50,7 +50,8 @@ export function minorToBuffer(cents: number, scale: number): string {
   return `${int}.${trimmed}`;
 }
 
-export function applyKey(buffer: string, key: NumpadKey): string {
+/** `maxDecimals` = escala de la divisa que se captura (JPY 0, USD 2, KWD 3). */
+export function applyKey(buffer: string, key: NumpadKey, maxDecimals = MAX_DECIMALS): string {
   if (key === 'back') {
     if (buffer.length <= 1) {
       return INITIAL_BUFFER;
@@ -59,11 +60,11 @@ export function applyKey(buffer: string, key: NumpadKey): string {
     return next === '' || next === '-' ? INITIAL_BUFFER : next;
   }
   if (key === '.') {
-    return buffer.includes('.') ? buffer : `${buffer}.`;
+    return maxDecimals === 0 || buffer.includes('.') ? buffer : `${buffer}.`;
   }
   const [intPart, decPart] = buffer.split('.');
   if (decPart !== undefined) {
-    return decPart.length >= MAX_DECIMALS ? buffer : `${buffer}${key}`;
+    return decPart.length >= maxDecimals ? buffer : `${buffer}${key}`;
   }
   const cleanInt = intPart === '0' ? '' : intPart;
   if (cleanInt.length >= MAX_INTEGER_DIGITS) {

@@ -3,7 +3,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
 // Esquema canónico v14. Montos en céntimos (INTEGER), claves de agregación
 // desnormalizadas (month_key/date_key) para evitar JOINs en el home.
 // Los índices compuestos viven en database.ts (ensurePerformanceSetup).
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 export const OCCURRENCE_INDEX =
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_occurrence_key ON transactions(occurrence_key) WHERE occurrence_key IS NOT NULL;';
@@ -42,6 +42,8 @@ export default appSchema({
         { name: 'kind', type: 'string' },
         { name: 'sort_order', type: 'number' },
         { name: 'is_system', type: 'boolean' },
+        // v15: quitada por la persona. Nunca se borra: el historial la necesita.
+        { name: 'is_hidden', type: 'boolean', isOptional: true },
       ],
     }),
     tableSchema({
