@@ -478,8 +478,9 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const homeBehind = stackPages && routeOpen;
 
   // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
+  // En iOS las pestañas no tienen «atrás»: el gesto ahí no hace nada.
   useEffect(() => {
-    if (routeOpen || activeTab === 'home') {
+    if (IOS || routeOpen || activeTab === 'home') {
       return;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {

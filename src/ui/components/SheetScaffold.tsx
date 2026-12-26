@@ -110,6 +110,9 @@ export default function SheetScaffold({
     }
   };
 
+  // Suscribirse de nuevo en cada render cambiaría qué pantalla apilada cierra el gesto atrás.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     // En Android la hoja ya atiende el botón atrás; en la web, no.
     const handlesBack = presentation === 'page' || (presentation === 'sheet' && Platform.OS === 'web');
@@ -117,11 +120,11 @@ export default function SheetScaffold({
       return;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      closeRef.current();
       return true;
     });
     return () => subscription.remove();
-  }, [isOpen, onClose, presentation]);
+  }, [isOpen, presentation]);
 
   // Las páginas de volver entran desde la derecha; las de cerrar, desde abajo.
   const fromRight = pageHeaderMode === 'back';

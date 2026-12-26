@@ -62,9 +62,16 @@ function alertDialog(title, message, buttons, options) {
 /** El botón atrás del navegador cierra la pantalla abierta, como en Android. */
 function installBackHandler() {
   const handlers = [];
+  // Hay una entrada de historial de más, y se está retirando.
   let guarded = false;
+  let dropping = false;
   const guard = () => {
-    if (!guarded) { history.pushState({ docash: true }, ''); guarded = true; }
+    if (!guarded && !dropping) { history.pushState({ docash: true }, ''); guarded = true; }
+  };
+  const drop = () => {
+    guarded = false;
+    dropping = true;
+    history.back();
   };
   BackHandler.addEventListener = (_event, handler) => {
     handlers.push(handler);
@@ -73,10 +80,17 @@ function installBackHandler() {
       remove() {
         const index = handlers.lastIndexOf(handler);
         if (index >= 0) { handlers.splice(index, 1); }
+        // Cerrado con la X: sin retirar la entrada, el gesto atrás de iOS animaría sin nada que cerrar.
+        setTimeout(() => { if (!handlers.length && guarded) { drop(); } }, 0);
       },
     };
   };
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', event => {
+    if (dropping) {
+      dropping = false;
+      if (handlers.length) { guard(); }
+      return;
+    }
     guarded = false;
     for (let i = handlers.length - 1; i >= 0; i--) {
       if (handlers[i]()) {
@@ -85,8 +99,11 @@ function installBackHandler() {
         return;
       }
     }
-    history.back();
+    // Sin nada abierto: el gesto de avanzar sobre una entrada ya usada se deshace.
+    if (event.state?.docash) { drop(); } else { history.back(); }
   });
+  // Recarga (p. ej. al actualizar) con una pantalla abierta: esa entrada ya no sirve.
+  if (history.state?.docash) { drop(); }
 }
 
 /** Sustituye los módulos nativos de cifrado y exportación por APIs del navegador. */
