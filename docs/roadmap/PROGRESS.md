@@ -367,5 +367,19 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Eliminada la guía fija de «Hoy» que se superponía a la guía del punto arrastrado. El cursor usa una sola línea y mueve el punto azul existente.
 - Home consume la serie `scheduledSeries` de `summarizeForecast` y su `scheduledEndBalanceCents`, que corresponden al saldo con movimientos reales y programados. Así el total del enlace y cada punto del gráfico coinciden con el titular de Análisis. La estimación histórica sigue visible dentro del desglose de Análisis.
 - Comprobación del CSV adjunto: 90 filas, una cuenta Cash/USD; ingresos $13,725, gastos $3,937 y saldo neto $9,788. El rango desde la primera fecha (2 oct) hasta el inicio del 26 dic da 85 días de cobertura. Con las ocurrencias mostradas (4 salarios × $440 y vivienda −$900), Análisis calcula $9,788 + $1,760 − $900 = $10,648. Home antes mostraba además +$2,594.40 de estimación histórica; por eso llegaba a $13,242.40. Los movimientos recurrentes no están en el CSV; se tomaron de las etiquetas visibles de las capturas.
-- Regresión añadida en `__tests__/App.test.tsx`: historial y regla recurrente; compara el total de Home con el importe titular de Análisis. Jest completo: 92 suites, 611 pruebas. `npx tsc --noEmit` sin errores; `npm run lint` con 0 errores y 437 avisos existentes.
-- `android\\gradlew.bat :app:assembleRelease --offline --console=plain`: BUILD SUCCESSFUL. APK release en `android/app/build/outputs/apk/release/app-release.apk`, SHA-256 `2943AC84ED25DD702118F99F369E8B5CC60745ABE8171788554496C3689FABA4`. No se ejecutó Maestro/E2E.
+- Integrada `origin/main` de 1.5.2; se conservaron las mejoras de burbuja/transiciones junto con el arrastre y la previsión coincidente.
+- Regresión en `__tests__/App.test.tsx`: compara el total Home con el titular de Análisis en presencia de historial y regla recurrente. Jest: 92 suites, 611 pruebas. `npx tsc --noEmit` sin errores; `npm run lint` con 0 errores y 444 avisos.
+- Versión 1.5.3 (`versionCode 12`): `android\\gradlew.bat :app:assembleRelease --offline --console=plain` terminó en BUILD SUCCESSFUL (3m47s). APK release en `android/app/build/outputs/apk/release/app-release.apk`, SHA-256 `0469C46A029F0CE044597CA603E8185FB180816F09B96C323E7B52DCAAB0D5B7`. No se ejecutó Maestro/E2E.
+
+## Movimiento: burbuja y transiciones (2026-12-26)
+
+- Burbuja del asistente como las «chat heads»: sigue el dedo, crece al arrastrar, se lanza con impulso y rebota contra el borde. El salto al soltar venía de recolocarla de golpe.
+- iPhone: pestañas sin animación; avanzar entra por la derecha y lo de abajo se aparta 30 %; lo que se cierra con X sube desde abajo. Ajustes queda debajo de sus subpáginas.
+- Android: pestañas con «fade through» de Material 3, aplicado antes de pintar (era el parpadeo). Las páginas no cambian.
+- Verificado: TypeScript, ESLint sin errores, Jest 92 suites y 610 pruebas, y capturas a mitad de animación en la web. Sin probar en teléfono ni en emulador Android.
+
+## Gesto atrás en iPhone (2026-12-26)
+
+- En las pestañas, deslizar hacia atrás ya no hace nada (antes volvía a Inicio). En las pantallas abiertas sigue cerrando.
+- La web ya no deja una entrada de historial al cerrar con la X, y el orden de pantallas apiladas no cambia al redibujar.
+- Verificado: TypeScript, Jest 92 suites y 610 pruebas, e historial del navegador comprobado sin ventana. Sin probar en iPhone.

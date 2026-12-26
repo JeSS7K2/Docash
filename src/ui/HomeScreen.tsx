@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
   Alert,
   BackHandler,
   Animated,
+  Easing,
   Platform,
   Pressable,
   SafeAreaView,
@@ -239,9 +240,10 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   // cancelaba toques en Android después de hacer scroll.
   const tabProgress = useRef(new Animated.Value(1)).current;
   const hasRenderedTabs = useRef(false);
+  // Material 3 «fade through». En iPhone las pestañas cambian al instante y queda en 1.
   const tabAnimatedStyle = {
     opacity: tabProgress,
-    transform: [{ translateY: tabProgress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+    transform: [{ scale: tabProgress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }],
   };
 
   const period = useFilters(s => s.period);
@@ -430,13 +432,15 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     };
   }, [db, period, anchorMs, selectedAccountId, setSelectedAccountId, t, locale, showError, themeName, widgetVisible]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hasRenderedTabs.current) {
       hasRenderedTabs.current = true;
       return;
     }
+    if (IOS) return;
+    // Antes de pintar: con useEffect la pestaña salía entera un cuadro y luego parpadeaba.
     tabProgress.setValue(0);
-    Animated.timing(tabProgress, { toValue: 1, duration: 240, useNativeDriver: Platform.OS !== 'web' }).start();
+    Animated.timing(tabProgress, { toValue: 1, duration: 210, easing: Easing.bezier(0, 0, 0.2, 1), useNativeDriver: Platform.OS !== 'web' }).start();
   }, [activeTab, tabProgress]);
 
   // Después de sembrar: así lo que baja no choca con los datos de fábrica.
@@ -472,14 +476,14 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const assistantPageOpen = ASSISTANT_UI && assistantOpen;
   const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || assistantPageOpen || movementsView !== null
     || streakReviewOpen || streakProgressOpen || streakSettingsOpen;
-  // En la web de iPhone el registro y el chat suben sobre Inicio: no se desmonta.
-  const homeBehind = IOS && Platform.OS === 'web' && (entryOpen || assistantPageOpen)
-    && !(settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || movementsView !== null
-      || streakReviewOpen || streakProgressOpen || streakSettingsOpen);
+  // En la web de iPhone las páginas van encima (web/public/app.css): lo de abajo sigue montado.
+  const stackPages = IOS && Platform.OS === 'web';
+  const homeBehind = stackPages && routeOpen;
 
   // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
+  // En iOS las pestañas no tienen «atrás»: el gesto ahí no hace nada.
   useEffect(() => {
-    if (routeOpen || activeTab === 'home') {
+    if (IOS || routeOpen || activeTab === 'home') {
       return;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -591,8 +595,8 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   return (
     <SafeAreaView style={styles.root}>
       {!routeOpen || homeBehind ? (
-        <>
-          <View style={styles.tabContent} aria-hidden={homeBehind}>
+        <View style={styles.tabContent} aria-hidden={homeBehind} {...({ dataSet: { home: 'true' } } as object)}>
+          <View style={styles.tabContent}>
           {activeTab === 'home' ? (
             <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}>
             <TopBar
@@ -723,7 +727,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
           {fullPage ? null : IOS
             ? <FloatingNav active={activeTab} onChange={changeTab} onAdd={() => openSheet('expense')} />
             : <BottomNav active={activeTab} onChange={changeTab} />}
-        </>
+        </View>
       ) : null}
 
       {movementsView === 'search' && !entryOpen ? (
@@ -865,8 +869,8 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         onClose={() => setSettingsOpen(false)}
         db={db}
         presentation="page"
-        onOpenNotifications={() => { setSettingsOpen(false); setNotificationsOpen(true); }}
-        onOpenStreakSettings={() => { setSettingsOpen(false); setStreakSettingsOpen(true); }}
+        onOpenNotifications={() => { if (!stackPages) setSettingsOpen(false); setNotificationsOpen(true); }}
+        onOpenStreakSettings={() => { if (!stackPages) setSettingsOpen(false); setStreakSettingsOpen(true); }}
       />
       <NotificationsSheet
         isOpen={notificationsOpen}
@@ -893,7 +897,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         db={db}
         isOpen={streakProgressOpen}
         onClose={() => setStreakProgressOpen(false)}
-        onOpenSettings={() => { setStreakProgressOpen(false); setStreakSettingsOpen(true); }}
+        onOpenSettings={() => { if (!stackPages) setStreakProgressOpen(false); setStreakSettingsOpen(true); }}
         presentation="page"
       />
       <StreakSettingsSheet

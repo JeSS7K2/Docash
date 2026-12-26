@@ -110,6 +110,9 @@ export default function SheetScaffold({
     }
   };
 
+  // Suscribirse de nuevo en cada render cambiaría qué pantalla apilada cierra el gesto atrás.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     // En Android la hoja ya atiende el botón atrás; en la web, no.
     const handlesBack = presentation === 'page' || (presentation === 'sheet' && Platform.OS === 'web');
@@ -117,20 +120,24 @@ export default function SheetScaffold({
       return;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      closeRef.current();
       return true;
     });
     return () => subscription.remove();
-  }, [isOpen, onClose, presentation]);
+  }, [isOpen, presentation]);
 
   // Las páginas de volver entran desde la derecha; las de cerrar, desde abajo.
   const fromRight = pageHeaderMode === 'back';
   // En la web de iPhone anima el CSS (web/public/app.css): va en la GPU y no pierde
   // cuadros mientras se monta la pantalla.
   const cssMotion = IOS && Platform.OS === 'web';
-  const cssProps = { dataSet: cover ? { cover: 'true' } : { enter: 'true' } } as object;
   const reduced = useReducedMotion();
   const page = presentation === 'page' && isOpen;
+  // iOS: avanzar entra por la derecha; lo que se cierra con X sube desde abajo. Se fija al abrir:
+  // cambiar de cabecera dentro de la misma página no la vuelve a meter.
+  const motion = useRef('');
+  if (!page || !motion.current) motion.current = cover || !fromRight ? 'cover' : 'enter';
+  const cssProps = { dataSet: { [motion.current]: 'true' } } as object;
   const enter = useEntrance(page && !cssMotion && !reduced, page);
   const swap = useEntrance(page && !reduced, contentKey);
   // Animación de React Native y no de Reanimated: en Android, una vista de Reanimated
