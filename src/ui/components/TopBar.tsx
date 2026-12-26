@@ -7,6 +7,8 @@ import { makeStyles } from './TopBar.styles';
 
 export interface TopBarAction {
   icon: MaterialIconName;
+  /** Icono Feather cuando no hay un Material equivalente. */
+  feather?: FeatherName;
   label: string;
   testID: string;
   disabled?: boolean;
@@ -40,8 +42,8 @@ export default function TopBar({ title, logo = false, navigation, actions = [] }
       disabled={action.disabled}
       style={[styles.iconButton, action.disabled && styles.disabled]}
       onPress={action.onPress}>
-      {IOS && IOS_ICONS[action.icon]
-        ? <Icon name={IOS_ICONS[action.icon]!} color={palette.ink} size={22} />
+      {action.feather || (IOS && IOS_ICONS[action.icon])
+        ? <Icon name={action.feather ?? IOS_ICONS[action.icon]!} color={palette.ink} size={22} />
         : <MaterialIcon name={action.icon} color={palette.ink} size={24} />}
     </Pressable>
   );

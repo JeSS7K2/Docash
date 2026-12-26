@@ -22,5 +22,7 @@ export default {
   },
 };
 export const TriggerType = { TIMESTAMP: 0 };
+export const AlarmType = { SET_AND_ALLOW_WHILE_IDLE: 1, SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 };
+export const AndroidNotificationSetting = { DISABLED: 0, ENABLED: 1 };
 export const RepeatFrequency = { NONE: -1, HOURLY: 0, DAILY: 1, WEEKLY: 2 };
 export const AndroidVisibility = { SECRET: -1, PRIVATE: 0, PUBLIC: 1 };

@@ -1,4 +1,5 @@
 import notifee, { RepeatFrequency, TriggerType } from '@notifee/react-native';
+import { reminderChannel } from './channel';
 import type { Database } from '@nozbe/watermelondb';
 import { getDailyReviews, getOrCreateStreakSettings } from '../db/streaks';
 import { translate } from '../i18n';
@@ -22,7 +23,7 @@ export async function scheduleStreakReminder(localTime: string, title: string, b
   try {
     await notifee.requestPermission();
     await notifee.createTriggerNotification(
-      { id: STREAK_REMINDER_ID, title, body },
+      { id: STREAK_REMINDER_ID, title, body, android: await reminderChannel() },
       { type: TriggerType.TIMESTAMP, timestamp: nextReminderAt(localTime), repeatFrequency: RepeatFrequency.DAILY },
     );
   } catch (error) {

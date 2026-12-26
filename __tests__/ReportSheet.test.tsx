@@ -76,7 +76,7 @@ describe('ReportSheet (P8-02)', () => {
     await waitFor(() => expect(mockExport.exportCsv).toHaveBeenCalled());
     const [csv, filename] = mockExport.exportCsv.mock.calls[0] as unknown as [string, string];
     expect(csv.startsWith('\uFEFFdate_key')).toBe(true);
-    expect(csv).toContain(',expense,Cash,USD,1,Food,lunch,1000,-1000');
+    expect(csv).toContain(',expense,Efectivo,USD,1,Food,lunch,1000,-1000');
     expect(filename).toMatch(/^docash-report-month-2026-12-15\.csv$/);
     await waitFor(() =>
       expect(mockShowToast).toHaveBeenCalledWith('Archivo compartido', 'success'),
@@ -93,7 +93,7 @@ describe('ReportSheet (P8-02)', () => {
     const [lines, filename] = mockExport.exportPdf.mock.calls[0] as unknown as [string[], string];
     expect(lines[0]).toBe('Docash');
     expect(lines).toContainEqual(expect.stringContaining('USD · Ingresos'));
-    expect(lines).toContainEqual(expect.stringContaining('2026-12-15 expense Cash Food'));
+    expect(lines).toContainEqual(expect.stringContaining('2026-12-15 expense Efectivo Food'));
     expect(filename).toMatch(/^docash-report-month-2026-12-15\.pdf$/);
   });
 

@@ -79,3 +79,6 @@ screenshots/
 /cloud/node_modules/
 .wrangler/
 .dev.vars*
+
+# Firebase: el repo es público
+android/app/google-services.json

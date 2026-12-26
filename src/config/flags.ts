@@ -12,5 +12,5 @@ export const SUBSCRIPTIONS_UI = true as const;
 export const MOCK_DATA = false as const;
 /** Asistente local validado en Android y PWA. iOS queda pendiente de validación nativa. */
 export const ASSISTANT_UI = Platform.OS === 'android' || Platform.OS === 'web';
-/** Piloto de texto en la PWA. El Worker determina la disponibilidad para la sesión. */
-export const ASSISTANT_CLOUD_UI = Platform.OS === 'web';
+/** Docash Plus en Android y PWA. El Worker determina la disponibilidad para la sesión. */
+export const ASSISTANT_CLOUD_UI = Platform.OS === 'android' || Platform.OS === 'web';

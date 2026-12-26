@@ -42,6 +42,8 @@ interface SheetScaffoldProps {
   showSheetTitle?: boolean;
   /** Solo `page`: sigue el final del contenido, como en un chat. */
   stickToEnd?: boolean;
+  /** Solo `page`: capa sobre toda la página, p. ej. un panel lateral. */
+  overlay?: React.ReactNode;
 }
 
 /**
@@ -64,6 +66,7 @@ export default function SheetScaffold({
   footer,
   showSheetTitle = true,
   stickToEnd = false,
+  overlay,
 }: SheetScaffoldProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
@@ -72,6 +75,13 @@ export default function SheetScaffold({
   const pageProgress = useSharedValue(0);
   const window = useWindowDimensions();
   const pageScrollRef = useRef<ScrollView>(null);
+
+  // También al cambiar el alto visible (pie más alto, teclado), no solo el del contenido.
+  const followEnd = () => {
+    if (stickToEnd) {
+      pageScrollRef.current?.scrollToEnd({ animated: false });
+    }
+  };
 
   useEffect(() => {
     if (presentation === 'page' && isOpen) {
@@ -140,13 +150,16 @@ export default function SheetScaffold({
         {fixedContent}
         <ScrollView
           ref={pageScrollRef}
-          onContentSizeChange={stickToEnd ? () => pageScrollRef.current?.scrollToEnd({ animated: false }) : undefined}
+          // Siempre conectados: en la web no se observa un manejador añadido tras el montaje.
+          onContentSizeChange={followEnd}
+          onLayout={followEnd}
           testID={scrollTestID}
           contentContainerStyle={styles.pageScroll}
           keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
         {footer}
+        {overlay}
       </Animated.View>
     );
   }

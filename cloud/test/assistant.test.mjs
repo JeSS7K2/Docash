@@ -123,7 +123,7 @@ test('turn returns provider text in the canonical response after reserving quota
   assert.deepEqual(operations, ['reserve', 'settle']);
 });
 
-test('Go accepts only web turns, namespaces conversation IDs and stops at the global cap', async t => {
+test('Go accepts web and app turns, namespaces conversation IDs and stops at the global cap', async t => {
   const sent = [];
   const { mf, call } = await quotaFixture('go-global-pilot');
   try {
@@ -153,8 +153,7 @@ test('Go accepts only web turns, namespaces conversation IDs and stops at the gl
         consent: { provider: 'glm-5.3-flash', dataPolicyVersion: 'go-text-v1' } }),
     }), env, { id, kind });
 
-    await assert.rejects(send('turn-native', 'user-1', 'native'), error => error.status === 403);
-    await send('turn-0001', 'user-1');
+    await send('turn-0001', 'user-1', 'native');
     await send('turn-0002', 'user-1');
     await send('turn-0003', 'user-2');
     await assert.rejects(send('turn-0004', 'user-2'), error => error.status === 429);
@@ -165,6 +164,37 @@ test('Go accepts only web turns, namespaces conversation IDs and stops at the gl
     assert.equal(sent[0].headers['x-opencode-session'], sent[1].headers['x-opencode-session']);
     assert.notEqual(sent[0].headers['x-opencode-session'], sent[2].headers['x-opencode-session']);
     assert.equal(sent[0].body.max_tokens, 1024);
+  } finally {
+    await mf.dispose();
+  }
+});
+
+test('with daily limits off nothing is rejected, and a conversation summary reaches the provider', async t => {
+  const sent = [];
+  const { mf, call } = await quotaFixture('unlimited-user');
+  try {
+    const env = {
+      ASSISTANT_ENABLED: 'true', ASSISTANT_ENDPOINT: 'https://opencode.ai/inference/go/openai/v1/chat/completions',
+      ASSISTANT_MODEL: 'm', ASSISTANT_PROVIDER_KEY: 'k', ASSISTANT_DATA_POLICY_VERSION: 'p',
+      ASSISTANT_TURN_CREDITS: '10', ASSISTANT_GLOBAL_DAILY_TURNS: '1', ASSISTANT_DAILY_LIMITS: 'off',
+      ASSISTANT_QUOTA: { idFromName: id => id, get: () => ({ fetch: async (_url, init) => call(JSON.parse(init.body)) }) },
+    };
+    t.mock.method(globalThis, 'fetch', async (_url, init) => {
+      sent.push(JSON.parse(init.body));
+      return Response.json({ choices: [{ message: { content: '{"text":"ok"}' } }] });
+    });
+    const send = (turnId, extra) => assistantTurn(new Request('https://docash.test/api/assistant/turn', {
+      method: 'POST',
+      body: JSON.stringify({ version: 1, turnId, conversationId: 'conversation-1', message: 'hola', context: [],
+        consent: { provider: 'm', dataPolicyVersion: 'p' }, ...extra }),
+    }), env, { id: 'user-1', kind: 'app' });
+    for (let i = 0; i < 15; i++) await send(`turn-${String(i).padStart(4, '0')}`, {});
+    await send('turn-summary', { summary: 'Ahorra para un viaje', context: Array.from({ length: 56 }, () => ({ role: 'user', content: 'x'.repeat(600) })) });
+    await send('turn-compact', { purpose: 'compact', summary: 'Antes' });
+    assert.equal(sent.length, 17);
+    assert.match(sent[15].messages[0].content, /Summary of earlier messages.*Ahorra para un viaje/);
+    assert.match(sent[16].messages[0].content, /You compress part of a chat.*"Antes"/s);
+    await assert.rejects(send('turn-context', { purpose: 'compact', context: [{ role: 'user', content: 'x' }] }), error => error.status === 400);
   } finally {
     await mf.dispose();
   }

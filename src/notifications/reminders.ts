@@ -1,32 +1,7 @@
 import notifee, { RepeatFrequency, TriggerType } from '@notifee/react-native';
+import { reminderChannel } from './channel';
 
 const REMINDER_ID = 'docash-daily-reminder';
-
-/** Programa (o reprograma) el recordatorio diario a la hora indicada. */
-export async function scheduleDailyReminder(
-  hour: number,
-  title: string,
-  body: string,
-): Promise<void> {
-  try {
-    await notifee.requestPermission();
-    const when = new Date();
-    when.setHours(hour, 0, 0, 0);
-    if (when.getTime() <= Date.now()) {
-      when.setDate(when.getDate() + 1);
-    }
-    await notifee.createTriggerNotification(
-      { id: REMINDER_ID, title, body },
-      {
-        type: TriggerType.TIMESTAMP,
-        timestamp: when.getTime(),
-        repeatFrequency: RepeatFrequency.DAILY,
-      },
-    );
-  } catch (error) {
-    console.error('[notifications] schedule failed', error);
-  }
-}
 
 export async function cancelDailyReminder(): Promise<void> {
   try {
@@ -52,7 +27,7 @@ export async function scheduleRecurringReminder(
 ): Promise<void> {
   try {
     await notifee.createTriggerNotification(
-      { id: `recurring-${ruleId}`, title, body },
+      { id: `recurring-${ruleId}`, title, body, android: await reminderChannel() },
       { type: TriggerType.TIMESTAMP, timestamp },
     );
   } catch (error) {
@@ -79,7 +54,7 @@ export async function scheduleWeeklySummary(hour: number, title: string, body: s
     when.setDate(when.getDate() + add);
     when.setHours(hour, 0, 0, 0);
     await notifee.createTriggerNotification(
-      { id: SUMMARY_ID, title, body },
+      { id: SUMMARY_ID, title, body, android: await reminderChannel() },
       { type: TriggerType.TIMESTAMP, timestamp: when.getTime(), repeatFrequency: RepeatFrequency.WEEKLY },
     );
   } catch (error) {
@@ -99,7 +74,7 @@ export async function cancelWeeklySummary(): Promise<void> {
 export async function notifyNow(id: string, title: string, body: string): Promise<void> {
   try {
     await notifee.requestPermission();
-    await notifee.displayNotification({ id, title, body });
+    await notifee.displayNotification({ id, title, body, android: await reminderChannel() });
   } catch (error) {
     console.error('[notifications] display failed', error);
   }

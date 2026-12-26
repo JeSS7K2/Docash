@@ -11,9 +11,11 @@
     "ASSISTANT_ENDPOINT": "https://opencode.ai/inference/go/openai/v1/chat/completions",
     "ASSISTANT_MODEL": "glm-5.3-flash",
     "ASSISTANT_PROVIDER_NAME": "OpenCode Go",
-    "ASSISTANT_DATA_POLICY_VERSION": "go-chat-vision-v2",
+    "ASSISTANT_DATA_POLICY_VERSION": "go-chat-persona-v3",
     "ASSISTANT_TURN_CREDITS": "10",
-    "ASSISTANT_GLOBAL_DAILY_TURNS": "40"
+    "ASSISTANT_GLOBAL_DAILY_TURNS": "40",
+    // "off": sin cuota diaria (los topes de arriba quedan para volver a activarlos).
+    "ASSISTANT_DAILY_LIMITS": "off"
   },
   "d1_databases": [
     // database_id lo da `npx wrangler d1 create docash` (no es un secreto).
@@ -21,7 +23,9 @@
   ],
   "durable_objects": { "bindings": [{ "name": "ASSISTANT_QUOTA", "class_name": "AssistantQuota" }] },
   "migrations": [{ "tag": "assistant-quota-v1", "new_sqlite_classes": ["AssistantQuota"] }],
-  "triggers": { "crons": ["17 4 * * *"] },
+  "triggers": { "crons": ["17 4 * * *", "*/5 * * * *"] },
   "observability": { "enabled": true }
-  // Secretos (npx wrangler secret put …): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SIGNING_KEY
+  // Secretos (npx wrangler secret put …): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SIGNING_KEY,
+  // VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY (node scripts/vapid.mjs).
+  // FCM_SERVICE_ACCOUNT: JSON de la cuenta de servicio de Firebase.
 }

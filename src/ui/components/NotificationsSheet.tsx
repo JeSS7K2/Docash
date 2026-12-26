@@ -1,5 +1,5 @@
-import React from 'react';
-import { Platform, TextInput } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, Platform, Pressable, TextInput } from 'react-native';
 import { Box, Text } from '@gluestack-ui/themed';
 import { useTranslation } from '../../i18n';
 import { useCloudText } from '../../i18n/cloud';
@@ -8,6 +8,11 @@ import { usePalette, useThemedStyles } from '../../theme';
 import SheetScaffold from './SheetScaffold';
 import { makeSheetUi } from './sheetUi.styles';
 import Toggle from './Toggle';
+import ReminderList from './ReminderList';
+import { useCloud } from '../../cloud/useCloud';
+import { readPersona } from '../../assistant/persona';
+import { isPlusActive, onRemindersChanged, readAgentMessage, readReminders, saveAgentMessage, saveReminders } from '../../notifications/agentReminders';
+import { exactAlarmsAllowed, openExactAlarmSettings, requestReminderPermission } from '../../notifications/reminderSync';
 
 interface NotificationsSheetProps {
   isOpen: boolean;
@@ -21,6 +26,32 @@ export default function NotificationsSheet({ isOpen, onClose, presentation = 'sh
   const { t } = useTranslation();
   const cloudText = useCloudText();
   const s = useSettings();
+  const profile = useCloud(state => state.email) ?? 'local';
+  const [reminders, setReminders] = useState(() => readReminders(profile));
+  const [agentMessage, setAgentMessage] = useState(() => readAgentMessage(profile)?.message ?? null);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const read = () => { setReminders(readReminders(profile)); setAgentMessage(readAgentMessage(profile)?.message ?? null); };
+    read();
+    return onRemindersChanged(read);
+  }, [profile, isOpen]);
+  const [exact, setExact] = useState(true);
+  useEffect(() => {
+    const check = () => { void exactAlarmsAllowed().then(setExact); };
+    check();
+    // Al volver de los ajustes del sistema.
+    const app = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    return () => app.remove();
+  }, [isOpen]);
+  const agent = isPlusActive(profile) ? readPersona(profile) : null;
+  const toggleDaily = async (value: boolean) => {
+    s.setReminderEnabled(value);
+    // En la web el permiso solo se puede pedir a raíz de un toque.
+    const granted = !value || await requestReminderPermission();
+    setBlocked(!granted);
+    // Vuelve a avisar del cambio: el permiso pudo llegar después.
+    if (value && granted) s.setReminderEnabled(true);
+  };
 
   return (
     <SheetScaffold
@@ -32,9 +63,11 @@ export default function NotificationsSheet({ isOpen, onClose, presentation = 'sh
       presentation={presentation}>
       <Box style={ui.body}>
         {Platform.OS === 'web' ? <Text style={ui.toggleLabel}>{cloudText('cloud.webNotifications')}</Text> : null}
+        {Platform.OS === 'web' ? <Text style={ui.toggleLabel}>{t('notif.webPush')}</Text> : null}
+        {blocked ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t('notif.blocked')}</Text> : null}
         <Box style={ui.toggleRow}>
           <Text style={ui.toggleLabel}>{t('notif.daily')}</Text>
-          <Toggle value={s.reminderEnabled} onValueChange={s.setReminderEnabled} />
+          <Toggle value={s.reminderEnabled} onValueChange={value => { void toggleDaily(value); }} />
         </Box>
         {s.reminderEnabled ? (
           <>
@@ -53,6 +86,20 @@ export default function NotificationsSheet({ isOpen, onClose, presentation = 'sh
             />
           </>
         ) : null}
+
+        {agent && (reminders.length || agentMessage) ? <Box>
+          <Text style={ui.section}>{t('notif.agentReminders', { name: agent.name })}</Text>
+          <ReminderList reminders={reminders} onDelete={index => saveReminders(profile, reminders.filter((_, i) => i !== index))}
+            agentMessage={agentMessage} onDeleteMessage={() => saveAgentMessage(profile, null)} />
+          <Text style={{ color: palette.muted }}>{t('notif.agentRemindersHint')}</Text>
+        </Box> : null}
+
+        {!exact && (s.reminderEnabled || reminders.length > 0) ? <Box>
+          <Text style={{ color: palette.muted }}>{t('notif.exact')}</Text>
+          <Pressable accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }} onPress={() => { void openExactAlarmSettings(); }}>
+            <Text style={{ color: palette.primary, fontWeight: '700' }}>{t('notif.exactAllow')}</Text>
+          </Pressable>
+        </Box> : null}
 
         <Box style={ui.toggleRow}>
           <Text style={ui.toggleLabel}>{t('notif.recurring')}</Text>

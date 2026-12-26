@@ -67,6 +67,10 @@ jest.mock('react-native-reanimated', () => {
     },
     withDelay: (_delay, value) => value,
     withSpring: value => value,
+    withRepeat: value => value,
+    withSequence: (...values) => values[values.length - 1],
+    cancelAnimation: () => {},
+    useReducedMotion: () => true,
     runOnJS: fn => fn,
   };
 });
@@ -81,12 +85,15 @@ jest.mock('@notifee/react-native', () => ({
     requestPermission: jest.fn(async () => ({ authorizationStatus: 1 })),
     getNotificationSettings: jest.fn(async () => ({ authorizationStatus: 1 })),
     getTriggerNotifications: jest.fn(async () => []),
+    getTriggerNotificationIds: jest.fn(async () => []),
     createChannel: jest.fn(async channel => channel.id),
     createTriggerNotification: jest.fn(async () => undefined),
     cancelTriggerNotification: jest.fn(async () => undefined),
     displayNotification: jest.fn(async () => undefined),
   },
   TriggerType: { TIMESTAMP: 0 },
+  AlarmType: { SET_AND_ALLOW_WHILE_IDLE: 1, SET_EXACT_AND_ALLOW_WHILE_IDLE: 3 },
+  AndroidNotificationSetting: { DISABLED: 0, ENABLED: 1 },
   RepeatFrequency: { DAILY: 1 },
   AndroidVisibility: { SECRET: -1, PRIVATE: 0, PUBLIC: 1 },
 }));
@@ -149,3 +156,14 @@ jest.mock('@shopify/react-native-skia', () => {
     vec: (x, y) => ({ x, y }),
   };
 });
+
+// Las pruebas no dependen del idioma del equipo que las ejecuta.
+jest.mock('./src/i18n/deviceLocale', () => ({ deviceLocale: () => 'en' }));
+
+// Firebase: sin nativo en Jest.
+jest.mock('@react-native-firebase/messaging', () => ({
+  getMessaging: jest.fn(() => ({})),
+  getToken: jest.fn(async () => 'token'),
+  onMessage: jest.fn(),
+  setBackgroundMessageHandler: jest.fn(),
+}));
