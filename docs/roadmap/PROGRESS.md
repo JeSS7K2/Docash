@@ -345,3 +345,7 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Páginas, pestañas, subpáginas de Ajustes y avatar usan la animación de React Native; el cierre de página usa `exiting` de Reanimated.
 - Reproducido y verificado en emulador (cuatro combinaciones de scroll y movimiento del dedo). Jest 581/581. Sin probar en teléfono físico ni en build de release.
 
+
+## 2026-12-26 · Plan de inteligencia del asistente
+
+Documentadas [AI-06 a AI-14](ASSISTANT_INTELLIGENCE.md) sobre 47a21cf. Solo planificación. Pendientes la reproducción con proveedor simulado, la evaluación de modelos y todas las fases de implementación. Sin cambios de configuración ni despliegue.

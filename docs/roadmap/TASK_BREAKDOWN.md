@@ -88,3 +88,7 @@ Secuencialidad de archivos: todos los cambios schema/migrations/backup se coordi
 | Movimientos recientes | Acción explícita | Consulta local; seleccionar movimiento elegible abre editor y confirmación |
 
 El texto libre no ejecuta escrituras financieras. Abrir un editor o vista reutiliza sus validaciones y confirmaciones.
+
+## AI-06 a AI-14 · Inteligencia compartida
+
+Ver [fichas, dependencias, pruebas y aceptación](ASSISTANT_INTELLIGENCE.md). Pendientes de asignación. Empezar por AI-06, reproducción y línea base.

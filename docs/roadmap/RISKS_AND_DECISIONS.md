@@ -186,3 +186,7 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 
 Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que envuelve una lista, o dentro de ella, cancela toques tras hacer scroll. Usar `Animated` de React Native en esos sitios. Revisar al actualizar React Native o Reanimated.
 
+
+## 2026-12-26 · Riesgos del plan AI-06 a AI-14
+
+Propuestas pendientes de validación en el [plan de inteligencia](ASSISTANT_INTELLIGENCE.md). Una respuesta sin datos puede dejar visible una tarjeta anterior. Vincular la activación a una revisión vigente. El consentimiento actual identifica el modelo exacto, así que cualquier cambio de destino exige verificarlo antes de enviar datos. Aislar memoria por perfil y evitar que los resúmenes recuperen preferencias borradas. Evaluar modelos con datos sintéticos y presupuesto limitado antes de elegir proveedor o plantear entrenamiento.
