@@ -130,26 +130,38 @@ function installIos() {
 }
 
 /**
- * iOS no encoge la página al abrir el teclado: la empuja entera hacia arriba. Se
- * ajusta la app al hueco visible para que la cabecera se quede en su sitio.
+ * Al abrir el teclado, iOS desplaza la pantalla entera hacia arriba. Se ajusta la
+ * app al hueco visible para que la cabecera se quede y el contenido se compacte.
  */
 function fitKeyboard() {
   const viewport = window.visualViewport;
   const root = document.getElementById('root');
   if (!viewport || !root) { return; }
+  // El alto sin teclado se recuerda: en iOS `innerHeight` puede encogerse con él.
+  let width = viewport.width;
+  let full = Math.max(window.innerHeight, viewport.height);
   const fit = () => {
     // Con zoom de dos dedos el hueco también cambia: eso no es el teclado.
-    const open = viewport.scale < 1.01 && window.innerHeight - viewport.height > 120;
+    if (viewport.scale >= 1.01) { return; }
+    if (viewport.width !== width) { width = viewport.width; full = 0; }
+    full = Math.max(full, viewport.height);
+    const open = full - viewport.height > 120;
     root.style.height = open ? `${viewport.height}px` : '';
+    root.style.top = open ? `${Math.max(0, viewport.pageTop)}px` : '';
     if (open) {
       document.documentElement.style.setProperty('--docash-safe-bottom', '0px');
-      window.scrollTo(0, 0);
     } else {
       document.documentElement.style.removeProperty('--docash-safe-bottom');
+      // Al cerrarse, iOS puede dejar la página desplazada.
+      if (window.scrollY) { window.scrollTo(0, 0); }
     }
   };
   viewport.addEventListener('resize', fit);
   viewport.addEventListener('scroll', fit);
+  // iOS a veces avisa antes de terminar de mover el teclado.
+  const later = () => setTimeout(fit, 350);
+  document.addEventListener('focusin', later);
+  document.addEventListener('focusout', later);
 }
 
 /**

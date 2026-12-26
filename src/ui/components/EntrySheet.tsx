@@ -132,6 +132,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
   const [noteFocused, setNoteFocused] = useState(false);
   // El teclado del sistema (nota, tasa) sustituye al propio mientras está abierto.
   const [systemKeyboard, setSystemKeyboard] = useState(false);
+  const [rateFocused, setRateFocused] = useState(false);
   // Captura FX (P2-03): divisa de captura (null = la de la cuenta), tasa manual
   // o cacheada, y el modelo en edición para el snapshot antes/después (D-05).
   const [fxCurrency, setFxCurrency] = useState<string | null>(null);
@@ -694,7 +695,8 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
 
   const footer = (
     <View style={styles.footer}>
-      {systemKeyboard ? null : <Numpad onKey={pressKey} decimalLabel={decimalSeparator} />}
+      {/* La PWA no avisa de su teclado: en iPhone se deduce del campo con foco. */}
+      {systemKeyboard || (IOS && (noteFocused || rateFocused)) ? null : <Numpad onKey={pressKey} decimalLabel={decimalSeparator} />}
       <Pressable
         testID="entry-submit"
         accessibilityRole="button"
@@ -796,6 +798,8 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
                 <Text style={styles.fxRateLabel}>{t('fx.rateLabel', { from: captureCurrency })}</Text>
                 <TextInput
                   testID="fx-rate"
+                  onFocus={() => setRateFocused(true)}
+                  onBlur={() => setRateFocused(false)}
                   style={styles.fxRateInput}
                   value={fxRateText}
                   onChangeText={text => { setFxRateText(text); setFxRateTouched(true); }}

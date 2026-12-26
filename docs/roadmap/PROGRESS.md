@@ -322,3 +322,11 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Botón de chat por encima de la barra flotante; la app se ajusta al hueco visible con el teclado abierto; franja opaca superior contra el difuminado de iOS 26+.
 - Onboarding rediseñado: logo, avatares y animaciones (se muestra una vez más a quien vio el anterior).
 - Onboarding comprobado en Edge sin interfaz. Los tres arreglos de iOS no están probados en un iPhone.
+
+## PWA en iPhone: cabecera, teclado y fecha (2026-12-26)
+
+- La franja superior cubre solo el área segura; antes tapaba 12 px de los botones de la cabecera.
+- El teclado se detecta contra el alto sin teclado (no `innerHeight`) y `#root` sigue la vista visible.
+- El campo de fecha ya no toma el foco al montarse en iOS (abría el calendario solo).
+- Al escribir la nota o la tasa se oculta el teclado numérico propio.
+- Verificado con Jest 581/581, tsc, eslint, build web y un iPhone simulado en Edge. Falta confirmarlo en un iPhone real.
