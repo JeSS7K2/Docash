@@ -4,7 +4,8 @@ export async function selectReceiptImage(): Promise<{ imageBase64: string; mimeT
   if (!browser.document || !browser.FileReader || !browser.Image) return null;
   const file = await new Promise<any>(resolve => {
     const input = browser.document.createElement('input');
-    input.type = 'file'; input.accept = 'image/*'; input.setAttribute('capture', 'environment');
+    // Sin `capture`, para que el teléfono ofrezca galería además de cámara. Con los tipos explícitos, iOS entrega las fotos HEIC como JPEG.
+    input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';
     input.hidden = true;
     const finish = (selected: unknown) => {
       input.remove();
