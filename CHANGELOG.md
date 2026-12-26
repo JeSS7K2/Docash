@@ -6,6 +6,17 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.5.2] - 2026-12-26
+
+### Cambiado
+- La burbuja del asistente sigue el dedo, se lanza con impulso y rebota contra el borde.
+- Android: las pestañas cambian con un fundido de Material 3.
+- iPhone (web): transiciones como las de iOS.
+
+### Corregido
+- Parpadeo al cambiar de pestaña.
+- iPhone (web): deslizar hacia atrás ya no hace nada en las pestañas.
+
 ## [1.5.1] - 2026-12-26
 
 ### Cambiado
