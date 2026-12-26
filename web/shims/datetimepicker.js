@@ -1,6 +1,9 @@
 import React from 'react';
 
 const pad = n => String(n).padStart(2, '0');
+// En iPhone, enfocar al montar abre el calendario solo, con la hoja aún entrando,
+// y descoloca la pantalla: allí se abre al tocar el campo.
+const autoFocus = () => !document.documentElement.classList.contains('ios');
 const toInput = date => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
 /** Selector de fecha del navegador. Conserva la hora del valor recibido. */
@@ -9,7 +12,7 @@ export default function DateTimePicker({ value, onChange, minimumDate, maximumDa
     <input
       type="date"
       className="docash-date"
-      autoFocus
+      autoFocus={autoFocus()}
       value={toInput(value)}
       min={minimumDate ? toInput(minimumDate) : undefined}
       max={maximumDate ? toInput(maximumDate) : undefined}
