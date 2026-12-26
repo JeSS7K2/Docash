@@ -201,3 +201,10 @@ Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que
 - No se muestran los ajustes de tipo de cambio automático del diseño: la app no convierte importes con ellos.
 - Las páginas completas abiertas desde Plan ocultan la navegación mediante `useFullPage`.
 - El widget de anotar rápido ya no muestra el saldo y el de racha ya no muestra los puntos de la semana, como en el diseño.
+
+## 2026-12-26: modelo de respaldo que entrena con los datos (decidido por el propietario)
+
+- Con el cupo de Go agotado (`GoUsageLimitError`), el chat, los recordatorios y los mensajes periódicos usan `ASSISTANT_FALLBACK_MODEL` (`iceman-contributor-free`). Ese modelo usa lo que recibe para mejorar y no tiene retención cero. Vacío desactiva el respaldo.
+- Solo para quien aceptó el aviso de entrenamiento (`consent.training`). Las apps sin actualizar siguen con el modelo principal. Los recibos no usan el respaldo.
+- El aviso y la política hablan de «un proveedor externo de IA», sin nombrar OpenCode Go.
+- Riesgos: gratis por tiempo limitado; revisar si la normativa de datos o las tiendas exigen identificar al proveedor.

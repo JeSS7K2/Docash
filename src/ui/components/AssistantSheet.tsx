@@ -222,7 +222,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     const controller = new AbortController(); requestRef.current = controller;
     try {
       const response = await sendAssistantTurn({ version: 1, turnId: `avatar-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`, conversationId, message: `Name: ${name}\nPersonality: ${description}`, context: [],
-        persona: { custom: description, name }, purpose: 'avatar', consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, consent);
+        persona: { custom: description, name }, purpose: 'avatar', consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion, training: true } }, controller.signal, consent);
       if (controller.signal.aborted) return;
       const spec = validateAvatarSpec(JSON.parse(String((response.result as { text?: unknown })?.text)));
       if (spec) selectPersona({ id: 'custom', name, description, avatar: spec });
@@ -270,7 +270,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     try {
       const response = await sendAssistantTurn({ version: 1, turnId: `compact-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`, conversationId,
         message: batch.transcript, context: [], purpose: 'compact', locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}),
-        consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, consent);
+        consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion, training: true } }, controller.signal, consent);
       // Otra conversación abierta aborta esta señal: el resumen no se mezcla.
       if (controller.signal.aborted) return;
       const summary: unknown = JSON.parse(String((response.result as { text?: unknown })?.text)).text;
@@ -329,7 +329,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     const context = contextFor(history, explicitMessage);
     append(userMessage);
     try {
-      const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId, conversationId, message: explicitMessage, context, locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}), consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion },
+      const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId, conversationId, message: explicitMessage, context, locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}), consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion, training: true },
         ...(persona ? { persona: personaRequest(persona) } : {}),
         ...(scheduling ? { purpose: 'schedule' as const, reminders: latestProposal ?? readReminders(consentProfile),
           agentMessage: latestProposal ? latestMessage : readAgentMessage(consentProfile)?.message ?? null } : {}) }, controller.signal, consent);
@@ -477,7 +477,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
 
   const consentScreen = cloudConfig ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
     <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.consentTitle')}</Text>
-    <Text style={{ color: palette.ink }}>{t('assistant.chatConsent', { provider: cloudConfig.provider })}</Text>
+    <Text style={{ color: palette.ink }}>{t('assistant.chatConsent')}</Text>
     <Text style={[styles.consentText, { color: palette.muted }]}>{t('assistant.consentDetail')}</Text>
     {textButton(t('assistant.privacy'), () => { void Linking.openURL(web ? t('assistant.privacyUrl') : `${CLOUD_ORIGIN}${t('assistant.privacyUrl')}`); })}
     {textButton(t('assistant.consentAccept'), () => decide('accepted'), true)}

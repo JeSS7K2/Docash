@@ -6,6 +6,12 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.5.1] - 2026-12-26
+
+### Cambiado
+- Si se agota el cupo del modelo principal, el asistente sigue respondiendo con un modelo de respaldo (no para recibos).
+- El aviso y la política de privacidad indican que un proveedor externo de IA puede usar los datos para entrenar. Se vuelve a pedir consentimiento.
+
 ## [1.5.0] - 2026-12-26
 
 ### Cambiado

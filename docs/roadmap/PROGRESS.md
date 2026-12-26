@@ -356,3 +356,8 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Importes: separador de millares siempre y símbolo de divisa completo (`US$` en español).
 - Verificado: TypeScript sin errores, ESLint sin errores, Jest 92 suites y 610 pruebas, y recorrido visual de la web en los dos estilos con datos de ejemplo.
 - Sin probar en teléfono físico. La verificación nativa en emulador se anota aparte.
+
+## Modelo de respaldo del asistente (2026-12-26)
+
+- Rama `feat/assistant-fallback`. `ASSISTANT_FALLBACK_MODEL`, nuevo consentimiento (`chat-training-v4`) y políticas en español e inglés.
+- Sin desplegar. Sin probar el modelo de respaldo con las instrucciones reales del asistente.

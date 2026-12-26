@@ -10,8 +10,10 @@
     "ASSISTANT_RECEIPTS_ENABLED": "true",
     "ASSISTANT_ENDPOINT": "https://opencode.ai/inference/go/openai/v1/chat/completions",
     "ASSISTANT_MODEL": "glm-5.3-flash",
-    "ASSISTANT_PROVIDER_NAME": "OpenCode Go",
-    "ASSISTANT_DATA_POLICY_VERSION": "go-chat-persona-v3",
+    // Responde el chat cuando se agota el cupo de Go. Entrena con lo que recibe; vacío lo desactiva.
+    "ASSISTANT_FALLBACK_MODEL": "iceman-contributor-free",
+    "ASSISTANT_PROVIDER_NAME": "external AI",
+    "ASSISTANT_DATA_POLICY_VERSION": "chat-training-v4",
     "ASSISTANT_TURN_CREDITS": "10",
     "ASSISTANT_GLOBAL_DAILY_TURNS": "40",
     // "off": sin cuota diaria (los topes de arriba quedan para volver a activarlos).

@@ -180,7 +180,7 @@ describe('AssistantSheet', () => {
     fireEvent.changeText(view.getByLabelText('assistant.input'), 'Hola');
     fireEvent.press(view.getByLabelText('assistant.cloudSend'));
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
-      message: 'Hola', context: [], consent: { provider: 'test-model', dataPolicyVersion: 'policy-2' },
+      message: 'Hola', context: [], consent: { provider: 'test-model', dataPolicyVersion: 'policy-2', training: true },
     }), expect.anything(), true);
     const signal = send.mock.calls[0][1];
     view.unmount();
