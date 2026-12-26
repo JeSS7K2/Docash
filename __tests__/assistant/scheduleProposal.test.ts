@@ -58,6 +58,15 @@ describe('groups that cannot share days and hours', () => {
       .toEqual([[25, 12, 5], [26, 0, 3], [26, 12, 5]]);
   });
 
+  it('covers each shift once across the year boundary, including the Tuesday closing', () => {
+    const plan = resolveSchedule(propose(), 'rev-1', [], null);
+    const dates = upcomingNotifications(plan?.reminders ?? [], new Date(2026, 11, 31, 12).getTime(), false, 7);
+    expect(dates.map(({ at }) => {
+      const date = new Date(at);
+      return [date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes()];
+    })).toEqual([2, 3, 4, 5, 6].map(day => [2027, 1, day, 0, 40]));
+  });
+
   it('applies the day offset and the delay in local calendar arithmetic', () => {
     // Domingo 23:30 con 45 minutos de demora: lunes 00:15.
     expect(shiftedSchedule([0], ['23:30'], 0, 45)).toEqual([{ days: [1], times: ['00:15'] }]);

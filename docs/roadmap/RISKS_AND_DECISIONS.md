@@ -190,3 +190,11 @@ Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que
 ## 2026-12-26 · Riesgos del plan AI-06 a AI-14
 
 Propuestas pendientes de validación en el [plan de inteligencia](ASSISTANT_INTELLIGENCE.md). Una respuesta sin datos puede dejar visible una tarjeta anterior. Vincular la activación a una revisión vigente. El consentimiento actual identifica el modelo exacto, así que cualquier cambio de destino exige verificarlo antes de enviar datos. Aislar memoria por perfil y evitar que los resúmenes recuperen preferencias borradas. Evaluar modelos con datos sintéticos y presupuesto limitado antes de elegir proveedor o plantear entrenamiento.
+
+## AI-07 a AI-09 · Revisión de propuestas y recuperación
+
+- El cliente solicita scheduleVersion 2. Cada turno identifica la copia concreta enviada con scheduleRevision y exige recibirla como baseRevision. Una respuesta sin contrato no da permiso para aplicar cambios. Publicar primero el Worker compatible con ambas versiones. Un cliente nuevo con Worker antiguo debe pedir aclaración o mostrar error sin activar nada.
+- Una propuesta no es un hecho confirmado. El texto generado se sustituye por un resumen local al proponer cambios. El modelo todavía puede interpretar mal el horario de origen. El usuario debe poder revisar los días efectivos y las próximas fechas. Las respuestas simuladas miden la aplicación, no la calidad del proveedor.
+- Los borradores solo viven en la sesión. Cambiar de chat, cerrar la hoja o reiniciar exige volver a proponer. La confirmación escribe avisos y mensaje periódico juntos en MMKV por perfil. Las dos claves v1 quedan de respaldo y se leen hasta la primera escritura v2. Volver a una app v1 puede mostrar el último estado v1. Para revertir el código de conversación, mantener el lector v2.
+- Calendario local. Una hora inexistente se omite, una repetida usa la primera ocurrencia. Las fechas son previsiones sujetas a permisos, condición de gastos y sincronización. El guardado local no certifica entrega. Android reintenta una vez las alarmas fallidas con el mismo identificador. La apertura y reanudación vuelven a intentar la sincronización.
+- Se mantienen proveedor, modelo, consentimiento, flags y dependencias. Verificar notificaciones físicas, flujo PWA con sesión y respuesta real del proveedor antes de ampliar el piloto.

@@ -65,6 +65,20 @@ it('rejects changes to a reviewed plan during the permission prompt', async () =
   expect(readReminders('mutated')).toEqual([]);
 });
 
+it('keeps ids aligned with the Worker when correcting after a removal', () => {
+  const { session } = setup('remove-edit');
+  const change = (revision: string, fields: object) => session.begin(revision).receive({
+    version: 2, kind: 'modify', baseRevision: revision, ...fields,
+  });
+  change('more', { add: [{ ...tip, label: 'Lunch', times: ['13:00'] }, { ...tip, label: 'Dinner', times: ['21:00'] }] });
+  expect(change('remove', { remove: ['r0'] })).toMatchObject({
+    reminders: [{ id: 'r0', label: 'Lunch' }, { id: 'r1', label: 'Dinner' }],
+  });
+  expect(change('time', { update: [{ id: 'r1', times: ['21:30'] }] })).toMatchObject({
+    reminders: [{ label: 'Lunch', times: ['13:00'] }, { label: 'Dinner', times: ['21:30'] }],
+  });
+});
+
 it('reads both legacy keys and keeps the periodic message when editing reminders', () => {
   const storage = new MMKV({ id: 'docash-assistant' });
   const stored = { message: { times: ['12:00'], days: [1], topic: 'Consejo' }, dataPolicyVersion: 'old' };

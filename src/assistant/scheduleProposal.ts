@@ -3,30 +3,46 @@
  * Sin dependencias. Todo lo inválido o incoherente devuelve `null`: se pide aclaración y nada cambia.
  */
 import {
-  MAX_REMINDERS, MAX_REMINDER_DELAY, MAX_REMINDER_LABEL, MAX_REMINDER_MESSAGES, MAX_REMINDER_TEXT, MAX_REMINDER_TIMES,
-  shiftedSchedule, validateAgentMessage, type AgentMessage, type Reminder,
+  MAX_REMINDERS,
+  MAX_REMINDER_DELAY,
+  MAX_REMINDER_LABEL,
+  MAX_REMINDER_MESSAGES,
+  MAX_REMINDER_TEXT,
+  MAX_REMINDER_TIMES,
+  shiftedSchedule,
+  validateAgentMessage,
+  type AgentMessage,
+  type Reminder,
 } from './reminderPlan';
 
 export type ScheduleResolution =
-  | { kind: 'question' | 'info' | 'cancel' }
-  | { kind: 'propose' | 'modify'; reminders: Reminder[]; agentMessage: AgentMessage | null };
+  | {kind: 'question' | 'info' | 'cancel'}
+  | {kind: 'propose' | 'modify'; reminders: Reminder[]; agentMessage: AgentMessage | null};
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const UPDATE_FIELDS = ['label', 'days', 'times', 'condition', 'messages', 'dayOffset', 'delayMinutes'];
-const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
 const isDay = (day: unknown): day is number => Number.isInteger(day) && (day as number) >= 0 && (day as number) <= 6;
 const isTime = (time: unknown): time is string => typeof time === 'string' && TIME.test(time);
 const isCondition = (value: unknown): value is Reminder['condition'] => value === 'always' || value === 'no_expense';
 const isOffset = (value: unknown): value is 0 | 1 => value === 0 || value === 1;
-const isTalk = (kind: unknown): kind is 'question' | 'info' | 'cancel' => kind === 'question' || kind === 'info' || kind === 'cancel';
+const isTalk = (kind: unknown): kind is 'question' | 'info' | 'cancel' =>
+  kind === 'question' || kind === 'info' || kind === 'cancel';
 const isPlan = (kind: unknown): kind is 'propose' | 'modify' => kind === 'propose' || kind === 'modify';
 
 /** Cualquier cosa inválida llega aquí: es preferible pedir aclaración a activar otra cosa. */
-const fail = (): never => { throw new Error('invalid_schedule'); };
+const fail = (): never => {
+  throw new Error('invalid_schedule');
+};
 
 function items(value: unknown): Record<string, unknown>[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value) || !value.every(isObject)) return fail();
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value) || !value.every(isObject)) {
+    return fail();
+  }
   return value;
 }
 
@@ -36,33 +52,73 @@ function items(value: unknown): Record<string, unknown>[] {
  * de aviso que ya están guardados, con desplazamiento 0 salvo que se indique.
  */
 function expand(item: Record<string, unknown>, base: Reminder | null): Array<Omit<Reminder, 'id'>> {
-  if (Object.keys(item).some(key => !(base && key === 'id') && !UPDATE_FIELDS.includes(key)) ||
-      Object.values(item).includes(null)) return fail();
+  if (
+    Object.keys(item).some(key => !(base && key === 'id') && !UPDATE_FIELDS.includes(key)) ||
+    Object.values(item).includes(null)
+  ) {
+    return fail();
+  }
   const days: unknown = item.days ?? base?.days;
   const times: unknown = item.times ?? base?.times;
   const messages: unknown = item.messages ?? base?.messages;
   const condition: unknown = item.condition ?? base?.condition ?? 'always';
   const dayOffset: unknown = item.dayOffset ?? 0;
   const delayMinutes: unknown = item.delayMinutes ?? 0;
-  if (!Array.isArray(days) || !days.length || !days.every(isDay)) return fail();
-  if (!Array.isArray(times) || !times.length || times.length > MAX_REMINDER_TIMES || !times.every(isTime)) return fail();
-  if (!isCondition(condition)) return fail();
-  if (!Array.isArray(messages) || !messages.length || messages.length > MAX_REMINDER_MESSAGES || !messages.every(text => typeof text === 'string')) return fail();
-  if (!isOffset(dayOffset) || typeof delayMinutes !== 'number' || !Number.isInteger(delayMinutes) || delayMinutes < 0 || delayMinutes > MAX_REMINDER_DELAY) return fail();
-  if (item.label !== undefined && (typeof item.label !== 'string' || item.label.trim().length > MAX_REMINDER_LABEL)) return fail();
+  if (!Array.isArray(days) || !days.length || !days.every(isDay)) {
+    return fail();
+  }
+  if (!Array.isArray(times) || !times.length || times.length > MAX_REMINDER_TIMES || !times.every(isTime)) {
+    return fail();
+  }
+  if (!isCondition(condition)) {
+    return fail();
+  }
+  if (
+    !Array.isArray(messages) ||
+    !messages.length ||
+    messages.length > MAX_REMINDER_MESSAGES ||
+    !messages.every(text => typeof text === 'string')
+  ) {
+    return fail();
+  }
+  if (
+    !isOffset(dayOffset) ||
+    typeof delayMinutes !== 'number' ||
+    !Number.isInteger(delayMinutes) ||
+    delayMinutes < 0 ||
+    delayMinutes > MAX_REMINDER_DELAY
+  ) {
+    return fail();
+  }
+  if (item.label !== undefined && (typeof item.label !== 'string' || item.label.trim().length > MAX_REMINDER_LABEL)) {
+    return fail();
+  }
   const texts = (messages as string[]).map(text => text.trim().slice(0, MAX_REMINDER_TEXT)).filter(Boolean);
-  if (texts.length !== messages.length || messages.some(text => text.trim().length > MAX_REMINDER_TEXT)) return fail();
+  if (texts.length !== messages.length || messages.some(text => text.trim().length > MAX_REMINDER_TEXT)) {
+    return fail();
+  }
   // Una hora explícita no suma minutos ni días por defecto: solo los que se pidieron.
   const label = item.label === undefined ? base?.label ?? '' : item.label.trim().slice(0, MAX_REMINDER_LABEL);
-  return shiftedSchedule([...new Set(days)], [...new Set(times as string[])].sort(), dayOffset, delayMinutes)
-    .map(group => ({ label: label || group.times.join(', '), condition, messages: texts, ...group }));
+  return shiftedSchedule([...new Set(days)], [...new Set(times as string[])].sort(), dayOffset, delayMinutes).map(
+    group => ({label: label || group.times.join(', '), condition, messages: texts, ...group}),
+  );
 }
 
 /** Sin perder nada: si el validador descartó alguna hora o día, no vale. */
 function strictAgentMessage(value: unknown): AgentMessage {
-  if (!isObject(value) || !Array.isArray(value.times) || !Array.isArray(value.days)) return fail();
+  if (!isObject(value) || !Array.isArray(value.times) || !Array.isArray(value.days)) {
+    return fail();
+  }
   const message = validateAgentMessage(value);
-  if (!message || typeof value.topic !== 'string' || message.topic !== value.topic.trim() || message.times.length !== new Set(value.times).size || message.days.length !== new Set(value.days).size) return fail();
+  if (
+    !message ||
+    typeof value.topic !== 'string' ||
+    message.topic !== value.topic.trim() ||
+    message.times.length !== new Set(value.times).size ||
+    message.days.length !== new Set(value.days).size
+  ) {
+    return fail();
+  }
   return message;
 }
 
@@ -71,59 +127,128 @@ function strictAgentMessage(value: unknown): AgentMessage {
  * recibió la IA: una respuesta de otra revisión se descarta. Omitir `agentMessage` lo conserva
  * y `null` lo retira. Devuelve `null` si hay que pedir aclaración; aquí no se guarda nada.
  */
-export function resolveSchedule(value: unknown, revision: string, reminders: Reminder[], agentMessage: AgentMessage | null): ScheduleResolution | null {
+export function resolveSchedule(
+  value: unknown,
+  revision: string,
+  reminders: Reminder[],
+  agentMessage: AgentMessage | null,
+): ScheduleResolution | null {
   try {
-    if (!revision || !isObject(value) || Object.keys(value).some(key => !['version', 'baseRevision', 'kind', 'add', 'update', 'remove', 'agentMessage'].includes(key)) || value.version !== 2 || typeof value.baseRevision !== 'string' || value.baseRevision !== revision) return fail();
-    const adds = items(value.add), updates = items(value.update);
+    if (
+      !revision ||
+      !isObject(value) ||
+      Object.keys(value).some(
+        key => !['version', 'baseRevision', 'kind', 'add', 'update', 'remove', 'agentMessage'].includes(key),
+      ) ||
+      value.version !== 2 ||
+      typeof value.baseRevision !== 'string' ||
+      value.baseRevision !== revision
+    ) {
+      return fail();
+    }
+    const adds = items(value.add),
+      updates = items(value.update);
     const removes: unknown = value.remove === undefined ? [] : value.remove;
-    if (!Array.isArray(removes) || !removes.every(id => typeof id === 'string')) return fail();
-    const { kind } = value;
+    if (!Array.isArray(removes) || !removes.every(id => typeof id === 'string')) {
+      return fail();
+    }
+    const {kind} = value;
     if (isTalk(kind)) {
       // Preguntar, informar o cancelar no cambia nada: traer cambios sería incoherente.
-      if (adds.length || updates.length || removes.length || value.agentMessage !== undefined) return fail();
-      return { kind };
+      if (adds.length || updates.length || removes.length || value.agentMessage !== undefined) {
+        return fail();
+      }
+      return {kind};
     }
-    if (!isPlan(kind)) return fail();
-    if (kind === 'propose' && (reminders.length || (!adds.length && !value.agentMessage) || updates.length || removes.length)) return fail();
-    if (kind === 'modify' && !adds.length && !updates.length && !removes.length && value.agentMessage === undefined) return fail();
-    const message = value.agentMessage === undefined ? agentMessage : value.agentMessage === null ? null : strictAgentMessage(value.agentMessage);
+    if (!isPlan(kind)) {
+      return fail();
+    }
+    if (
+      kind === 'propose' &&
+      (reminders.length || (!adds.length && !value.agentMessage) || updates.length || removes.length)
+    ) {
+      return fail();
+    }
+    if (kind === 'modify' && !adds.length && !updates.length && !removes.length && value.agentMessage === undefined) {
+      return fail();
+    }
+    const message =
+      value.agentMessage === undefined
+        ? agentMessage
+        : value.agentMessage === null
+        ? null
+        : strictAgentMessage(value.agentMessage);
     const used = new Set(kind === 'modify' ? reminders.map(reminder => reminder.id) : []);
-    const nextId = (): string => { let n = 0; while (used.has(`r${n}`)) { n++; } used.add(`r${n}`); return `r${n}`; };
-    const addAll = (list: Record<string, unknown>[]): Reminder[] => list.flatMap(item => expand(item, null).map(group => ({ ...group, id: nextId() })));
+    const nextId = (): string => {
+      let n = 0;
+      while (used.has(`r${n}`)) {
+        n++;
+      }
+      used.add(`r${n}`);
+      return `r${n}`;
+    };
+    const addAll = (list: Record<string, unknown>[]): Reminder[] =>
+      list.flatMap(item => expand(item, null).map(group => ({...group, id: nextId()})));
     const result: Reminder[] = [];
-    if (kind === 'propose') result.push(...addAll(adds));
-    else {
+    if (kind === 'propose') {
+      result.push(...addAll(adds));
+    } else {
       const byId = new Map(reminders.map(reminder => [reminder.id, reminder]));
       const removed = new Set(removes);
       const touched = new Set<string>();
       // Solo valen cambios sobre avisos de este plan: lo demás es de otra revisión o inventado.
-      for (const id of removed) if (!byId.has(id)) return fail();
+      for (const id of removed) {
+        if (!byId.has(id)) {
+          return fail();
+        }
+      }
       for (const item of updates) {
-        const { id } = item;
-        if (typeof id !== 'string' || !byId.has(id) || removed.has(id) || touched.has(id) || !UPDATE_FIELDS.some(field => item[field] !== undefined)) return fail();
+        const {id} = item;
+        if (
+          typeof id !== 'string' ||
+          !byId.has(id) ||
+          removed.has(id) ||
+          touched.has(id) ||
+          !UPDATE_FIELDS.some(field => item[field] !== undefined)
+        ) {
+          return fail();
+        }
         touched.add(id);
       }
       const extra: Reminder[] = [];
       for (const reminder of reminders) {
-        if (removed.has(reminder.id)) continue;
+        if (removed.has(reminder.id)) {
+          continue;
+        }
         const update = updates.find(item => item.id === reminder.id);
-        if (!update) { result.push(reminder); continue; }
+        if (!update) {
+          result.push(reminder);
+          continue;
+        }
         // Si el cambio separa el aviso en varios grupos, el primero conserva su identificador.
         const [first, ...rest] = expand(update, reminder);
-        result.push({ ...first, id: reminder.id });
-        extra.push(...rest.map(group => ({ ...group, id: nextId() })));
+        result.push({...first, id: reminder.id});
+        extra.push(...rest.map(group => ({...group, id: nextId()})));
       }
       result.push(...extra, ...addAll(adds));
     }
     // Ni avisos duplicados ni más de lo que cabe: se bloquea y se propone otra cosa.
     const slots = new Set<string>();
-    for (const reminder of result) for (const day of reminder.days) for (const time of reminder.times) {
-      const slot = `${day} ${time}`;
-      if (slots.has(slot)) return fail();
-      slots.add(slot);
+    for (const reminder of result) {
+      for (const day of reminder.days) {
+        for (const time of reminder.times) {
+          const slot = `${day} ${time}`;
+          if (slots.has(slot)) {
+            return fail();
+          }
+          slots.add(slot);
+        }
+      }
     }
-    if (result.length > MAX_REMINDERS) return fail();
-    return { kind, reminders: result, agentMessage: message };
+    if (result.length > MAX_REMINDERS) {
+      return fail();
+    }
+    return {kind, reminders: result, agentMessage: message};
   } catch {
     return null;
   }
