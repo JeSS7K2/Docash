@@ -1,5 +1,7 @@
-import React, { useEffect, useRef } from 'react';
-import { BackHandler, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  Animated as NativeAnimated, BackHandler, Easing, Platform, ScrollView, useWindowDimensions, View,
+} from 'react-native';
 import {
   Actionsheet,
   ActionsheetBackdrop,
@@ -10,11 +12,7 @@ import {
   Box,
   Text,
 } from '@gluestack-ui/themed';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { FadeOutDown, FadeOutRight, SlideOutDown, useReducedMotion } from 'react-native-reanimated';
 import { IOS, usePalette, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../i18n';
 import TopBar, { type TopBarAction } from './TopBar';
@@ -45,8 +43,31 @@ interface SheetScaffoldProps {
   stickToEnd?: boolean;
   /** Solo `page` en la web de iPhone: sube desde abajo sobre Inicio, que sigue detrás. */
   cover?: boolean;
+  /** Solo `page`: al cambiar, el contenido entra animado y empieza arriba. */
+  contentKey?: string;
   /** Solo `page`: capa sobre toda la página, p. ej. un panel lateral. */
   overlay?: React.ReactNode;
+}
+
+/** Valor de 0 a 1 que vuelve a empezar cuando cambia `trigger`; sin animar, vale 1. */
+function useEntrance(animate: boolean, trigger: unknown): NativeAnimated.Value {
+  const value = useRef(new NativeAnimated.Value(1)).current;
+  useLayoutEffect(() => {
+    if (!animate) {
+      value.setValue(1);
+      return;
+    }
+    value.setValue(0);
+    const animation = NativeAnimated.timing(value, {
+      toValue: 1, duration: 320, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: Platform.OS !== 'web',
+    });
+    // Empieza con la pantalla ya montada: antes, los primeros cuadros se perdían.
+    const frame = requestAnimationFrame(() => animation.start());
+    return () => { cancelAnimationFrame(frame); animation.stop(); };
+    // `animate` acompaña a la apertura; solo `trigger` debe repetir la entrada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trigger]);
+  return value;
 }
 
 /**
@@ -71,12 +92,12 @@ export default function SheetScaffold({
   stickToEnd = false,
   overlay,
   cover = false,
+  contentKey,
 }: SheetScaffoldProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t } = useTranslation();
 
-  const pageProgress = useSharedValue(0);
   const window = useWindowDimensions();
   const pageScrollRef = useRef<ScrollView>(null);
   const pageRef = useRef<View>(null);
@@ -88,16 +109,6 @@ export default function SheetScaffold({
       pageScrollRef.current?.scrollToEnd({ animated: false });
     }
   };
-
-  useEffect(() => {
-    if (presentation === 'page' && isOpen) {
-      pageProgress.value = 0;
-      pageProgress.value = withTiming(1, { duration: 260 });
-    } else if (!isOpen) {
-      // Si no, al reabrir se ve un fotograma ya abierta antes de entrar.
-      pageProgress.value = 0;
-    }
-  }, [isOpen, pageProgress, presentation]);
 
   useEffect(() => {
     // En Android la hoja ya atiende el botón atrás; en la web, no.
@@ -112,19 +123,26 @@ export default function SheetScaffold({
     return () => subscription.remove();
   }, [isOpen, onClose, presentation]);
 
-  // iPhone: las páginas entran desde la derecha y las de cerrar, desde abajo.
-  const fromRight = IOS && pageHeaderMode === 'back';
+  // Las páginas de volver entran desde la derecha; las de cerrar, desde abajo.
+  const fromRight = pageHeaderMode === 'back';
   // En la web de iPhone anima el CSS (web/public/app.css): va en la GPU y no pierde
   // cuadros mientras se monta la pantalla.
   const cssMotion = IOS && Platform.OS === 'web';
   const cssProps = { dataSet: cover ? { cover: 'true' } : { enter: 'true' } } as object;
-  const pageAnim = useAnimatedStyle(() => {
-    const left = 1 - pageProgress.value;
-    return {
-      opacity: IOS ? 1 : pageProgress.value,
-      transform: fromRight ? [{ translateX: left * window.width }] : [{ translateY: left * (IOS ? window.height : 16) }],
-    };
-  }, [fromRight, window.width, window.height]);
+  const reduced = useReducedMotion();
+  const page = presentation === 'page' && isOpen;
+  const enter = useEntrance(page && !cssMotion && !reduced, page);
+  const swap = useEntrance(page && !reduced, contentKey);
+  // Animación de React Native y no de Reanimated: en Android, una vista de Reanimated
+  // alrededor de la lista cancelaba los toques después de hacer scroll.
+  const slide = (value: NativeAnimated.Value, distance: number) =>
+    value.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] });
+  const enterStyle = {
+    opacity: enter,
+    transform: fromRight ? [{ translateX: slide(enter, 56) }] : [{ translateY: slide(enter, window.height * 0.18) }],
+  };
+  const exit = reduced ? undefined
+    : fromRight ? FadeOutRight.duration(200) : cover ? SlideOutDown.duration(280) : FadeOutDown.duration(220);
 
   if (presentation !== 'sheet' && !isOpen) {
     return null;
@@ -146,13 +164,8 @@ export default function SheetScaffold({
   }
 
   if (presentation === 'page') {
-    const PageView = cssMotion ? View : Animated.View;
-    return (
-      <PageView
-        ref={pageRef as never}
-        {...(cssMotion ? cssProps : {})}
-        style={[styles.page, cssMotion ? null : pageAnim, { backgroundColor: palette.paper }]}
-      >
+    const content = (
+      <>
         <TopBar
           title={title}
           navigation={{
@@ -164,19 +177,38 @@ export default function SheetScaffold({
           actions={headerActions}
         />
         {fixedContent}
-        <ScrollView
-          ref={pageScrollRef}
-          // Siempre conectados: en la web no se observa un manejador añadido tras el montaje.
-          onContentSizeChange={followEnd}
-          onLayout={followEnd}
-          testID={scrollTestID}
-          contentContainerStyle={styles.pageScroll}
-          keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
+        <NativeAnimated.View
+          style={[styles.pageBody, { opacity: swap, transform: [{ translateX: slide(swap, 32) }] }]}>
+          <ScrollView
+            key={contentKey}
+            ref={pageScrollRef}
+            // Siempre conectados: en la web no se observa un manejador añadido tras el montaje.
+            onContentSizeChange={followEnd}
+            onLayout={followEnd}
+            testID={scrollTestID}
+            contentContainerStyle={styles.pageScroll}
+            keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        </NativeAnimated.View>
         {footer}
         {overlay}
-      </PageView>
+      </>
+    );
+    if (cssMotion) {
+      return (
+        <View ref={pageRef} {...cssProps} style={[styles.page, { backgroundColor: palette.paper }]}>
+          {content}
+        </View>
+      );
+    }
+    // `exiting` anima cualquier cierre: la X, guardar o volver atrás.
+    return (
+      <Animated.View style={styles.page} exiting={exit}>
+        <NativeAnimated.View style={[styles.page, enterStyle, { backgroundColor: palette.paper }]}>
+          {content}
+        </NativeAnimated.View>
+      </Animated.View>
     );
   }
 
