@@ -2,9 +2,7 @@ appId: com.docash.e2e
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible: 'Current balance'
-    timeout: 60000
+- runFlow: subflows/first-run.yaml
 - assertVisible: 'Add transaction'
 - tapOn:
     id: tab-plan

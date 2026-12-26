@@ -72,11 +72,29 @@ describe('AnalyticsSheet', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('analytics-income')).toBeTruthy());
-    expect(screen.getByText('$20.00')).toBeTruthy();
-    expect(screen.getAllByText('$5.00').length).toBeGreaterThan(0);
+    // Ahorro en grande; entradas y salidas sin repetir la divisa.
+    expect(screen.getByTestId('analytics-saved').props.children).toBe('$15.00');
+    expect(screen.getByText('+20.00')).toBeTruthy();
+    expect(screen.getAllByText('−5.00').length).toBeGreaterThan(0);
     expect(screen.getByTestId('analytics-net')).toBeTruthy();
     // Tasa de ahorro: (2000-500)/2000 = 75%.
     expect(screen.getByText('75%')).toBeTruthy();
+  });
+
+  it('compares against the previous period and blocks the future', async () => {
+    const lastMonth = new Date();
+    lastMonth.setDate(1);
+    lastMonth.setMonth(lastMonth.getMonth() - 1);
+    for (const [amountCents, occurredOn] of [[1000, lastMonth.getTime()], [1500, Date.now()]]) {
+      await createTransaction(db, { accountId: 'acc_cash', categoryId: 'cat_food', kind: 'expense', amountCents, occurredOn });
+    }
+    const screen = render(<AnalyticsSheet db={db} visible onClose={jest.fn<() => void>()} accountId="acc_cash" />);
+
+    const change = await screen.findByTestId('analytics-expense-change');
+    expect(change.props.accessibilityLabel).toBe('Expenses: +50%. Previous period: $10.00');
+    expect(screen.getByTestId('analytics-income-change').props.accessibilityLabel).toContain('Income: —');
+    expect(screen.getByText('You overspent by')).toBeTruthy();
+    expect(screen.getByTestId('analytics-next').props.accessibilityState).toMatchObject({ disabled: true });
   });
 
   it('renders an accessible legend with share of expenses', async () => {

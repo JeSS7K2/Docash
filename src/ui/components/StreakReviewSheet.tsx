@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { ArrowDown, ArrowUp, Check, Plus } from 'react-native-feather';
 import type { Database } from '@nozbe/watermelondb';
 import type Transaction from '../../db/models/Transaction';
 import type Category from '../../db/models/Category';
 import { getStreakState, getTodayTransactions, confirmToday, StreakError, type StreakState } from '../../db/streaks';
 import { useMoney } from '../../state/useMoney';
 import { useSettings } from '../../state/useSettings';
-import { useTranslation, type TranslationKey } from '../../i18n';
+import { intlLocale, useTranslation } from '../../i18n';
 import { usePalette, useThemedStyles } from '../../theme';
 import { reconcileStreakReminder } from '../../notifications/streakReminders';
+import { categoryLabel } from '../categoryLabel';
+import { CategoryIcon, MaterialIcon } from '../icons';
 import { useToast } from '../Toast';
+import { Body, Button, Card, Footer, Stat } from './kit';
+import { Group } from './SettingsSheet.parts';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './StreakReviewSheet.styles';
 
@@ -22,6 +25,13 @@ interface StreakReviewSheetProps {
   onEditMovement: (id: string) => void;
   onChanged: () => void;
   presentation?: 'sheet' | 'page';
+}
+
+/** «Viernes, 25 de diciembre» a partir de la fecha local `AAAA-MM-DD`. */
+function longDate(localDate: string, locale: string): string {
+  const [year, month, day] = localDate.split('-').map(Number);
+  const value = new Date(year, month - 1, day).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 export default function StreakReviewSheet({
@@ -89,18 +99,33 @@ export default function StreakReviewSheet({
     }
   };
 
-  const categoryName = (id?: string) => {
-    const category = categories.find(item => item.id === id);
-    if (!category) { return t('entry.selectCategory'); }
-    const key = `category.${category.id}` as TranslationKey;
-    const translated = t(key);
-    return translated === key ? category.name : translated;
-  };
   const income = transactions.filter(item => item.kind === 'income').reduce((sum, item) => sum + item.amountCents, 0);
   const expenses = transactions.filter(item => item.kind === 'expense').reduce((sum, item) => sum + item.amountCents, 0);
   const confirmed = state?.summary.todayConfirmed;
   const todayReview = state?.reviews.find(review => review.localDate === state.currentDate);
   const newSinceReview = Boolean(confirmed && todayReview && transactions.some(item => item.updatedAt > todayReview.confirmedAtUtc));
+
+  const row = (transaction: Transaction) => {
+    const incomeRow = transaction.kind === 'income';
+    const category = categories.find(item => item.id === transaction.categoryId);
+    const title = category ? categoryLabel(category, t) : t('entry.selectCategory');
+    const amount = `${incomeRow ? '+' : '−'}${money(transaction.amountCents)}`;
+    const color = incomeRow ? palette.income : palette.expense;
+    return (
+      <Pressable key={transaction.id} accessibilityRole="button"
+        accessibilityLabel={[title, transaction.note, amount].filter(Boolean).join(', ')}
+        style={styles.row} onPress={() => onEditMovement(transaction.id)}>
+        <View style={[styles.tile, { backgroundColor: incomeRow ? palette.incomeSoft : palette.expenseSoft }]}>
+          <CategoryIcon id={category?.id} icon={category?.icon} color={color} size={20} />
+        </View>
+        <View style={styles.copy}>
+          <Text style={styles.title} numberOfLines={1}>{title}</Text>
+          {transaction.note ? <Text style={styles.meta} numberOfLines={1}>{transaction.note}</Text> : null}
+        </View>
+        <Text style={[styles.amount, { color }]}>{amount}</Text>
+      </Pressable>
+    );
+  };
 
   return (
     <SheetScaffold
@@ -111,63 +136,43 @@ export default function StreakReviewSheet({
       accentSoft={palette.primarySoft}
       presentation={presentation}
       pageHeaderMode="close"
-      showSheetTitle={presentation === 'page'}>
-      <View style={styles.body}>
+      footer={
+        <Footer>
+          {confirmed ? null : <Text style={styles.question}>{t('streak.reviewQuestion')}</Text>}
+          <Button testID="streak-add-movement" kind="soft" label={t('streak.addMovement')} onPress={onAddMovement} />
+          {confirmed ? null : (
+            <Button testID="streak-confirm" disabled={saving} onPress={() => { void confirm(); }}
+              label={transactions.length ? t('streak.reviewed') : t('streak.noMovements')} />
+          )}
+        </Footer>
+      }>
+      <Body style={styles.body}>
         {state?.clockRewound ? <Text style={styles.warning}>{t('streak.clockWarning')}</Text> : null}
-        <Text style={styles.date}>{state?.currentDate ?? t('streak.today')}</Text>
+        <Text style={styles.date}>{state ? longDate(state.currentDate, intlLocale(locale)) : t('streak.today')}</Text>
         {transactions.length ? (
           <>
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryCard}>
-                <ArrowDown width={20} height={20} color={palette.income} />
-                <Text style={styles.summaryText}>{`${t('streak.income')}: ${money(income)}`}</Text>
-              </View>
-              <View style={styles.summaryCard}>
-                <ArrowUp width={20} height={20} color={palette.expense} />
-                <Text style={styles.summaryText}>{`${t('streak.expenses')}: ${money(expenses)}`}</Text>
-              </View>
+            <View style={styles.stats}>
+              <Stat value={money(income)} label={t('streak.income')} color={palette.income} />
+              <Stat value={money(expenses)} label={t('streak.expenses')} color={palette.expense} />
             </View>
-            {transactions.map(transaction => (
-              <Pressable key={transaction.id} accessibilityRole="button" style={styles.transactionRow} onPress={() => onEditMovement(transaction.id)}>
-                {transaction.kind === 'income' ? <ArrowDown width={20} height={20} color={palette.income} /> : <ArrowUp width={20} height={20} color={palette.expense} />}
-                <View style={styles.transactionCopy}>
-                  <Text style={styles.transactionTitle}>{categoryName(transaction.categoryId)}</Text>
-                  <Text style={styles.transactionMeta}>{transaction.note || t('streak.today')}</Text>
-                </View>
-                <Text style={[styles.transactionAmount, { color: transaction.kind === 'income' ? palette.income : palette.expense }]}>
-                  {`${transaction.kind === 'income' ? '+' : '−'}${money(transaction.amountCents)}`}
-                </Text>
-              </Pressable>
-            ))}
+            <Group>{transactions.map(row)}</Group>
           </>
         ) : (
-          <View style={styles.emptyCard}>
-            <Check width={28} height={28} color={palette.primary} />
-            <Text style={styles.emptyTitle}>{t('streak.noMovementsHint')}</Text>
-          </View>
+          <Card style={styles.empty}>
+            <MaterialIcon name="check" color={palette.primary} size={28} />
+            <Text style={styles.emptyText}>{t('streak.noMovementsHint')}</Text>
+          </Card>
         )}
-
         {confirmed ? (
           <>
             <View style={styles.confirmedCard}>
-              <Check width={22} height={22} color={palette.income} />
+              <MaterialIcon name="check" color={palette.income} size={22} />
               <Text style={styles.confirmedText}>{t('streak.todayDone')}</Text>
             </View>
             {newSinceReview ? <Text style={styles.newSinceReview}>{t('streak.newSinceReview')}</Text> : null}
           </>
-        ) : (
-          <Text style={styles.question}>{t('streak.reviewQuestion')}</Text>
-        )}
-        <Pressable accessibilityRole="button" style={styles.addMovement} onPress={onAddMovement}>
-          <Plus width={20} height={20} color={palette.primary} />
-          <Text style={styles.addMovementText}>{t('streak.addMovement')}</Text>
-        </Pressable>
-        {confirmed ? null : (
-          <Pressable accessibilityRole="button" disabled={saving} style={[styles.confirmButton, saving && styles.disabled]} onPress={confirm}>
-            <Text style={styles.confirmButtonText}>{transactions.length ? t('streak.reviewed') : t('streak.noMovements')}</Text>
-          </Pressable>
-        )}
-      </View>
+        ) : null}
+      </Body>
     </SheetScaffold>
   );
 }

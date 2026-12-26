@@ -39,12 +39,13 @@ describe('BudgetsSheet scope (P2-05 · D-11)', () => {
     await waitFor(() => expect(view.getByTestId('budget-row-cat_food-all')).toBeTruthy());
     await waitFor(() => expect(view.getByTestId(`budget-row-cat_food-${eur.id}`)).toBeTruthy());
     // Cada fila en su divisa contable; sin sumas entre divisas.
-    expect(view.getByText('$20.00 / $200.00')).toBeTruthy();
-    expect(view.getByText('€25.00 / €80.00')).toBeTruthy();
+    expect(view.getByText('20.00 of 200.00')).toBeTruthy();
+    expect(view.getByText('25.00 of 80.00')).toBeTruthy();
     expect(view.getByText('All accounts · USD')).toBeTruthy();
     expect(view.getByText('Euro · EUR')).toBeTruthy();
-    // Total mensual agrupado por divisa: el consolidado USD mensual es 20000.
-    expect(view.getByText('$200.00')).toBeTruthy();
+    // Lo que queda, agrupado por divisa: 200.00 - 20.00 y 80.00 - 25.00.
+    expect(view.getByText('$180.00')).toBeTruthy();
+    expect(view.getByText('€55.00')).toBeTruthy();
     // Sin tasa cacheada USD→EUR: el equivalente se oculta.
     expect(view.queryByText(/≈/)).toBeNull();
   });
@@ -63,8 +64,8 @@ describe('BudgetsSheet scope (P2-05 · D-11)', () => {
 
     // Equivalente informativo de $20.00 con tasa 0.9 + antigüedad etiquetada.
     expect(view.getByText('≈ €18.00 · rate from 0 h')).toBeTruthy();
-    // El progreso sigue en la divisa contable: $20.00 / $200.00 (10 %).
-    expect(view.getByText('$20.00 / $200.00')).toBeTruthy();
+    // El progreso sigue en la divisa contable: 20.00 de 200.00 (10 %).
+    expect(view.getByText('20.00 of 200.00')).toBeTruthy();
 
     // Cambiar la tasa y recargar: el equivalente se actualiza (solo etiqueta)
     // pero el progreso nunca se reconvierte (D-11).
@@ -72,7 +73,7 @@ describe('BudgetsSheet scope (P2-05 · D-11)', () => {
     view.rerender(<BudgetsSheet db={db} isOpen={false} onClose={() => {}} />);
     view.rerender(<BudgetsSheet db={db} isOpen onClose={() => {}} />);
     await waitFor(() => expect(view.getByText('≈ €40.00 · rate from 0 h')).toBeTruthy());
-    expect(view.getByText('$20.00 / $200.00')).toBeTruthy();
+    expect(view.getByText('20.00 of 200.00')).toBeTruthy();
   });
 
   it('labels scope and rate age in Spanish', async () => {

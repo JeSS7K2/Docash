@@ -6,6 +6,33 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.5.2] - 2026-12-26
+
+### Cambiado
+- La burbuja del asistente sigue el dedo, se lanza con impulso y rebota contra el borde.
+- Android: las pestañas cambian con un fundido de Material 3.
+- iPhone (web): transiciones como las de iOS.
+
+### Corregido
+- Parpadeo al cambiar de pestaña.
+- iPhone (web): deslizar hacia atrás ya no hace nada en las pestañas.
+
+## [1.5.1] - 2026-12-26
+
+### Cambiado
+- Si se agota el cupo del modelo principal, el asistente sigue respondiendo con un modelo de respaldo (no para recibos).
+- El aviso y la política de privacidad indican que un proveedor externo de IA puede usar los datos para entrenar. Se vuelve a pedir consentimiento.
+
+## [1.5.0] - 2026-12-26
+
+### Cambiado
+- Toda la interfaz sigue el diseño nuevo, en Android y en el estilo iPhone.
+- Inicio ya no tiene carrusel: saldo, gráfico con previsión, lo que queda para gastar, revisión diaria y últimos movimientos.
+
+### Añadido
+- El botón del asistente se puede arrastrar y muestra la cara de tu asistente.
+- Primer uso con saldo inicial, nombre en Ajustes y páginas completas para filtros, búsqueda, cuentas, transferencias y categorías.
+
 ## [1.3.1] - 2026-12-25
 
 ### Corregido

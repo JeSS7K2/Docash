@@ -6,7 +6,7 @@ export const makeStyles = (c: Palette) =>
     page: { flex: 1 },
     pageBody: { flex: 1 },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay },
-    pageScroll: { paddingBottom: safeBottom(16) },
+    pageScroll: { flexGrow: 1, paddingBottom: safeBottom(16) },
     embeddedScroll: { paddingTop: 16, paddingBottom: IOS ? safeBottom(96) : 16 },
     embeddedFooter: { paddingBottom: safeBottom(84) },
     content: {

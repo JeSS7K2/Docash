@@ -49,7 +49,7 @@ El logo (`AppLogo`) aparece junto al nombre en la barra de Inicio, en la pantall
 
 ### Inicio
 
-Orden actual: `TopBar` con logo, nombre y ajustes; bloque de balance de acento primario con balance, moneda de display y nombre de la primera cuenta; etiqueta del periodo; resúmenes de ingreso/gasto del periodo; carrusel de flujo/plan/recurrentes y, si hay datos, racha; tres movimientos recientes y acceso a ver todos. El carrusel admite swipe y autoavance cada 10 segundos; sus puntos son indicadores visuales, no controles.
+**Desde el 2026-12-26 la interfaz sigue `design/` (Inicio: `design/screens/01-inicio.png`, sin carrusel); donde este párrafo difiera, manda el diseño.** Orden anterior: `TopBar` con logo, nombre y ajustes; bloque de balance de acento primario con balance, moneda de display y nombre de la primera cuenta; etiqueta del periodo; resúmenes de ingreso/gasto del periodo; carrusel de flujo/plan/recurrentes y, si hay datos, racha; tres movimientos recientes y acceso a ver todos. El carrusel admite swipe y autoavance cada 10 segundos; sus puntos son indicadores visuales, no controles.
 
 El balance y la fila de cuenta parecen seleccionables por su chevron, pero actualmente `BalanceHeader` no recibe acción. El formulario de registro permite cambiar a ingreso o transferencia. La acción no debe ocultar el estado elegido ni preceder a la definición de cuentas.
 
@@ -102,3 +102,7 @@ Persistir importes como céntimos enteros; formato de display mediante `useMoney
 ## Evolución por fases
 
 La navegación futura se especifica en `docs/roadmap/UX_UI_ROADMAP.md`. Añadir primero cuentas y alcance visible; después selección en registro, transferencias y consolidado solo cuando contratos y pruebas de datos permitan explicarlos. Analytics/calendario, forecast/salud y reportes incorporan filtros y leyendas accesibles. No activar flags antes de completar UI y pruebas. La política de archivo, restauración y referencias de cuenta depende de D-08; P1-01 no debe cerrar UI/CRUD de archivo hasta que esa decisión esté acordada.
+
+## Botón del asistente
+
+Flota sobre las cuatro secciones (`AssistantButton`). Con un asistente elegido muestra su cara; sin él, el icono de chat. Se arrastra, se pega al lado izquierdo o derecho y recuerda su sitio. A la derecha, en Android, no baja hasta tapar «Anotar».

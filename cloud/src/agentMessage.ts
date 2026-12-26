@@ -12,6 +12,8 @@ const MAX_DEVICES = 5;
 /** Cada mensaje es una llamada a la IA: pocas por ejecución del cron. */
 const MAX_PER_RUN = 5;
 const WINDOW_MINUTES = 20;
+/** Marca en `data_policy` de quien aceptó el aviso de entrenamiento. */
+const TRAINING = '+training';
 
 export async function saveAgentMessage(request: Request, env: Env, session: Session): Promise<Response> {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
@@ -28,7 +30,7 @@ export async function saveAgentMessage(request: Request, env: Env, session: Sess
      ON CONFLICT(user_id) DO UPDATE SET times=excluded.times, days=excluded.days, topic=excluded.topic, persona=excluded.persona,
        locale=excluded.locale, time_zone=excluded.time_zone, data_policy=excluded.data_policy, updated_at=excluded.updated_at`,
   ).bind(session.id, JSON.stringify(message.times), JSON.stringify(message.days), message.topic.slice(0, MAX_AGENT_TOPIC), JSON.stringify(body.persona),
-    body.locale, body.timeZone, body.dataPolicyVersion, Date.now()).run();
+    body.locale, body.timeZone, body.training === true ? `${body.dataPolicyVersion}${TRAINING}` : body.dataPolicyVersion, Date.now()).run();
   return json({ ok: true });
 }
 
@@ -80,7 +82,7 @@ async function write(env: Env, row: Row, slot: string, persona: PersonaRequest, 
   const turn = {
     version: 1 as const, turnId, conversationId: 'agent-message', context: [], persona, locale: row.locale, purpose: 'digest' as const,
     message: `Date and time: ${slot}\nWhat the user asked for: ${JSON.stringify(row.topic)}`,
-    consent: { provider: env.ASSISTANT_MODEL!, dataPolicyVersion: row.data_policy },
+    consent: { provider: env.ASSISTANT_MODEL!, dataPolicyVersion: env.ASSISTANT_DATA_POLICY_VERSION!, training: row.data_policy.endsWith(TRAINING) },
   };
   // Cuenta contra el tope global diario, como cualquier llamada a la IA.
   const sessionId = usesOpenCodeGo(env) ? await admitOpenCodeGo(env, { id: row.user_id } as Session, turn.conversationId, turnId) : undefined;
@@ -105,7 +107,7 @@ export async function sendAgentMessages(env: Env, now: number, fetcher: typeof f
     if (written >= MAX_PER_RUN) break;
     try {
       const slot = dueSlot(row, now);
-      if (!slot || row.data_policy !== env.ASSISTANT_DATA_POLICY_VERSION || !await hasPlus(env, row.email)) continue;
+      if (!slot || row.data_policy.replace(TRAINING, '') !== env.ASSISTANT_DATA_POLICY_VERSION || !await hasPlus(env, row.email)) continue;
       const phones = account
         ? (await env.DB.prepare('SELECT token FROM fcm_devices WHERE user_id = ?').bind(row.user_id).all<{ token: string }>()).results : [];
       const browsers = vapid

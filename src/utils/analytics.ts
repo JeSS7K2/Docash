@@ -123,3 +123,21 @@ export function topSlices(
 export function formatBpsAsPercent(bps: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bps / 100);
 }
+
+/** bps → "27,4 %" con el espaciado propio de cada idioma. */
+export function formatPercent(bps: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(bps / 10000);
+}
+
+/** Céntimos sin símbolo de divisa ("1.380,00"), para listas bajo una cifra que ya la nombra. */
+export function formatAmount(cents: number, locale: string, scale = 2, minDigits = scale): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: minDigits, maximumFractionDigits: scale, useGrouping: true,
+  }).format(cents / 10 ** scale);
+}
+
+/** Como `formatAmount`, con "+" o "−" delante (cero sin signo). */
+export function formatSigned(cents: number, locale: string, scale = 2, minDigits = scale): string {
+  const sign = cents > 0 ? '+' : cents < 0 ? '−' : '';
+  return `${sign}${formatAmount(Math.abs(cents), locale, scale, minDigits)}`;
+}

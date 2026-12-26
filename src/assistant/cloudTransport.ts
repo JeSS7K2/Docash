@@ -29,7 +29,7 @@ export interface AssistantTurnRequest {
   conversationId?: string;
   message: string;
   context: Array<{ role: 'user' | 'assistant'; content: string }>;
-  consent: { provider: string; dataPolicyVersion: string };
+  consent: { provider: string; dataPolicyVersion: string; training?: boolean };
   /** Solo cambia el tono. */
   persona?: ({ preset: string } | { custom: string }) & { name?: string };
   /** `avatar`: diseñar el avatar de una personalidad descrita. `schedule`: configurar recordatorios.

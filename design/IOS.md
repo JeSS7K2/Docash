@@ -54,3 +54,69 @@ Hechos: colores, barra de vidrio con +, títulos grandes, controles segmentados,
 | Ajustes | Primer uso | Bloqueo | Widgets |
 | --- | --- | --- | --- |
 | ![17-ajustes](screens-ios/17-ajustes.png) | ![18-primer-uso](screens-ios/18-primer-uso.png) | ![19-bloqueo](screens-ios/19-bloqueo.png) | ![20-widgets](screens-ios/20-widgets.png) |
+
+## Asistente, Docash Plus y bienvenida
+
+| Plus sin invitación | Consentimiento IA | Elegir asistente | Describir asistente |
+| --- | --- | --- | --- |
+| ![21-plus-sin-invitacion](screens-ios/21-plus-sin-invitacion.png) | ![22-consentimiento-ia](screens-ios/22-consentimiento-ia.png) | ![23-elegir-asistente](screens-ios/23-elegir-asistente.png) | ![24-describir-asistente](screens-ios/24-describir-asistente.png) |
+
+| Nombrar asistente | Creando asistente | Chat nuevo | Conversación |
+| --- | --- | --- | --- |
+| ![25-nombrar-asistente](screens-ios/25-nombrar-asistente.png) | ![26-creando-asistente](screens-ios/26-creando-asistente.png) | ![27-chat-nuevo](screens-ios/27-chat-nuevo.png) | ![28-conversacion](screens-ios/28-conversacion.png) |
+
+| Pensando | Conversaciones | Recibo leído (web) | Recordatorios propuestos |
+| --- | --- | --- | --- |
+| ![29-pensando](screens-ios/29-pensando.png) | ![30-conversaciones](screens-ios/30-conversaciones.png) | ![31-recibo-leido-web](screens-ios/31-recibo-leido-web.png) | ![32-recordatorios-propuestos](screens-ios/32-recordatorios-propuestos.png) |
+
+| Confirmar gasto | Notificaciones | Avisos del asistente | Widget del asistente (sin programar) |
+| --- | --- | --- | --- |
+| ![33-confirmar-gasto](screens-ios/33-confirmar-gasto.png) | ![34-notificaciones](screens-ios/34-notificaciones.png) | ![35-avisos-del-asistente](screens-ios/35-avisos-del-asistente.png) | ![36-widget-del-asistente-sin-programar](screens-ios/36-widget-del-asistente-sin-programar.png) |
+
+| Bienvenida 1 | Bienvenida 2 | Bienvenida 3 | Bienvenida 4 |
+| --- | --- | --- | --- |
+| ![37-bienvenida-1](screens-ios/37-bienvenida-1.png) | ![38-bienvenida-2](screens-ios/38-bienvenida-2.png) | ![39-bienvenida-3](screens-ios/39-bienvenida-3.png) | ![40-bienvenida-4](screens-ios/40-bienvenida-4.png) |
+
+| Plus 1 | Plus 2 | Plus 3 | Plus 4 |
+| --- | --- | --- | --- |
+| ![41-plus-1](screens-ios/41-plus-1.png) | ![42-plus-2](screens-ios/42-plus-2.png) | ![43-plus-3](screens-ios/43-plus-3.png) | ![44-plus-4](screens-ios/44-plus-4.png) |
+
+| Chat claro |
+| --- |
+| ![45-chat-claro](screens-ios/45-chat-claro.png) |
+
+## Resto de funciones de la app
+
+Diseño de las pantallas de funciones que la app ya tiene y que faltaban aquí. Programadas el 2026-12-26.
+
+| Filtros y periodo | Búsqueda | Cuentas | Nueva cuenta |
+| --- | --- | --- | --- |
+| ![46-filtros-y-periodo](screens-ios/46-filtros-y-periodo.png) | ![47-busqueda](screens-ios/47-busqueda.png) | ![48-cuentas](screens-ios/48-cuentas.png) | ![49-nueva-cuenta](screens-ios/49-nueva-cuenta.png) |
+
+| Seleccionar cuenta | Transferir | Transferencias | Calendario |
+| --- | --- | --- | --- |
+| ![50-seleccionar-cuenta](screens-ios/50-seleccionar-cuenta.png) | ![51-transferir](screens-ios/51-transferir.png) | ![52-transferencias](screens-ios/52-transferencias.png) | ![53-calendario](screens-ios/53-calendario.png) |
+
+| Nuevo recurrente | Suscripciones | Nueva suscripción | Historial de cobros |
+| --- | --- | --- | --- |
+| ![54-nuevo-recurrente](screens-ios/54-nuevo-recurrente.png) | ![55-suscripciones](screens-ios/55-suscripciones.png) | ![56-nueva-suscripcion](screens-ios/56-nueva-suscripcion.png) | ![57-historial-de-cobros](screens-ios/57-historial-de-cobros.png) |
+
+| Informe | Revisar hoy | Mi progreso | Ajustes de rachas |
+| --- | --- | --- | --- |
+| ![58-informe](screens-ios/58-informe.png) | ![59-revisar-hoy](screens-ios/59-revisar-hoy.png) | ![60-mi-progreso](screens-ios/60-mi-progreso.png) | ![61-ajustes-de-rachas](screens-ios/61-ajustes-de-rachas.png) |
+
+| Apariencia e idioma | Moneda | Seguridad | Cambiar PIN |
+| --- | --- | --- | --- |
+| ![62-apariencia-e-idioma](screens-ios/62-apariencia-e-idioma.png) | ![63-moneda](screens-ios/63-moneda.png) | ![64-seguridad](screens-ios/64-seguridad.png) | ![65-cambiar-pin](screens-ios/65-cambiar-pin.png) |
+
+| Bloqueo con PIN | Copia de seguridad | Exportar copia cifrada | Importar datos |
+| --- | --- | --- | --- |
+| ![66-bloqueo-con-pin](screens-ios/66-bloqueo-con-pin.png) | ![67-copia-de-seguridad](screens-ios/67-copia-de-seguridad.png) | ![68-exportar-copia-cifrada](screens-ios/68-exportar-copia-cifrada.png) | ![69-importar-datos](screens-ios/69-importar-datos.png) |
+
+| Nube sin conectar | Nube conectada | Nube de otra cuenta | Registrar en otra divisa |
+| --- | --- | --- | --- |
+| ![70-nube-sin-conectar](screens-ios/70-nube-sin-conectar.png) | ![71-nube-conectada](screens-ios/71-nube-conectada.png) | ![72-nube-de-otra-cuenta](screens-ios/72-nube-de-otra-cuenta.png) | ![73-registrar-en-otra-divisa](screens-ios/73-registrar-en-otra-divisa.png) |
+
+| Plan vacío | Instalar en iPhone | Crear categoría | Confirmar borrado |
+| --- | --- | --- | --- |
+| ![74-plan-vacio](screens-ios/74-plan-vacio.png) | ![75-instalar-en-iphone](screens-ios/75-instalar-en-iphone.png) | ![76-crear-categoria](screens-ios/76-crear-categoria.png) | ![77-confirmar-borrado](screens-ios/77-confirmar-borrado.png) |

@@ -14,6 +14,7 @@ La PWA conserva el nombre y el dominio de producción. Su Worker entrega los ass
 
 - Piloto conversacional PWA con `glm-5.3-flash` mediante OpenCode Go Chat Completions. Docash se identifica con su User-Agent y un ID seudónimo estable por conversación. La documentación de Go orienta el servicio a tráfico de agentes de código.
 - Guardar la clave del proveedor en `ASSISTANT_PROVIDER_KEY` como secreto de `docash-api` y definir `ASSISTANT_DATA_POLICY_VERSION` tras aprobar la divulgación y retención. Mantener la clave fuera del repo, los assets y GitHub Actions.
+- `ASSISTANT_FALLBACK_MODEL` responde el chat cuando se agota el cupo de Go. Ese modelo entrena con lo que recibe; dejarlo vacío lo desactiva.
 - Cuota diaria desactivada (`ASSISTANT_DAILY_LIMITS=off`). Sin esa variable vuelven los topes: 40 solicitudes al proveedor por día UTC entre todas las cuentas y 10 por cuenta. El acceso sigue limitado a las cuentas invitadas a Plus y a los límites de OpenCode Go.
 - Android requiere configurar CLOUD_ORIGIN y probar el inicio de sesión en su build. Streaming y propuestas de acciones siguen fuera del piloto de texto.
 

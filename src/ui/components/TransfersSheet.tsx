@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, TextInput, View, type TextStyle } from 'react-native';
+import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { Text } from '@gluestack-ui/themed';
 import { randomId } from '@nozbe/watermelondb/utils/common';
 import type { Database } from '@nozbe/watermelondb';
 import type Account from '../../db/models/Account';
@@ -9,12 +8,16 @@ import type Transaction from '../../db/models/Transaction';
 import type TransferRecord from '../../db/models/TransferRecord';
 import { createTransfer, deleteTransfer, updateTransfer, type TransferFxInput } from '../../db/transfers';
 import { convertCents, parseMinorUnits, parseRateString, rateToString, type RationalRate } from '../../utils/fx';
-import { formatCents } from '../../utils/currency';
+import { BASE_CURRENCY, formatCents } from '../../utils/currency';
 import { getRateForPair, inspectRate, saveManualRate, type RateRecord } from '../../services/fxRates';
 import { useTranslation } from '../../i18n';
 import { intlLocale } from '../../i18n';
-import { usePalette, useThemedStyles } from '../../theme';
+import { IOS, usePalette, useThemedStyles } from '../../theme';
 import { useToast } from '../Toast';
+import { entryT } from '../../i18n/screens/entry';
+import { MaterialIcon } from '../icons';
+import { Body, Button, Field, SectionLabel } from './kit';
+import { consumeTransferForm } from './TransfersSheet.intent';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './TransfersSheet.styles';
 import { findRecord } from '../../db/records';
@@ -87,6 +90,13 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
   const pending = useRef(false);
   const idempotencyKey = useRef(randomId());
   const activeReview = useRef<object | null>(null);
+  // Dos pantallas: el historial y el formulario. La revisión asistida va al formulario.
+  const [formOpen, setFormOpen] = useState(assisted);
+  useEffect(() => {
+    if (visible) {
+      setFormOpen(consumeTransferForm() || assisted);
+    }
+  }, [visible, assisted]);
   useEffect(() => () => { activeReview.current = null; }, [scope, visible]);
 
   const load = useCallback(async () => {
@@ -249,7 +259,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
                   ...(fxInput ? { fx: fxInput } : {}),
                 });
               }
-              clear();
+              finish();
               await load();
             } catch (e) {
               showError(e, 'errors.transferSave');
@@ -259,6 +269,12 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
       ],
     );
   };
+
+  /** Guardada: se vuelve al historial con el formulario limpio. */
+  function finish() {
+    clear();
+    setFormOpen(false);
+  }
 
   const save = async () => {
     if (pending.current || !loaded) { return; }
@@ -309,7 +325,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
             idempotencyKey: idempotencyKey.current,
           });
         }
-        clear();
+        finish();
         await load();
         return;
       }
@@ -382,7 +398,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
     setToId(record?.toAccountId ?? '');
     const editScale = scaleFromCode(item.fromCurrency);
     setAmount((item.amount / 10 ** editScale).toFixed(editScale));
-    setFee((item.fee / 100).toFixed(2));
+    setFee((item.fee / 10 ** editScale).toFixed(editScale));
     setNote(item.note);
     setEditing(item.id);
     setOccurredOn(item.occurredOn);
@@ -390,6 +406,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
       setFxRateText(rateToString({ num: item.rateNum, den: item.rateDen }));
       setFxRateTouched(false);
     }
+    setFormOpen(true);
   };
 
   const remove = (id: string) => Alert.alert(t('transfer.deleteTitle'), t('transfer.deleteBody'), [
@@ -411,54 +428,121 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
     } },
   ]);
 
-  const title = t('transfer.title');
   const close = () => { clear(); onClose(); };
+  const back = () => {
+    if (assisted) {
+      close();
+      return;
+    }
+    clear();
+    setFormOpen(false);
+  };
   const loc = intlLocale(locale);
-  return <SheetScaffold isOpen={visible} onClose={close} title={title} accent={palette.transfer} accentSoft={palette.faint} presentation={presentation} pageHeaderMode="close" closeTestID="transfers-close">
-    <View style={styles.body}>
-      <View><View><TextLabel text={t('transfer.from')} style={styles.label} /></View><View style={styles.accountRow}>{accounts.map(a => <Pressable key={a.id} testID={`transfer-from-${a.name}`} accessibilityRole="button" accessibilityState={{ selected: fromId === a.id }} style={[styles.account, fromId === a.id && styles.selected]} onPress={() => { setFromId(a.id); if (!accounts.some(x => x.id === toId && x.id !== a.id)) { setToId(accounts.find(x => x.id !== a.id)?.id ?? ''); } }}><TextLabel text={`${a.name} · ${a.currency}`} style={styles.accountText} /></Pressable>)}</View></View>
-      <View><TextLabel text={t('transfer.to')} style={styles.label} /><View style={styles.accountRow}>{accounts.filter(a => a.id !== fromId).map(a => <Pressable key={a.id} testID={`transfer-to-${a.name}`} accessibilityRole="button" accessibilityState={{ selected: toId === a.id }} style={[styles.account, toId === a.id && styles.selected]} onPress={() => setToId(a.id)}><TextLabel text={`${a.name} · ${a.currency}`} style={styles.accountText} /></Pressable>)}</View></View>
-      <Field label={t('transfer.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" style={styles} testID="transfer-amount" />
-      <Field label={t('transfer.fee')} value={fee} onChangeText={setFee} keyboardType="decimal-pad" style={styles} testID="transfer-fee" />
+  const chips = (testIDPrefix: string, list: Account[], selectedId: string, choose: (id: string) => void) => (
+    <View style={styles.chips}>
+      {list.map(a => (
+        <Pressable
+          key={a.id}
+          testID={`${testIDPrefix}-${a.name}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${a.name} · ${a.currency}`}
+          accessibilityState={{ selected: selectedId === a.id }}
+          hitSlop={4}
+          style={[styles.chip, selectedId === a.id && styles.chipSelected]}
+          onPress={() => choose(a.id)}>
+          <Text style={styles.chipText}>{a.currency === BASE_CURRENCY ? a.name : `${a.name} ${a.currency}`}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+  const pickDate = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({ value: new Date(occurredOn), mode: 'date', onChange: (_event, date) => date && setOccurredOn(new Date(date.getFullYear(), date.getMonth(), date.getDate(), new Date(occurredOn).getHours(), new Date(occurredOn).getMinutes()).getTime()) });
+    } else {
+      setIosDateOpen(true);
+    }
+  };
+  const dateLabel = new Date(occurredOn).toDateString() === new Date().toDateString()
+    ? t('entry.today')
+    : new Date(occurredOn).toLocaleDateString(localeOf(locale));
+
+  const form = (
+    <Body style={styles.form}>
+      <SectionLabel>{t('transfer.from')}</SectionLabel>
+      {chips('transfer-from', accounts, fromId, id => {
+        setFromId(id);
+        if (!accounts.some(x => x.id === toId && x.id !== id)) { setToId(accounts.find(x => x.id !== id)?.id ?? ''); }
+      })}
+      <SectionLabel>{t('transfer.to')}</SectionLabel>
+      {chips('transfer-to', accounts.filter(a => a.id !== fromId), toId, setToId)}
+      <Field testID="transfer-amount" label={t('transfer.amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+      <Field testID="transfer-fee" label={t('transfer.fee')} value={fee} onChangeText={setFee} keyboardType="decimal-pad" />
       {isFx ? <>
-        <Field label={`${t('fx.rateLabel', { from: fromCurrency ?? '' })}`} value={fxRateText} onChangeText={value => { setFxRateText(value); setFxRateTouched(true); }} keyboardType="decimal-pad" style={styles} testID="transfer-rate" />
-        {fxMetaLabel ? <TextLabel text={fxMetaLabel} style={styles.summary} /> : null}
+        <Field testID="transfer-rate" label={t('fx.rateLabel', { from: fromCurrency ?? '' })} value={fxRateText} onChangeText={value => { setFxRateText(value); setFxRateTouched(true); }} keyboardType="decimal-pad" />
+        {fxMetaLabel ? <Text style={styles.summary}>{fxMetaLabel}</Text> : null}
       </> : null}
-      <Pressable testID="transfer-date" accessibilityRole="button" accessibilityLabel={t('transfer.date')} style={styles.secondary} onPress={() => {
-        if (Platform.OS === 'android') {
-          DateTimePickerAndroid.open({ value: new Date(occurredOn), mode: 'date', onChange: (_event, date) => date && setOccurredOn(new Date(date.getFullYear(), date.getMonth(), date.getDate(), new Date(occurredOn).getHours(), new Date(occurredOn).getMinutes()).getTime()) });
-        } else {
-          setIosDateOpen(true);
-        }
-      }}><TextLabel text={`${t('transfer.date')}: ${new Date(occurredOn).toLocaleDateString(localeOf(locale))}`} style={styles.secondaryText} /></Pressable>
+      <View style={styles.dateCard}>
+        <Pressable testID="transfer-date" accessibilityRole="button" accessibilityLabel={`${t('transfer.date')}: ${dateLabel}`} style={styles.row} onPress={pickDate}>
+          <View style={styles.leading}><MaterialIcon name="calendar_today" color={palette.ink} size={20} /></View>
+          <Text style={[styles.rowTitle, styles.copy]}>{t('transfer.date')}</Text>
+          <Text style={styles.value}>{dateLabel}</Text>
+          <MaterialIcon name="chevron_right" color={palette.muted} size={18} />
+        </Pressable>
+      </View>
       {Platform.OS !== 'android' && iosDateOpen ? <DateTimePicker value={new Date(occurredOn)} mode="date" onChange={(_event, date) => {
         if (date) {
           setOccurredOn(new Date(date.getFullYear(), date.getMonth(), date.getDate(), new Date(occurredOn).getHours(), new Date(occurredOn).getMinutes()).getTime());
         }
         setIosDateOpen(false);
       }} /> : null}
-      <Field label={t('entry.note')} value={note} onChangeText={setNote} style={styles} testID="transfer-note" maxLength={280} />
-      {convertedPreview != null && fromCurrency ? <TextLabel text={t('transfer.received', { amount: formatCents(convertedPreview, (isFx ? toCurrency : fromCurrency) ?? fromCurrency, loc) })} style={styles.summary} /> : null}
-      <Pressable testID="transfer-save" disabled={busy || !loaded} accessibilityRole="button" accessibilityState={{ disabled: busy || !loaded }} style={styles.primary} onPress={save}><TextLabel text={assisted ? t('assistant.transferReview') : editing ? t('common.save') : t('transfer.create')} style={styles.primaryText} /></Pressable>
-      {editing ? <Pressable style={styles.secondary} onPress={clear}><TextLabel text={t('common.cancel')} style={styles.secondaryText} /></Pressable> : null}
-      <TextLabel text={t('transfer.history')} style={styles.section} />
-      {!items.length ? <TextLabel text={t('transfer.empty')} style={styles.empty} /> : items.map(item => <View key={item.id} testID={`transfer-row-${item.id}`} style={styles.row}>
-        <TextLabel text={`${item.from} → ${item.to} · ${formatCents(item.amount, item.fromCurrency, loc)}${item.fromCurrency !== item.toCurrency ? ` → ${formatCents(item.toAmount, item.toCurrency, loc)}` : ''}`} style={styles.rowTitle} />
-        <TextLabel text={`${new Date(item.occurredOn).toLocaleDateString(localeOf(locale))}${item.fromCurrency !== item.toCurrency && item.rateNum && item.rateDen ? ` · ${t('transfer.rate', { rate: rateToString({ num: item.rateNum, den: item.rateDen }) })}` : ''} · ${item.fee ? t('transfer.feeWithAmount', { amount: formatCents(item.fee, item.fromCurrency, loc) }) : t('transfer.noFee')}${item.note ? ` · ${item.note}` : ''}`} style={styles.rowMeta} />
-        <View style={styles.rowActions}>
-          <Pressable testID={`transfer-edit-${item.id}`} accessibilityRole="button" accessibilityLabel={t('transfer.edit')} style={styles.action} onPress={() => { edit(item).catch(error => showError(error, 'errors.transferLoad')); }}><TextLabel text={t('transfer.edit')} style={styles.actionText} /></Pressable>
-          <Pressable testID={`transfer-delete-${item.id}`} accessibilityRole="button" accessibilityLabel={t('transfer.delete')} style={styles.action} onPress={() => remove(item.id)}><TextLabel text={t('transfer.delete')} style={styles.actionText} /></Pressable>
+      <Field testID="transfer-note" label={entryT(locale, 'noteLabel')} value={note} onChangeText={setNote} maxLength={280} />
+      {convertedPreview != null && convertedPreview > 0 && fromCurrency ? <Text style={styles.received}>{t('transfer.received', { amount: formatCents(convertedPreview, (isFx ? toCurrency : fromCurrency) ?? fromCurrency, loc) })}</Text> : null}
+      <Button testID="transfer-save" disabled={busy || !loaded} label={assisted ? t('assistant.transferReview') : editing ? t('common.save') : t('transfer.create')} onPress={save} />
+      {editing ? <Button kind="text" label={t('common.cancel')} onPress={back} /> : null}
+    </Body>
+  );
+
+  const history = (
+    <Body>
+      <Button testID="transfer-new" label={t('transfer.create')} onPress={() => { clear(); setFormOpen(true); }} />
+      <SectionLabel>{t('transfer.history')}</SectionLabel>
+      {!items.length ? <Text style={styles.empty}>{t('transfer.empty')}</Text> : (
+        <View style={styles.list}>
+          {items.map((item, index) => {
+            const fx = item.fromCurrency !== item.toCurrency;
+            const heading = `${item.from} → ${item.to} · ${formatCents(item.amount, item.fromCurrency, loc)}${fx ? ` → ${formatCents(item.toAmount, item.toCurrency, loc)}` : ''}`;
+            const detail = [
+              new Date(item.occurredOn).toLocaleDateString(localeOf(locale)),
+              fx && item.rateNum && item.rateDen ? t('transfer.rate', { rate: rateToString({ num: item.rateNum, den: item.rateDen }) }) : '',
+              item.fee ? t('transfer.feeWithAmount', { amount: formatCents(item.fee, item.fromCurrency, loc) }) : '',
+              item.note,
+            ].filter(Boolean).join(' · ');
+            return (
+              <View key={item.id} testID={`transfer-row-${item.id}`} style={[styles.historyRow, IOS && index > 0 && styles.divider]}>
+                <Pressable testID={`transfer-edit-${item.id}`} accessibilityRole="button" accessibilityLabel={`${t('transfer.edit')}: ${heading}`} style={styles.rowMain} onPress={() => { edit(item).catch(error => showError(error, 'errors.transferLoad')); }}>
+                  <View style={styles.leading}><MaterialIcon name="sync_alt" color={palette.ink} size={20} /></View>
+                  <View style={styles.copy}>
+                    <Text style={styles.rowTitle}>{heading}</Text>
+                    <Text style={styles.rowMeta}>{detail}</Text>
+                  </View>
+                </Pressable>
+                <Pressable testID={`transfer-delete-${item.id}`} accessibilityRole="button" accessibilityLabel={t('transfer.delete')} style={styles.trash} onPress={() => remove(item.id)}>
+                  <MaterialIcon name="delete" color={palette.muted} size={20} />
+                </Pressable>
+              </View>
+            );
+          })}
         </View>
-      </View>)}
-    </View>
+      )}
+      {items.length ? <Text style={styles.hint}>{entryT(locale, 'deleteBothHint')}</Text> : null}
+    </Body>
+  );
+
+  return <SheetScaffold isOpen={visible} onClose={formOpen ? back : close} title={formOpen ? entryT(locale, 'transferTitle') : t('transfer.title')} accent={palette.transfer} accentSoft={palette.faint} presentation={presentation} pageHeaderMode={formOpen ? 'close' : 'back'} closeTestID="transfers-close">
+    {formOpen ? form : history}
   </SheetScaffold>;
 }
 
 function scaleFromCode(currency: string): number {
   return currency === 'JPY' ? 0 : currency === 'KWD' ? 3 : 2;
-}
-
-function TextLabel({ text, style }: { text: string; style: TextStyle }) { return <Text style={style}>{text}</Text>; }
-function Field({ label, value, onChangeText, keyboardType, style, testID, editable = true, maxLength }: { label: string; value: string; onChangeText: (v: string) => void; keyboardType?: 'decimal-pad'; style: ReturnType<typeof makeStyles>; testID: string; editable?: boolean; maxLength?: number }) {
-  return <View><Text style={style.label}>{label}</Text><TextInput testID={testID} accessibilityLabel={label} value={value} onChangeText={onChangeText} keyboardType={keyboardType} editable={editable} maxLength={maxLength} style={style.input} /></View>;
 }

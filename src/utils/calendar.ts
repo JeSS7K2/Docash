@@ -129,3 +129,30 @@ export function projectOccurrences(
   }
   return out.sort((a, b) => a.runAt - b.runAt);
 }
+
+/** Semanas completas (lunes-inicio) a partir de la semana de `nowMs`. */
+export function weeksFrom(nowMs: number, weeks: number): CalendarCell[][] {
+  const now = new Date(nowMs);
+  const monday = now.getDate() - ((now.getDay() + 6) % 7);
+  const todayKey = localDayKey(nowMs);
+  return Array.from({ length: weeks }, (_, w) =>
+    Array.from({ length: 7 }, (__, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth(), monday + w * 7 + i); // DST-safe
+      return {
+        date: d.getTime(),
+        inMonth: d.getMonth() === now.getMonth(),
+        isToday: localDayKey(d.getTime()) === todayKey,
+      };
+    }),
+  );
+}
+
+/** "Domingo 27"; con el mes si no es el actual: "Sábado 2 ene". */
+export function dayLabel(ms: number, locale: string, nowMs: number): string {
+  const date = new Date(ms);
+  const now = new Date(nowMs);
+  const weekday = date.toLocaleDateString(locale, { weekday: 'long' });
+  const sameMonth = date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
+  const month = sameMonth ? '' : ` ${date.toLocaleDateString(locale, { month: 'short' })}`;
+  return `${weekday.charAt(0).toLocaleUpperCase()}${weekday.slice(1)} ${date.getDate()}${month}`;
+}

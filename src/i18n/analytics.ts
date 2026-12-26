@@ -13,17 +13,12 @@ export const analyticsStrings = {
     'analytics.net': 'Net',
     'analytics.savingsRate': 'Savings rate',
     'analytics.noSavings': 'No income in this period',
-    'analytics.vsPrevious': 'vs previous period',
     'analytics.noPrevious': 'No previous data to compare',
-    'analytics.categories': 'Expenses by category',
+    'analytics.categories': 'Where it went',
     'analytics.others': 'Others',
     'analytics.empty': 'No movements in this period',
     'analytics.loadError': 'Analytics could not be loaded',
     'analytics.legendA11y': '{{name}}: {{amount}}, {{pct}}% of expenses',
-    'analytics.barsA11y':
-      'Comparison with previous period. Income {{incomeCurrent}} versus {{incomePrevious}}. Expenses {{expenseCurrent}} versus {{expensePrevious}}.',
-    'analytics.current': 'Current',
-    'analytics.previous': 'Previous',
   },
   es: {
     'analytics.title': 'Estadísticas',
@@ -36,17 +31,12 @@ export const analyticsStrings = {
     'analytics.net': 'Neto',
     'analytics.savingsRate': 'Tasa de ahorro',
     'analytics.noSavings': 'Sin ingresos en este periodo',
-    'analytics.vsPrevious': 'vs periodo anterior',
     'analytics.noPrevious': 'Sin datos previos para comparar',
-    'analytics.categories': 'Gastos por categoría',
+    'analytics.categories': 'En qué se fue',
     'analytics.others': 'Otros',
     'analytics.empty': 'No hay movimientos en este periodo',
     'analytics.loadError': 'No se pudieron cargar las estadísticas',
     'analytics.legendA11y': '{{name}}: {{amount}}, {{pct}}% de los gastos',
-    'analytics.barsA11y':
-      'Comparación con el periodo anterior. Ingresos {{incomeCurrent}} frente a {{incomePrevious}}. Gastos {{expenseCurrent}} frente a {{expensePrevious}}.',
-    'analytics.current': 'Actual',
-    'analytics.previous': 'Anterior',
   },
 } as const;
 

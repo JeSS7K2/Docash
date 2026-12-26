@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Text } from 'react-native';
 import type { Database } from '@nozbe/watermelondb';
 import { activateStreaks, getOrCreateStreakSettings, updateStreakSettings } from '../../db/streaks';
 import type StreakSettings from '../../db/models/StreakSettings';
 import { useTranslation } from '../../i18n';
+import { useSettingsText } from '../../i18n/screens/settings';
 import { reconcileStreakReminder } from '../../notifications/streakReminders';
 import { usePalette, useThemedStyles } from '../../theme';
+import { MaterialIcon } from '../icons';
 import { useToast } from '../Toast';
+import { Body, Field } from './kit';
+import GlyphIcon from './SettingsSheet.icons';
+import { ControlRow, Group, IconTile } from './SettingsSheet.parts';
 import SheetScaffold from './SheetScaffold';
 import Toggle from './Toggle';
 import { makeStyles } from './StreakSettingsSheet.styles';
@@ -23,11 +28,14 @@ export default function StreakSettingsSheet({ db, isOpen, onClose, onChanged, pr
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t, locale } = useTranslation();
+  const text = useSettingsText();
   const { showError } = useToast();
   const [settings, setSettings] = useState<StreakSettings | null>(null);
   const [reminderTime, setReminderTime] = useState('20:00');
+  const [editingTime, setEditingTime] = useState(false);
 
   useEffect(() => {
+    setEditingTime(false);
     if (!isOpen) { return; }
     getOrCreateStreakSettings(db)
       .then(next => {
@@ -49,6 +57,20 @@ export default function StreakSettingsSheet({ db, isOpen, onClose, onChanged, pr
   };
 
   const enabled = Boolean(settings?.enabled);
+  const setEnabled = (value: boolean) => {
+    if (value) {
+      activateStreaks(db)
+        .then(async next => { setSettings(next); await reconcileStreakReminder(db, locale); onChanged(); })
+        .catch(error => showError(error, 'errors.streakSave'));
+    } else {
+      change({ enabled: false, reminderEnabled: false });
+    }
+  };
+  const zone = t('streak.timeZone', { zone: settings?.reviewTimeZone ?? 'UTC' });
+  const toggle = (testID: string, title: string, value: boolean, onChange: (next: boolean) => void, detail?: string) => (
+    <ControlRow title={title} detail={detail} trailing={<Toggle testID={testID} value={value} onValueChange={onChange} />} />
+  );
+
   return (
     <SheetScaffold
       isOpen={isOpen}
@@ -56,55 +78,45 @@ export default function StreakSettingsSheet({ db, isOpen, onClose, onChanged, pr
       title={t('streak.settings')}
       accent={palette.primary}
       accentSoft={palette.primarySoft}
-      presentation={presentation}
-      pageHeaderMode="close"
-      showSheetTitle={presentation === 'page'}>
-      <View style={styles.body}>
-        <View style={styles.toggleRow}>
-          <View style={styles.copy}><Text style={styles.title}>{t('streak.settings')}</Text><Text style={styles.bodyText}>{t('streak.activateBody')}</Text></View>
-          <Toggle
-            value={enabled}
-            onValueChange={value => {
-              if (value) {
-                activateStreaks(db).then(async next => { setSettings(next); await reconcileStreakReminder(db, locale); onChanged(); }).catch(error => showError(error, 'errors.streakSave'));
-              } else {
-                change({ enabled: false, reminderEnabled: false });
-              }
-            }}
-          />
-        </View>
-        <Text style={styles.zone}>{t('streak.timeZone', { zone: settings?.reviewTimeZone ?? 'UTC' })}</Text>
-        {enabled ? (
+      presentation={presentation}>
+      <Body style={styles.body}>
+        <Group>
+          {toggle('streak-enabled', t('streak.settings'), enabled, setEnabled, t('streak.activateBody'))}
+          {enabled ? toggle('streak-home', t('streak.hideHome'), settings?.showHomeCard ?? true, value => change({ showHomeCard: value })) : null}
+          {enabled ? toggle('streak-celebrations', t('streak.celebrations'), settings?.celebrationsEnabled ?? true, value => change({ celebrationsEnabled: value })) : null}
+          {enabled ? toggle('streak-reminder', t('streak.reminder'), settings?.reminderEnabled ?? false, value => change({ reminderEnabled: value, reminderLocalTime: reminderTime })) : null}
+        </Group>
+        {enabled && settings?.reminderEnabled ? (
           <>
-            <View style={styles.toggleRow}>
-              <Text style={styles.label}>{t('streak.hideHome')}</Text>
-              <Toggle value={settings?.showHomeCard ?? true} onValueChange={value => change({ showHomeCard: value })} />
-            </View>
-            <View style={styles.toggleRow}>
-              <Text style={styles.label}>{t('streak.celebrations')}</Text>
-              <Toggle value={settings?.celebrationsEnabled ?? true} onValueChange={value => change({ celebrationsEnabled: value })} />
-            </View>
-            <View style={styles.toggleRow}>
-              <Text style={styles.label}>{t('streak.reminder')}</Text>
-              <Toggle value={settings?.reminderEnabled ?? false} onValueChange={value => change({ reminderEnabled: value, reminderLocalTime: reminderTime })} />
-            </View>
-            {settings?.reminderEnabled ? (
-              <>
-                <Text style={styles.section}>{t('streak.reminderTime')}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={reminderTime}
-                  onChangeText={setReminderTime}
-                  onBlur={() => change({ reminderLocalTime: reminderTime })}
-                  keyboardType="numbers-and-punctuation"
-                  placeholder="20:00"
-                  placeholderTextColor={palette.muted}
-                />
-              </>
+            <Group>
+              <ControlRow
+                testID="streak-time-row"
+                title={text('reminderTime')}
+                detail={zone}
+                onPress={() => setEditingTime(value => !value)}
+                leading={<IconTile><GlyphIcon name="calendarCheck" color={palette.ink} size={20} /></IconTile>}
+                trailing={
+                  <>
+                    <Text style={styles.time}>{reminderTime}</Text>
+                    <MaterialIcon name="chevron_right" color={palette.muted} size={18} />
+                  </>
+                }
+              />
+            </Group>
+            {editingTime ? (
+              <Field
+                testID="streak-time"
+                label={t('streak.reminderTime')}
+                value={reminderTime}
+                onChangeText={setReminderTime}
+                onBlur={() => change({ reminderLocalTime: reminderTime })}
+                keyboardType="numbers-and-punctuation"
+                placeholder="20:00"
+              />
             ) : null}
           </>
-        ) : null}
-      </View>
+        ) : <Text style={styles.zone}>{zone}</Text>}
+      </Body>
     </SheetScaffold>
   );
 }

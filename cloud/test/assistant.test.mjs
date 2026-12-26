@@ -199,3 +199,34 @@ test('with daily limits off nothing is rejected, and a conversation summary reac
     await mf.dispose();
   }
 });
+
+test('el modelo de respaldo solo entra con el cupo agotado y el aviso de entrenamiento', async () => {
+  const env = { ASSISTANT_ENDPOINT: 'https://opencode.ai/inference/go/openai/v1/chat/completions', ASSISTANT_MODEL: 'main',
+    ASSISTANT_FALLBACK_MODEL: 'free', ASSISTANT_PROVIDER_KEY: 'k' };
+  const run = async (training, type, overrides = {}) => {
+    const models = [];
+    const response = await callAssistantProvider({ version: 1, turnId: 'turn-0001', message: 'hola', context: [],
+      consent: { provider: 'main', dataPolicyVersion: 'p', ...(training ? { training } : {}) } }, { ...env, ...overrides }, async (_url, init) => {
+      const { model } = JSON.parse(init.body);
+      models.push(model);
+      return model === 'main' ? Response.json({ error: { type } }, { status: 429 }) : Response.json({ choices: [] });
+    }, 'session');
+    return { models, status: response.status };
+  };
+  assert.deepEqual(await run(true, 'GoUsageLimitError'), { models: ['main', 'free'], status: 200 });
+  assert.deepEqual(await run(false, 'GoUsageLimitError'), { models: ['main'], status: 429 });
+  assert.deepEqual(await run(true, 'RateLimitError'), { models: ['main'], status: 429 });
+  assert.deepEqual(await run(true, 'GoUsageLimitError', { ASSISTANT_FALLBACK_MODEL: '' }), { models: ['main'], status: 429 });
+
+  // Respaldo saturado: se reintenta una vez, con poco razonamiento solo en el respaldo.
+  const sent = [];
+  const retried = await callAssistantProvider({ version: 1, turnId: 'turn-0002', message: 'hola', context: [],
+    consent: { provider: 'main', dataPolicyVersion: 'p', training: true } }, env, async (_url, init) => {
+    const { model, reasoning_effort: effort } = JSON.parse(init.body);
+    sent.push([model, effort]);
+    if (model === 'main') return Response.json({ error: { type: 'GoUsageLimitError' } }, { status: 429 });
+    return sent.length === 2 ? new Response('', { status: 429 }) : Response.json({ choices: [] });
+  }, 'session');
+  assert.equal(retried.status, 200);
+  assert.deepEqual(sent, [['main', undefined], ['free', 'low'], ['free', 'low']]);
+});

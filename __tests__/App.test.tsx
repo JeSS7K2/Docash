@@ -161,12 +161,35 @@ describe('HomeScreen (Fase 1)', () => {
     expect(screen.getByTestId('balance-total')).toHaveTextContent('-$10.00');
     expect(screen.getByTestId('account-name')).toHaveTextContent(/Cash/);
     expect(screen.getByText('Current balance')).toBeTruthy();
-    expect(screen.getByText('Create a budget')).toBeTruthy();
+    expect(screen.queryByTestId('home-left-to-spend')).toBeNull();
+    expect(screen.getByTestId('flow-chart')).toBeTruthy();
+    expect(screen.getByTestId('home-forecast')).toBeTruthy();
 
     await act(async () => {
       await setBudget(db, 'cat_food', 5000);
     });
-    await waitFor(() => expect(screen.queryByText('Create a budget')).toBeNull());
+    expect(await screen.findByTestId('home-left-to-spend')).toHaveTextContent(/\$40\.00/);
+  });
+
+  it('filters and searches the movements on their own pages', async () => {
+    const db = createTestDatabase();
+    await seedDatabase(db);
+    await createTransaction(db, { accountId: 'acc_cash', categoryId: 'cat_food', kind: 'expense', amountCents: 1000, note: 'Market' });
+    await createTransaction(db, { accountId: 'acc_cash', categoryId: 'cat_salary', kind: 'income', amountCents: 5000, note: 'Pay' });
+    const screen = render(<HomeScreen db={db} />);
+    fireEvent.press(await screen.findByTestId('tab-movements'));
+
+    fireEvent.press(screen.getByTestId('open-search'));
+    fireEvent.changeText(screen.getByTestId('movement-search'), 'mark');
+    expect(screen.getByText('1 result')).toBeTruthy();
+    expect(screen.queryByText('Pay')).toBeNull();
+    fireEvent.press(screen.getByTestId('sheet-close'));
+
+    fireEvent.press(screen.getByTestId('open-filters'));
+    fireEvent.press(screen.getByTestId('filter-kind-income'));
+    fireEvent.press(screen.getByTestId('filters-apply'));
+    expect(screen.getByText('Pay')).toBeTruthy();
+    expect(screen.queryByText('Market')).toBeNull();
   });
 
   it('has four tabs, shows the logo on Home and opens the category summary from Transactions', async () => {

@@ -19,6 +19,13 @@ appId: com.docash.e2e
     visible: '^(Accounts|Cuentas)$'
     timeout: 10000
 - tapOn: '^(Accounts|Cuentas)$'
+- scrollUntilVisible:
+    element:
+      id: account-add
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: account-add
 - extendedWaitUntil:
     visible:
       id: account-name
@@ -60,6 +67,13 @@ appId: com.docash.e2e
     visible: '^(Accounts|Cuentas)$'
     timeout: 5000
 - tapOn: '^(Accounts|Cuentas)$'
+- scrollUntilVisible:
+    element:
+      id: account-add
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: account-add
 - extendedWaitUntil:
     visible:
       id: account-name
@@ -129,6 +143,12 @@ appId: com.docash.e2e
     timeout: 10000
 - tapOn:
     id: open-transfers
+- extendedWaitUntil:
+    visible:
+      id: transfer-new
+    timeout: 10000
+- tapOn:
+    id: transfer-new
 - extendedWaitUntil:
     visible:
       id: transfer-amount
@@ -223,17 +243,14 @@ appId: com.docash.e2e
     id: open-transfers
 - extendedWaitUntil:
     visible:
-      id: transfer-amount
+      id: transfer-new
     timeout: 10000
 - scrollUntilVisible:
     element:
       text: '.*${output.note}.*'
     direction: DOWN
     timeout: 10000
-- tapOn:
-    text: '^(Edit transfer|Editar transferencia)$'
-    below:
-      text: '.*${output.note}.*'
+- tapOn: '.*${output.note}.*'
 - scrollUntilVisible:
     element:
       id: transfer-amount
@@ -307,7 +324,7 @@ appId: com.docash.e2e
     id: open-transfers
 - extendedWaitUntil:
     visible:
-      id: transfer-amount
+      id: transfer-new
     timeout: 10000
 - scrollUntilVisible:
     element:
@@ -315,9 +332,7 @@ appId: com.docash.e2e
     direction: DOWN
     timeout: 10000
 - tapOn:
-    text: '^(Delete transfer|Borrar transferencia)$'
-    below:
-      text: '.*${output.note}.*'
+    id: 'transfer-delete-.*'
 - extendedWaitUntil:
     visible: '^(Delete this transfer\?|¿Borrar esta transferencia\?)$'
     timeout: 5000
@@ -379,10 +394,11 @@ appId: com.docash.e2e
     visible: '^(Accounts|Cuentas)$'
     timeout: 10000
 - tapOn: '^(Accounts|Cuentas)$'
-- extendedWaitUntil:
-    visible:
-      id: account-name
-    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-add
+    direction: DOWN
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: account-delete-${output.savings}

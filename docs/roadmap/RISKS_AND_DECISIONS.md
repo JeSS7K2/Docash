@@ -186,15 +186,34 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 
 Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que envuelve una lista, o dentro de ella, cancela toques tras hacer scroll. Usar `Animated` de React Native en esos sitios. Revisar al actualizar React Native o Reanimated.
 
+## Arrastre del botón del asistente (2026-12-26)
 
-## 2026-12-26 · Riesgos del plan AI-06 a AI-14
+- `PanResponder` y `Animated` de React Native: sin dependencias nuevas y sin Reanimated (ver el fallo de toques en Android).
+- La posición se guarda en los ajustes del dispositivo, como lado y altura; se recorta al área visible al pintarla.
 
-Propuestas pendientes de validación en el [plan de inteligencia](ASSISTANT_INTELLIGENCE.md). Una respuesta sin datos puede dejar visible una tarjeta anterior. Vincular la activación a una revisión vigente. El consentimiento actual identifica el modelo exacto, así que cualquier cambio de destino exige verificarlo antes de enviar datos. Aislar memoria por perfil y evitar que los resúmenes recuperen preferencias borradas. Evaluar modelos con datos sintéticos y presupuesto limitado antes de elegir proveedor o plantear entrenamiento.
+## Inicio sin carrusel (2026-12-26)
 
-## AI-07 a AI-09 · Revisión de propuestas y recuperación
+- Decidido por el propietario: Inicio sigue el diseño y se retira el carrusel (flujo, plan, recurrentes y racha). Pendiente de implementar.
 
-- El cliente solicita scheduleVersion 2. Cada turno identifica la copia concreta enviada con scheduleRevision y exige recibirla como baseRevision. Una respuesta sin contrato no da permiso para aplicar cambios. Publicar primero el Worker compatible con ambas versiones. Un cliente nuevo con Worker antiguo debe pedir aclaración o mostrar error sin activar nada.
-- Una propuesta no es un hecho confirmado. El texto generado se sustituye por un resumen local al proponer cambios. El modelo todavía puede interpretar mal el horario de origen. El usuario debe poder revisar los días efectivos y las próximas fechas. Las respuestas simuladas miden la aplicación, no la calidad del proveedor.
-- Los borradores solo viven en la sesión. Cambiar de chat, cerrar la hoja o reiniciar exige volver a proponer. La confirmación escribe avisos y mensaje periódico juntos en MMKV por perfil. Las dos claves v1 quedan de respaldo y se leen hasta la primera escritura v2. Volver a una app v1 puede mostrar el último estado v1. Para revertir el código de conversación, mantener el lector v2.
-- Calendario local. Una hora inexistente se omite, una repetida usa la primera ocurrencia. Las fechas son previsiones sujetas a permisos, condición de gastos y sincronización. El guardado local no certifica entrega. Android reintenta una vez las alarmas fallidas con el mismo identificador. La apertura y reanudación vuelven a intentar la sincronización.
-- Se mantienen proveedor, modelo, consentimiento, flags y dependencias. Verificar notificaciones físicas, flujo PWA con sesión y respuesta real del proveedor antes de ampliar el piloto.
+## Implementación del diseño (2026-12-26)
+
+- Donde la app tiene una función que el diseño no muestra (alcance y divisa de presupuestos, nota y repetición en otra divisa, categorías extra, avisos de recordatorios), se conserva.
+- No se muestran los ajustes de tipo de cambio automático del diseño: la app no convierte importes con ellos.
+- Las páginas completas abiertas desde Plan ocultan la navegación mediante `useFullPage`.
+- El widget de anotar rápido ya no muestra el saldo y el de racha ya no muestra los puntos de la semana, como en el diseño.
+
+## 2026-12-26: modelo de respaldo que entrena con los datos (decidido por el propietario)
+
+- Con el cupo de Go agotado (`GoUsageLimitError`), el chat, los recordatorios y los mensajes periódicos usan `ASSISTANT_FALLBACK_MODEL` (`iceman-contributor-free`). Ese modelo usa lo que recibe para mejorar y no tiene retención cero. Vacío desactiva el respaldo.
+- Solo para quien aceptó el aviso de entrenamiento (`consent.training`). Las apps sin actualizar siguen con el modelo principal. Los recibos no usan el respaldo.
+- El aviso y la política hablan de «un proveedor externo de IA», sin nombrar OpenCode Go.
+- Riesgos: gratis por tiempo limitado; revisar si la normativa de datos o las tiendas exigen identificar al proveedor.
+
+## Movimiento en iPhone (2026-12-26)
+
+- En la web de iPhone las pestañas siguen montadas detrás de cualquier página, para que la transición tenga qué mostrar y se conserve el desplazamiento.
+- El desplazamiento de lo que queda debajo usa `:has()` de CSS (Safari 15.4+); en versiones anteriores no hay paralaje y el resto funciona.
+
+## AI-06 a AI-09 · Revisión posterior a main
+
+El merge de main incorpora respaldo gratuito sujeto a consentimiento de entrenamiento. El contrato de horarios conserva la revisión del plan y valida la respuesta antes de entregarla. El respaldo también debe pasar por esa misma validación, ejecutar pruebas de consentimiento y mantener el identificador de modelo cubierto por el permiso. Revisar explícitamente antes de abrir el PR.

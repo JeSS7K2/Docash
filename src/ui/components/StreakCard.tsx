@@ -1,10 +1,9 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Check, PauseCircle, RotateCcw } from 'react-native-feather';
 import { useTranslation } from '../../i18n';
-import { usePalette, useThemedStyles } from '../../theme';
+import { useSettingsText } from '../../i18n/screens/settings';
+import { useThemedStyles } from '../../theme';
 import type { StreakState } from '../../db/streaks';
-import type { DerivedDay } from '../../streaks/domain';
 import { makeStyles } from './StreakCard.styles';
 
 interface StreakCardProps {
@@ -14,98 +13,61 @@ interface StreakCardProps {
   onProgress: () => void;
 }
 
-function statusLabel(day: DerivedDay, t: ReturnType<typeof useTranslation>['t']): string {
-  const labels = {
-    CONFIRMED: 'streak.confirmed',
-    REST: 'streak.rest',
-    MISSED: 'streak.missed',
-    TODAY_PENDING: 'streak.pending',
-    FUTURE: 'streak.future',
-    BEFORE_START: 'streak.beforeStart',
-  } as const;
-  return t(labels[day.status]);
-}
-
+/** Fila de revisión diaria de Inicio («Daily Review» en el diseño). El texto
+ * abre el progreso; el botón, la revisión. */
 export default function StreakCard({ state, onActivate, onReview, onProgress }: StreakCardProps) {
   const styles = useThemedStyles(makeStyles);
-  const palette = usePalette();
   const { t } = useTranslation();
+  const text = useSettingsText();
 
   if (!state || !state.settings.showHomeCard) {
     return null;
   }
 
+  let title: string;
+  let body: string;
+  let action: string;
+  let onAction = onReview;
   if (!state.settings.enabled) {
-    return (
-      <View style={styles.card}>
-        <View style={styles.copy}>
-          <Text style={styles.title}>{t('streak.activateTitle')}</Text>
-          <Text style={styles.body}>{t('streak.activateBody')}</Text>
-        </View>
-        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={onActivate}>
-          <Text style={styles.primaryButtonText}>{t('streak.activate')}</Text>
-        </Pressable>
-      </View>
-    );
+    title = t('streak.activateTitle');
+    body = t('streak.activateBody');
+    action = t('streak.activate');
+    onAction = onActivate;
+  } else {
+    const { summary } = state;
+    const soFar = summary.currentStreak > 0 ? text('soFar', { count: summary.currentStreak }) : text('firstDay');
+    const yesterdayWasRest = state.history[state.history.length - 2]?.status === 'REST';
+    if (summary.todayConfirmed) {
+      title = t('streak.todayDone');
+      body = soFar;
+      action = text('viewProgress');
+      onAction = onProgress;
+    } else if (summary.continuity === 'BROKEN') {
+      title = t('streak.broken');
+      body = t('streak.bestCount', { count: summary.bestStreak });
+      action = text('review');
+    } else {
+      title = text('todayLeft');
+      body = yesterdayWasRest ? t('streak.restMessage') : soFar;
+      action = text('yesAll');
+    }
   }
 
-  const todayConfirmed = state.summary.todayConfirmed;
-  const yesterdayWasRest = state.history[state.history.length - 2]?.status === 'REST';
-  const title = todayConfirmed
-    ? t('streak.todayDone')
-    : state.summary.continuity === 'BROKEN'
-      ? t('streak.broken')
-      : state.summary.currentStreak > 0
-        ? t('streak.daysCount', { count: state.summary.currentStreak })
-        : t('streak.reviewToday');
-  const body = todayConfirmed
-    ? t('streak.streakCount', { count: state.summary.currentStreak })
-    : state.summary.continuity === 'BROKEN'
-      ? t('streak.bestCount', { count: state.summary.bestStreak })
-      : yesterdayWasRest
-        ? t('streak.restMessage')
-        : t('streak.restExplanation');
-
   return (
-    <View style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.iconBubble}>
-          {state.summary.continuity === 'BROKEN' ? (
-            <RotateCcw width={22} height={22} color={palette.primary} />
-          ) : (
-            <Check width={22} height={22} color={palette.primary} />
-          )}
-        </View>
-        <View style={styles.copy}>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.body}>{body}</Text>
-        </View>
-      </View>
-      <View style={styles.week}>
-        {state.week.map(day => {
-          const active = day.status === 'CONFIRMED';
-          const rest = day.status === 'REST';
-          const dayNumber = Number(day.localDate.slice(-2));
-          return (
-            <View key={day.localDate} style={styles.day} accessibilityLabel={`${day.localDate}: ${statusLabel(day, t)}`}>
-              <View style={[styles.dayDot, active && styles.dayConfirmed, rest && styles.dayRest]}>
-                {active ? <Check width={14} height={14} color={palette.paper} /> : rest ? <PauseCircle width={14} height={14} color={palette.muted} /> : null}
-              </View>
-              <Text style={styles.dayLabel}>{dayNumber}</Text>
-            </View>
-          );
-        })}
-      </View>
-      <View style={styles.actions}>
-        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={todayConfirmed ? onProgress : onReview}>
-          <Text style={styles.primaryButtonText}>{todayConfirmed ? t('streak.progress') : state.summary.continuity === 'BROKEN' ? t('streak.reviewAccounts') : t('streak.reviewToday')}</Text>
-        </Pressable>
-        {todayConfirmed ? null : (
-          <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={onProgress}>
-            <Text style={styles.secondaryButtonText}>{t('streak.progress')}</Text>
-          </Pressable>
-        )}
-      </View>
+    <View style={styles.row} testID="streak-card">
+      <Pressable
+        testID="streak-card-progress"
+        accessibilityRole="button"
+        accessibilityLabel={`${title}, ${body}`}
+        disabled={!state.settings.enabled}
+        onPress={onProgress}
+        style={styles.copy}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.body}>{body}</Text>
+      </Pressable>
+      <Pressable testID="streak-card-action" accessibilityRole="button" accessibilityLabel={action} style={styles.button} onPress={onAction}>
+        <Text style={styles.buttonText}>{action}</Text>
+      </Pressable>
     </View>
   );
 }

@@ -65,3 +65,35 @@ export function rateAgeLabel(ageMs: number): { value: number; unit: 'h' | 'd' } 
   }
   return { value: Math.floor(hours / 24), unit: 'd' };
 }
+
+/** Importe sin símbolo de divisa ("214,30"): las filas lo heredan de la cabecera. */
+export function formatPlainCents(cents: number, locale: string, scale: number = 2): string {
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: scale, maximumFractionDigits: scale, useGrouping: true })
+    .format(cents / 10 ** scale);
+}
+
+/** Texto de la divisa tal como lo escribe el formateador ("$", "€", "US$"). */
+export function currencySymbol(currency: string, locale: string): string {
+  const parts = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'symbol' })
+    .format(0);
+  return parts.replace(/[\d.,\s\u00a0\u202f]/g, '') || currency;
+}
+
+/** Día de hoy, días del mes y días que quedan contando hoy. */
+export function monthProgress(nowMs: number): { day: number; days: number; left: number } {
+  const now = new Date(nowMs);
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return { day: now.getDate(), days, left: days - now.getDate() + 1 };
+}
+
+/** Meses de calendario hasta la fecha límite; como mínimo 1. */
+export function monthsUntil(deadlineMs: number, nowMs: number): number {
+  const to = new Date(deadlineMs);
+  const from = new Date(nowMs);
+  return Math.max(1, (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth());
+}
+
+/** Aporte mensual (céntimos enteros, redondeado hacia arriba) para cubrir lo que falta. */
+export function monthlyPaceCents(missingCents: number, months: number): number {
+  return Math.ceil(Math.max(missingCents, 0) / Math.max(months, 1));
+}

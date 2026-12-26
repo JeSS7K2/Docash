@@ -345,7 +345,36 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Páginas, pestañas, subpáginas de Ajustes y avatar usan la animación de React Native; el cierre de página usa `exiting` de Reanimated.
 - Reproducido y verificado en emulador (cuatro combinaciones de scroll y movimiento del dedo). Jest 581/581. Sin probar en teléfono físico ni en build de release.
 
+## Botón del asistente arrastrable (2026-12-26)
 
-## 2026-12-26 · Plan de inteligencia del asistente
+- El botón se arrastra y recuerda su sitio; muestra la cara del asistente elegido.
+- Comprobado en la web con un navegador sin ventana. Sin comprobar en Android.
 
-Documentadas [AI-06 a AI-14](ASSISTANT_INTELLIGENCE.md) sobre 47a21cf. Solo planificación. Pendientes la reproducción con proveedor simulado, la evaluación de modelos y todas las fases de implementación. Sin cambios de configuración ni despliegue.
+## Interfaz según el diseño (2026-12-26)
+
+- Implementadas las pantallas de `design/` en Android y en el estilo iPhone: Inicio sin carrusel, Movimientos, Plan, Análisis, registro, categorías, cuentas, transferencias, Ajustes, seguridad, datos, rachas y widgets. Piezas comunes en `src/ui/components/kit.tsx`.
+- Importes: separador de millares siempre y símbolo de divisa completo (`US$` en español).
+- Verificado: TypeScript sin errores, ESLint sin errores, Jest 92 suites y 610 pruebas, y recorrido visual de la web en los dos estilos con datos de ejemplo.
+- Sin probar en teléfono físico. La verificación nativa en emulador se anota aparte.
+
+## Modelo de respaldo del asistente (2026-12-26)
+
+- Rama `feat/assistant-fallback`. `ASSISTANT_FALLBACK_MODEL`, nuevo consentimiento (`chat-training-v4`) y políticas en español e inglés.
+- Sin desplegar. Sin probar el modelo de respaldo con las instrucciones reales del asistente.
+
+## Movimiento: burbuja y transiciones (2026-12-26)
+
+- Burbuja del asistente como las «chat heads»: sigue el dedo, crece al arrastrar, se lanza con impulso y rebota contra el borde. El salto al soltar venía de recolocarla de golpe.
+- iPhone: pestañas sin animación; avanzar entra por la derecha y lo de abajo se aparta 30 %; lo que se cierra con X sube desde abajo. Ajustes queda debajo de sus subpáginas.
+- Android: pestañas con «fade through» de Material 3, aplicado antes de pintar (era el parpadeo). Las páginas no cambian.
+- Verificado: TypeScript, ESLint sin errores, Jest 92 suites y 610 pruebas, y capturas a mitad de animación en la web. Sin probar en teléfono ni en emulador Android.
+
+## Gesto atrás en iPhone (2026-12-26)
+
+- En las pestañas, deslizar hacia atrás ya no hace nada (antes volvía a Inicio). En las pantallas abiertas sigue cerrando.
+- La web ya no deja una entrada de historial al cerrar con la X, y el orden de pantallas apiladas no cambia al redibujar.
+- Verificado: TypeScript, Jest 92 suites y 610 pruebas, e historial del navegador comprobado sin ventana. Sin probar en iPhone.
+
+## AI-06 a AI-09 · Implementación
+
+Integrados en feat/assistant-ai06-09 con 30 escenarios sintéticos. Jest completa 90 suites/679 pruebas; TypeScript, web y Android correctos. Cloud 43/43 en una ejecución previa y pruebas assistant 7/7. Dos ejecuciones posteriores fallaron por ECONNRESET en enrollment Android remoto. No verificados entrega física ni PWA autenticada. PR pendiente de publicar.

@@ -1,29 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import type { Database } from '@nozbe/watermelondb';
-import { Box, Pressable, Text } from '@gluestack-ui/themed';
-import { ChevronLeft, ChevronRight, Minus, Plus } from 'react-native-feather';
 import { getCategoriesByUsage } from '../../db/categories';
 import { createTransaction } from '../../db/operations';
 import type Account from '../../db/models/Account';
 import type Category from '../../db/models/Category';
 import { useQuickAdd } from '../../state/useQuickAdd';
 import { useSettings } from '../../state/useSettings';
-import { useMoney } from '../../state/useMoney';
-import { useTranslation, type TranslationKey } from '../../i18n';
+import { useTranslation } from '../../i18n';
+import { entryT } from '../../i18n/screens/entry';
 import { usePalette, useThemedStyles } from '../../theme';
 import { playSound } from '../../services/sound';
+import { currencyScale } from '../../utils/fx';
+import { categoryLabel } from '../categoryLabel';
+import { categoryIconName, MaterialIcon } from '../icons';
 import { useToast } from '../Toast';
+import CategoryPickerModal from './CategoryPickerModal';
+import { Body, Button, Field, Footer, SectionLabel } from './kit';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './QuickAddSheet.styles';
 
 const STEP = 100;
 
-/** DETALLES: alta rápida (cantidad +/−, categoría ◄►, comentario ◄►). */
+/** Anotar desde el widget: importe con − / +, categoría y comentario. */
 export default function QuickAddSheet({ db }: { db: Database }) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const money = useMoney();
-  const { t } = useTranslation();
+  const { t, locale, intl } = useTranslation();
   const { showError } = useToast();
   const open = useQuickAdd(s => s.open);
   const kind = useQuickAdd(s => s.kind);
@@ -32,53 +35,56 @@ export default function QuickAddSheet({ db }: { db: Database }) {
 
   const [amountCents, setAmountCents] = useState(0);
   const [cats, setCats] = useState<Category[]>([]);
-  const [catIndex, setCatIndex] = useState(0);
-  const [noteIndex, setNoteIndex] = useState(0);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [note, setNote] = useState('');
+  const [noteFocused, setNoteFocused] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const reload = useCallback(async () => {
+    const list = await getCategoriesByUsage(db, kind);
+    setCats(list);
+    setCategoryId(current =>
+      list.some(c => c.id === current && !c.isHidden) ? current : list.find(c => !c.isHidden)?.id ?? null);
+  }, [db, kind]);
 
   useEffect(() => {
     if (!open) {
       return;
     }
     setAmountCents(0);
-    setCatIndex(0);
-    setNoteIndex(0);
-    getCategoriesByUsage(db, kind)
-      .then(list => setCats(list.filter(c => !c.isHidden)))
-      .catch(error => showError(error, 'errors.categoriesLoad'));
-  }, [open, kind, db, showError]);
+    setCategoryId(null);
+    setAccount(null);
+    setPickerOpen(false);
+    setNote(useSettings.getState().noteHistory[0] ?? '');
+    reload().catch(error => showError(error, 'errors.categoriesLoad'));
+    db.get<Account>('accounts').query().fetch()
+      .then(rows => setAccount(rows.filter(row => !row.isArchived).sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? null))
+      .catch(error => showError(error, 'errors.accountsLoad'));
+  }, [open, db, reload, showError]);
 
-  const catLabel = (cat?: Category) => {
-    if (!cat) {
-      return t('entry.chooseCategoryPlaceholder');
-    }
-    const key = `category.${cat.id}` as TranslationKey;
-    const translated = t(key);
-    return translated === key ? cat.name : translated;
-  };
+  if (!open) {
+    return null;
+  }
 
+  const category = cats.find(c => c.id === categoryId);
   const accent = kind === 'income' ? palette.income : palette.expense;
-  const canConfirm = amountCents > 0 && cats.length > 0;
-  const cycle = (index: number, delta: number, length: number) =>
-    length > 0 ? (index + delta + length) % length : 0;
+  const scale = account ? account.currencyScale ?? currencyScale(account.currency) : 2;
+  const amount = (amountCents / 10 ** scale).toLocaleString(intl, { minimumFractionDigits: scale, maximumFractionDigits: scale });
+  const canConfirm = amountCents > 0 && Boolean(category) && Boolean(account);
 
   const confirm = async () => {
-    const cat = cats[catIndex];
-    if (!cat || amountCents <= 0) {
+    if (!category || !account || amountCents <= 0) {
       playSound('error');
       return;
     }
     try {
-      const accounts = await db.get<Account>('accounts').query().fetch();
-      const account = accounts[0];
-      if (!account) {
-        return;
-      }
       await createTransaction(db, {
         accountId: account.id,
-        categoryId: cat.id,
+        categoryId: category.id,
         kind,
         amountCents,
-        note: notes[noteIndex] ?? '',
+        note,
         occurredOn: Date.now(),
       });
       playSound(kind);
@@ -89,78 +95,88 @@ export default function QuickAddSheet({ db }: { db: Database }) {
     }
   };
 
+  const step = (testID: string, icon: 'add' | 'remove', label: string, delta: number) => (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={4}
+      style={styles.stepper}
+      onPress={() => setAmountCents(value => Math.max(0, value + delta))}>
+      <MaterialIcon name={icon} color={palette.ink} size={20} />
+    </Pressable>
+  );
+
   return (
-    <SheetScaffold
-      isOpen={open}
-      onClose={close}
-      title={kind === 'income' ? t('quickadd.incomeTitle') : t('quickadd.expenseTitle')}
-      accent={accent}
-      accentSoft={kind === 'income' ? palette.incomeSoft : palette.expenseSoft}
-      presentation="page">
-      <Box style={styles.body}>
-        <Text style={styles.sectionLabel}>{t('quickadd.amountLabel')}</Text>
-        <Box style={styles.amountCard}>
-          <Text style={styles.amount}>{money(amountCents)}</Text>
-          <Box style={styles.stepperRow}>
-            <Pressable
-              testID="quickadd-minus"
-              style={styles.stepper}
-              onPress={() => setAmountCents(v => Math.max(0, v - STEP))}>
-              <Minus width={22} height={22} color={palette.primary} strokeWidth={3} />
-            </Pressable>
-            <Pressable
-              testID="quickadd-plus"
-              style={styles.stepper}
-              onPress={() => setAmountCents(v => v + STEP)}>
-              <Plus width={22} height={22} color={palette.primary} strokeWidth={3} />
-            </Pressable>
-          </Box>
-        </Box>
+    <>
+      <SheetScaffold
+        isOpen={open}
+        onClose={close}
+        title={kind === 'income' ? t('entry.newIncome') : t('entry.newExpense')}
+        accent={accent}
+        accentSoft={kind === 'income' ? palette.incomeSoft : palette.expenseSoft}
+        presentation="page"
+        pageHeaderMode="close"
+        footer={<Footer><Button testID="quickadd-confirm" label={t('quickadd.confirm')} disabled={!canConfirm} onPress={confirm} /></Footer>}>
+        <Body>
+          <View style={styles.amountBlock}>
+            <Text style={styles.amountLabel}>{entryT(locale, 'amountLabel')}</Text>
+            <View style={styles.stepperRow}>
+              {step('quickadd-minus', 'remove', entryT(locale, 'decrease'), -STEP)}
+              <Text testID="quickadd-amount" style={[styles.amount, { color: accent }]}>
+                {`${kind === 'income' ? '+' : '−'}${amount}`}
+              </Text>
+              {step('quickadd-plus', 'add', entryT(locale, 'increase'), STEP)}
+            </View>
+          </View>
 
-        <Text style={styles.sectionLabel}>{t('quickadd.categoryLabel')}</Text>
-        <Box style={styles.navRow}>
+          <SectionLabel>{t('quickadd.categoryLabel')}</SectionLabel>
           <Pressable
-            testID="quickadd-cat-prev"
-            style={styles.navButton}
-            onPress={() => setCatIndex(i => cycle(i, -1, cats.length))}>
-            <ChevronLeft width={22} height={22} color={accent} strokeWidth={2.5} />
+            testID="quickadd-category"
+            accessibilityRole="button"
+            accessibilityLabel={`${t('quickadd.categoryLabel')}: ${category ? categoryLabel(category, t) : entryT(locale, 'chooseCategory')}`}
+            style={styles.categoryRow}
+            onPress={() => setPickerOpen(true)}>
+            <View style={[styles.leading, { backgroundColor: kind === 'income' ? palette.incomeSoft : palette.expenseSoft }]}>
+              <MaterialIcon name={category ? categoryIconName(category.id, category.icon) : 'category'} color={accent} size={20} />
+            </View>
+            <Text style={styles.categoryName} numberOfLines={1}>
+              {category ? categoryLabel(category, t) : entryT(locale, 'chooseCategory')}
+            </Text>
+            <MaterialIcon name="chevron_right" color={palette.muted} size={18} />
           </Pressable>
-          <Text style={styles.navValue} numberOfLines={1}>{catLabel(cats[catIndex])}</Text>
-          <Pressable
-            testID="quickadd-cat-next"
-            style={styles.navButton}
-            onPress={() => setCatIndex(i => cycle(i, 1, cats.length))}>
-            <ChevronRight width={22} height={22} color={accent} strokeWidth={2.5} />
-          </Pressable>
-        </Box>
 
-        <Text style={styles.sectionLabel}>{t('quickadd.commentLabel')}</Text>
-        <Box style={styles.navRow}>
-          <Pressable
-            testID="quickadd-note-prev"
-            style={styles.navButton}
-            onPress={() => setNoteIndex(i => cycle(i, -1, notes.length))}>
-            <ChevronLeft width={22} height={22} color={palette.muted} strokeWidth={2.5} />
-          </Pressable>
-          <Text style={styles.navValue} numberOfLines={1}>
-            {notes.length > 0 ? notes[noteIndex] : '—'}
-          </Text>
-          <Pressable
-            testID="quickadd-note-next"
-            style={styles.navButton}
-            onPress={() => setNoteIndex(i => cycle(i, 1, notes.length))}>
-            <ChevronRight width={22} height={22} color={palette.muted} strokeWidth={2.5} />
-          </Pressable>
-        </Box>
-
-        <Pressable
-          testID="quickadd-confirm"
-          style={[styles.confirmButton, { backgroundColor: accent }, !canConfirm && styles.disabled]}
-          disabled={!canConfirm}
-          onPress={confirm}>
-          <Text style={styles.confirmText}>{t('quickadd.confirm')}</Text>
-        </Pressable>
-      </Box>
-    </SheetScaffold>
+          <SectionLabel>{t('quickadd.commentLabel')}</SectionLabel>
+          <Field
+            testID="quickadd-note"
+            accessibilityLabel={t('quickadd.commentLabel')}
+            value={note}
+            onChangeText={setNote}
+            onFocus={() => setNoteFocused(true)}
+            onBlur={() => setNoteFocused(false)}
+            maxLength={280}
+          />
+          {noteFocused && notes.length > 0 ? (
+            <View style={styles.notes}>
+              {notes.map(item => (
+                <Pressable key={item} accessibilityRole="button" hitSlop={4} style={styles.noteChip} onPress={() => setNote(item)}>
+                  <Text style={styles.noteChipText} numberOfLines={1}>{item}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </Body>
+      </SheetScaffold>
+      <CategoryPickerModal
+        visible={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        db={db}
+        categories={cats}
+        selectedId={categoryId}
+        kind={kind}
+        onSelect={setCategoryId}
+        onChanged={reload}
+      />
+    </>
   );
 }

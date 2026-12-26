@@ -2,19 +2,24 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { Database } from '@nozbe/watermelondb';
 import type Transaction from '../../db/models/Transaction';
+import { Q } from '@nozbe/watermelondb';
+import type RecurringRule from '../../db/models/RecurringRule';
 import { fetchCalendarData, fetchCategoryNames } from '../../db/calendar';
 import {
+  dayLabel,
   localDayKey,
   monthGrid,
   monthWindow,
   type CalendarOccurrence,
 } from '../../utils/calendar';
 import { usePalette, useThemedStyles } from '../../theme';
-import { formatCents } from '../../utils/currency';
-import { useTranslation, intlLocale } from '../../i18n';
+import { formatPlainCents } from '../../utils/budgetDisplay';
+import { useTranslation, intlLocale, type TranslationKey } from '../../i18n';
+import { cadenceLabel } from '../../i18n/screens/plan';
 import { translateCalendar } from '../../i18n/calendar';
 import { Icon } from '../icons';
 import SheetScaffold from './SheetScaffold';
+import { Row, SectionLabel } from './kit';
 import { makeStyles } from './CalendarSheet.styles';
 
 export interface CalendarSheetProps {
@@ -31,6 +36,7 @@ interface DayEvents {
   income: number;
   expense: number;
   scheduled: number;
+  scheduledExpense: number;
 }
 
 /** Día seleccionado por defecto: hoy si cae en el mes visible, si no el día 1. */
@@ -51,11 +57,11 @@ function amountColorOf(kind: Transaction['kind'], palette: ReturnType<typeof use
 }
 
 /** Contrato de integración: props db/visible/onClose/accountId; Astra lo monta en Home. */
-export default function CalendarSheet({ db, visible, onClose, accountId, currency = 'USD', scale = 2 }: CalendarSheetProps) {
+export default function CalendarSheet({ db, visible, onClose, accountId, scale = 2 }: CalendarSheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { locale } = useTranslation();
-  const money = (amount: number) => formatCents(amount, currency, intlLocale(locale), scale);
+  const { t: translate, locale } = useTranslation();
+  const money = (amount: number) => formatPlainCents(amount, intlLocale(locale), scale);
   const tc = useCallback(
     (key: Parameters<typeof translateCalendar>[1], params?: Record<string, string | number>) =>
       translateCalendar(locale, key, params),
@@ -67,6 +73,7 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
   const [data, setData] = useState<Awaited<ReturnType<typeof fetchCalendarData>> | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [error, setError] = useState(false);
+  const [rules, setRules] = useState<RecurringRule[]>([]);
 
   const year = anchor.getFullYear();
   const month = anchor.getMonth();
@@ -88,10 +95,14 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
     }
     let alive = true;
     setError(false);
-    fetchCalendarData(db, monthRange, accountId)
-      .then(result => {
+    Promise.all([
+      fetchCalendarData(db, monthRange, accountId),
+      db.get<RecurringRule>('recurring_rules').query(Q.where('account_id', accountId)).fetch(),
+    ])
+      .then(([result, accountRules]) => {
         if (alive) {
           setData(result);
+          setRules(accountRules);
         }
       })
       .catch(err => {
@@ -133,7 +144,7 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
   const eventsByDay = useMemo(() => {
     const map = new Map<string, DayEvents>();
     const bump = (key: string, field: keyof DayEvents) => {
-      const entry = map.get(key) ?? { income: 0, expense: 0, scheduled: 0 };
+      const entry = map.get(key) ?? { income: 0, expense: 0, scheduled: 0, scheduledExpense: 0 };
       entry[field] += 1;
       map.set(key, entry);
     };
@@ -144,6 +155,9 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
     }
     for (const o of data?.upcoming ?? []) {
       bump(localDayKey(o.runAt), 'scheduled');
+      if (o.kind === 'expense') {
+        bump(localDayKey(o.runAt), 'scheduledExpense');
+      }
     }
     return map;
   }, [data]);
@@ -154,20 +168,23 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
     () => (data?.real ?? []).filter(t => localDayKey(t.occurredOn) === selected),
     [data, selected],
   );
-  const dayUpcoming = useMemo(
-    () => (data?.upcoming ?? []).filter(o => localDayKey(o.runAt) === selected),
-    [data, selected],
-  );
+  // Previsto: lo del día elegido y, si no hay nada, lo siguiente que viene en el mes.
+  const dayUpcoming = useMemo(() => {
+    const upcoming = data?.upcoming ?? [];
+    const next = upcoming.find(o => localDayKey(o.runAt) >= selected);
+    return next ? upcoming.filter(o => localDayKey(o.runAt) === localDayKey(next.runAt)) : [];
+  }, [data, selected]);
 
-  const monthLabel = new Date(year, month, 1).toLocaleDateString(intlLocale(locale), {
+  const monthName = new Date(year, month, 1).toLocaleDateString(intlLocale(locale), {
     month: 'long',
     year: 'numeric',
   });
+  const monthLabel = `${monthName.charAt(0).toLocaleUpperCase()}${monthName.slice(1)}`;
   const weekdayLabels = useMemo(
     () =>
       Array.from({ length: 7 }, (_, i) =>
         new Date(2026, 0, 5 + i) // 2026-01-05 es lunes (referencia fija)
-          .toLocaleDateString(intlLocale(locale), { weekday: 'short' }),
+          .toLocaleDateString(intlLocale(locale), { weekday: 'narrow' }),
       ),
     [locale],
   );
@@ -176,13 +193,30 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
     Number(selected.slice(0, 4)),
     Number(selected.slice(5, 7)) - 1,
     Number(selected.slice(8, 10)),
-  ).toLocaleDateString(intlLocale(locale), { weekday: 'long', day: 'numeric', month: 'long' });
+  ).toLocaleDateString(intlLocale(locale), { weekday: 'long', day: 'numeric' });
+
+  const categoryName = (id?: string | null) => {
+    if (!id || !names[id]) {
+      return undefined;
+    }
+    const key = `category.${id}` as TranslationKey;
+    const translated = translate(key);
+    return translated === key ? names[id] : translated;
+  };
 
   const realTitle = (tx: Transaction) =>
-    (tx.note || (tx.categoryId ? names[tx.categoryId] : undefined) || tc('calendar.noNote')).trim();
+    (tx.note || categoryName(tx.categoryId) || tc('calendar.noNote')).trim();
 
   const rowTitleFor = (o: CalendarOccurrence) =>
-    (o.note || names[o.categoryId] || tc('calendar.noNote')).trim();
+    (o.note || categoryName(o.categoryId) || tc('calendar.noNote')).trim();
+
+  const scheduledDetail = (o: CalendarOccurrence) => {
+    const rule = rules.find(item => item.id === o.ruleId);
+    const day = dayLabel(o.runAt, intlLocale(locale), Date.now());
+    return rule
+      ? `${day}, ${cadenceLabel(locale, rule, translate(`period.${rule.intervalUnit ?? 'day'}` as 'period.day'))}`
+      : day;
+  };
 
   return (
     <SheetScaffold
@@ -195,7 +229,7 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
       pageHeaderMode="back"
       closeTestID="calendar-close"
       scrollTestID="calendar-scroll">
-      <View>
+      <View style={styles.content}>
         <View style={styles.nav}>
           <Pressable
             testID="calendar-prev"
@@ -218,15 +252,14 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
           </Pressable>
         </View>
 
-        <View style={styles.weekHeader}>
-          {weekdayLabels.map(label => (
-            <Text key={label} style={styles.weekDay} maxFontSizeMultiplier={1.4}>
-              {label}
-            </Text>
-          ))}
-        </View>
-
-        <View testID="calendar-grid">
+        <View testID="calendar-grid" style={styles.grid}>
+          <View style={styles.week}>
+            {weekdayLabels.map((label, index) => (
+              <Text key={index} style={styles.weekDay} maxFontSizeMultiplier={1.4}>
+                {label}
+              </Text>
+            ))}
+          </View>
           {grid.map((week, wi) => (
             <View key={wi} style={styles.week}>
               {week.map(cell => {
@@ -250,7 +283,7 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
                   <Pressable
                     key={key}
                     testID={`calendar-day-${key}`}
-                    style={[styles.cell, isSelected && styles.cellSelected, cell.isToday && styles.cellToday]}
+                    style={[styles.cell, isSelected && styles.cellSelected]}
                     accessibilityRole="button"
                     accessibilityLabel={a11yLabel}
                     accessibilityState={{ selected: isSelected }}
@@ -264,65 +297,75 @@ export default function CalendarSheet({ db, visible, onClose, accountId, currenc
                       maxFontSizeMultiplier={1.4}>
                       {new Date(cell.date).getDate()}
                     </Text>
-                    {events ? (
-                      <View style={styles.dots} pointerEvents="none">
-                        {events.expense > 0 ? (
-                          <View style={[styles.dot, { backgroundColor: palette.expense }]} />
-                        ) : null}
-                        {events.income > 0 ? (
-                          <View style={[styles.dot, { backgroundColor: palette.income }]} />
-                        ) : null}
-                        {events.scheduled > 0 ? (
-                          <View style={[styles.dot, styles.dotScheduled, { borderColor: palette.recurring }]} />
-                        ) : null}
-                      </View>
-                    ) : null}
+                    <View style={styles.dots} pointerEvents="none">
+                      {events && events.expense + events.scheduledExpense > 0 ? (
+                        <View style={[styles.dot, { backgroundColor: palette.expense }]} />
+                      ) : null}
+                      {events && events.income + events.scheduled - events.scheduledExpense > 0 ? (
+                        <View style={[styles.dot, { backgroundColor: palette.income }]} />
+                      ) : null}
+                    </View>
                   </Pressable>
                 );
               })}
             </View>
           ))}
         </View>
+
+        {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{tc('calendar.loadError')}</Text> : null}
+
+        {dayReal.length > 0 ? (
+          <>
+            <SectionLabel>{`${tc('calendar.real')} · ${selectedDateLabel}`}</SectionLabel>
+            <View style={styles.list}>
+              {dayReal.map(tx => {
+                const sign = tx.kind === 'expense' ? '−' : tx.kind === 'income' ? '+' : '';
+                const category = categoryName(tx.categoryId);
+                return (
+                  <View key={`real-${tx.id}`} style={styles.card} testID={`calendar-row-${tx.id}`}>
+                    <Row
+                      title={realTitle(tx)}
+                      detail={tx.note ? category : undefined}
+                      trailing={(
+                        <Text style={[styles.amount, { color: amountColorOf(tx.kind, palette) }]} maxFontSizeMultiplier={1.4}>
+                          {`${sign}${money(tx.amountCents)}`}
+                        </Text>
+                      )}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+
+        {dayUpcoming.length > 0 ? (
+          <>
+            <SectionLabel>{tc('calendar.scheduled')}</SectionLabel>
+            <View style={styles.list}>
+              {dayUpcoming.map(o => (
+                <View key={`up-${o.ruleId}-${o.runAt}`} style={styles.card} testID={`calendar-upcoming-${o.ruleId}-${o.runAt}`}>
+                  <Row
+                    title={rowTitleFor(o)}
+                    detail={scheduledDetail(o)}
+                    trailing={(
+                      <Text
+                        style={[styles.amount, { color: o.kind === 'income' ? palette.income : palette.expense }]}
+                        maxFontSizeMultiplier={1.4}>
+                        {`${o.kind === 'expense' ? '−' : '+'}${money(o.amountCents)}`}
+                      </Text>
+                    )}
+                  />
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        {dayReal.length === 0 && dayUpcoming.length === 0 ? (
+          <Text style={styles.empty}>{tc('calendar.emptyDay')}</Text>
+        ) : null}
       </View>
-
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{tc('calendar.loadError')}</Text> : null}
-
-      <Text style={styles.section}>{`${tc('calendar.real')} · ${selectedDateLabel}`}</Text>
-      {dayReal.map(tx => {
-        const color = amountColorOf(tx.kind, palette);
-        const sign = tx.kind === 'expense' ? '−' : tx.kind === 'income' ? '+' : '';
-        return (
-          <View key={`real-${tx.id}`} style={styles.row} testID={`calendar-row-${tx.id}`}>
-            <Text style={styles.rowTitle} numberOfLines={1}>
-              {realTitle(tx)}
-            </Text>
-            <Text style={[styles.amount, { color }]} maxFontSizeMultiplier={1.4}>
-              {`${sign}${money(tx.amountCents)}`}
-            </Text>
-          </View>
-        );
-      })}
-
-      <Text style={styles.section}>{tc('calendar.scheduled')}</Text>
-      {dayUpcoming.map(o => (
-        <View key={`up-${o.ruleId}-${o.runAt}`} style={styles.row} testID={`calendar-upcoming-${o.ruleId}-${o.runAt}`}>
-          <Text style={styles.rowTitle} numberOfLines={1}>
-            {rowTitleFor(o)}
-          </Text>
-          <Text style={styles.badge} maxFontSizeMultiplier={1.4}>
-            {tc('calendar.scheduled')}
-          </Text>
-          <Text
-            style={[styles.amount, { color: o.kind === 'income' ? palette.income : palette.expense }]}
-            maxFontSizeMultiplier={1.4}>
-            {`${o.kind === 'expense' ? '−' : '+'}${money(o.amountCents)}`}
-          </Text>
-        </View>
-      ))}
-
-      {dayReal.length === 0 && dayUpcoming.length === 0 ? (
-        <Text style={styles.empty}>{tc('calendar.emptyDay')}</Text>
-      ) : null}
     </SheetScaffold>
   );
 }

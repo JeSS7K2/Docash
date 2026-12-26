@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, SafeAreaView, Text, View } from 'react-native';
+import { AppState, Pressable, SafeAreaView, ScrollView, Text, Vibration, View } from 'react-native';
 import AppLogo from './AppLogo';
-import Numpad from './components/Numpad';
+import GlyphIcon from './components/SettingsSheet.icons';
+import { MaterialIcon } from './icons';
+import { playSound } from '../services/sound';
+import type { NumpadKey } from '../utils/amountBuffer';
 import { verifyPin } from '../security/pin';
 import {
   lockoutRemainingMs,
@@ -11,7 +14,8 @@ import {
 import { authenticateBiometric } from '../security/biometrics';
 import { useSettings } from '../state/useSettings';
 import { useTranslation } from '../i18n';
-import { useThemedStyles } from '../theme';
+import { useSettingsText } from '../i18n/screens/settings';
+import { IOS, usePalette, useThemedStyles } from '../theme';
 import { makeStyles } from './LockScreen.styles';
 
 interface LockScreenProps {
@@ -19,10 +23,17 @@ interface LockScreenProps {
 }
 
 const PIN_LENGTH = 4;
+const KEY_ROWS: ('' | NumpadKey)[][] = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', 'back']];
+/** Letras bajo cada número, como en el teclado de código de iOS. */
+const LETTERS: Partial<Record<NumpadKey, string>> = {
+  2: 'ABC', 3: 'DEF', 4: 'GHI', 5: 'JKL', 6: 'MNO', 7: 'PQRS', 8: 'TUV', 9: 'WXYZ',
+};
 
 export default function LockScreen({ onUnlock }: LockScreenProps) {
   const styles = useThemedStyles(makeStyles);
+  const palette = usePalette();
   const { t } = useTranslation();
+  const lockTitle = useSettingsText()('enterCode');
   const biometricEnabled = useSettings(s => s.biometricEnabled);
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
@@ -91,7 +102,7 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
     };
   }, [biometricEnabled, tryBiometric]);
 
-  const onKey = (key: string) => {
+  const onKey = (key: NumpadKey) => {
     if (key === 'back') {
       setPin(prev => prev.slice(0, -1));
       setError(false);
@@ -103,7 +114,7 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
       setError(false);
       return;
     }
-    if (key === '.' || pin.length >= PIN_LENGTH) {
+    if (pin.length >= PIN_LENGTH) {
       return;
     }
     const next = `${pin}${key}`;
@@ -122,22 +133,70 @@ export default function LockScreen({ onUnlock }: LockScreenProps) {
     }
   };
 
+  const biometricProps = {
+    accessibilityRole: 'button' as const,
+    accessibilityLabel: t('security.biometrics'),
+    disabled: !appActive,
+    onPress: tryBiometric,
+  };
+  const keyButton = (key: '' | NumpadKey) => {
+    if (!key) {
+      // iPhone: la biometría ocupa el hueco del teclado.
+      return IOS && biometricEnabled ? (
+        <Pressable key="bio" style={[styles.key, styles.keyBlank]} {...biometricProps}>
+          <GlyphIcon name="faceId" color={palette.ink} size={36} />
+        </Pressable>
+      ) : <View key="blank" style={[styles.key, styles.keyBlank]} />;
+    }
+    return (
+      <Pressable
+        key={key}
+        testID={`num-${key}`}
+        accessibilityRole="button"
+        accessibilityLabel={key === 'back' ? t('entry.delete') : key}
+        style={[styles.key, IOS && key === 'back' && styles.keyBlank]}
+        onPress={() => {
+          playSound('key');
+          Vibration.vibrate(8);
+          onKey(key);
+        }}>
+        {key === 'back' ? (
+          <MaterialIcon name="backspace" color={palette.ink} size={IOS ? 34 : 24} />
+        ) : (
+          <>
+            <Text style={styles.digit}>{key}</Text>
+            {IOS && LETTERS[key] ? <Text style={styles.letters}>{LETTERS[key]}</Text> : null}
+          </>
+        )}
+      </Pressable>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.root}>
-      <AppLogo size={72} />
-      <Text style={styles.title}>{t('security.enterPin')}</Text>
-      <View style={styles.dots}>
-        {Array.from({ length: PIN_LENGTH }, (_, i) => (
-          <View key={i} style={[styles.dot, i < pin.length && styles.dotFilled]} />
-        ))}
-      </View>
-      {error || lockedOut ? <Text style={styles.error}>{t('security.wrongPin')}</Text> : null}
-      <View style={styles.numpad}><Numpad onKey={onKey} showDecimal={false} /></View>
-      {biometricEnabled ? (
-        <Pressable style={styles.biometric} disabled={!appActive} onPress={tryBiometric}>
-          <Text style={styles.biometricText}>{t('security.biometrics')}</Text>
-        </Pressable>
-      ) : null}
+      <ScrollView contentContainerStyle={styles.content} bounces={false}>
+        <View style={styles.header}>
+          <AppLogo size={72} />
+          <Text style={styles.title}>{IOS ? lockTitle : t('security.enterPin')}</Text>
+          <View style={styles.dots}>
+            {Array.from({ length: PIN_LENGTH }, (_, i) => (
+              <View key={i} style={[styles.dot, i < pin.length && styles.dotFilled]} />
+            ))}
+          </View>
+          {error || lockedOut ? <Text accessibilityRole="alert" style={styles.error}>{t('security.wrongPin')}</Text> : null}
+        </View>
+        <View style={styles.pad}>
+          {KEY_ROWS.map((row, i) => (
+            <View key={i} style={styles.padRow}>{row.map(keyButton)}</View>
+          ))}
+        </View>
+        {!IOS && biometricEnabled ? (
+          <Pressable style={styles.biometric} {...biometricProps}>
+            <GlyphIcon name="fingerprint" color={palette.primary} size={22} />
+            <Text style={styles.biometricText}>{t('security.biometrics')}</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
