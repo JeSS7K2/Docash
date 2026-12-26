@@ -21,6 +21,11 @@ export class AssistantQuota {
     this.sql = state.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS turns (turn_id TEXT PRIMARY KEY, day TEXT NOT NULL, credits INTEGER NOT NULL, state TEXT NOT NULL, expires_at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS control (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
+    // Una sola vez: hasta la 1.2 un fallo del proveedor cobraba la cuota de todo el día.
+    if (!this.sql.exec(`SELECT 1 FROM control WHERE key='refund-full-day'`).toArray().length) {
+      this.sql.exec(`UPDATE turns SET credits=10 WHERE credits>=? AND state IN ('settled','uncertain')`, DAILY_LIMIT);
+      this.sql.exec(`INSERT INTO control VALUES ('refund-full-day','done')`);
+    }
   }
   async fetch(request: Request): Promise<Response> {
     const data = await request.json() as { op: string; turnId?: string; credits?: number; now?: number; limit?: number };
@@ -63,14 +68,14 @@ export class AssistantQuota {
       return Response.json({ ok: true });
     }
     if (data.op === 'recover') {
-      this.sql.exec(`UPDATE turns SET state='uncertain', credits=MAX(credits, ?) WHERE state='reserved' AND expires_at < ?`, DAILY_LIMIT, now);
+      this.sql.exec(`UPDATE turns SET state='uncertain' WHERE state='reserved' AND expires_at < ?`, now);
       await this.scheduleNextAlarm();
       return Response.json({ ok: true });
     }
     return Response.json({ error: 'invalid' }, { status: 400 });
   }
   async alarm(): Promise<void> {
-    this.sql.exec(`UPDATE turns SET state='uncertain', credits=MAX(credits, ?) WHERE state='reserved' AND expires_at < ?`, DAILY_LIMIT, Date.now());
+    this.sql.exec(`UPDATE turns SET state='uncertain' WHERE state='reserved' AND expires_at < ?`, Date.now());
     await this.scheduleNextAlarm();
   }
   private async scheduleNextAlarm(): Promise<void> {
@@ -169,23 +174,31 @@ export async function assistantTurn(request: Request, env: Env, session: Session
   const reservation = await quota.json() as { duplicate?: boolean; state?: string };
   if (reservation.duplicate) throw new HttpError(409, reservation.state === 'settled' ? 'turn_completed' : 'turn_in_progress');
   const providerSessionId = go && conversationId ? await admitOpenCodeGo(env, session, conversationId, turn.turnId) : undefined;
+  // Un turno fallido cuesta como mucho un turno; el tope global ya limita el gasto.
+  const cost = Number(env.ASSISTANT_TURN_CREDITS) || 1;
+  const fail = async (op: 'settle' | 'release', reason: string) => {
+    // Solo la causa: nunca el mensaje ni la respuesta.
+    console.warn('assistant_turn_failed', reason);
+    await ledger(env, session.id, { op, turnId: turn.turnId, credits: cost });
+  };
   let upstream: Response;
   try { upstream = await callAssistantProvider(turn, env, fetch, providerSessionId); }
-  catch (error) { await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: DAILY_LIMIT }); throw error; }
+  catch (error) { await fail('settle', error instanceof Error ? error.name : 'unknown'); throw error; }
   if (!upstream.ok) {
-    if (upstream.status === 429 || upstream.status === 402) await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: DAILY_LIMIT });
-    else await ledger(env, session.id, { op: 'release', turnId: turn.turnId });
-    if (upstream.status === 429 || upstream.status === 402) throw new HttpError(upstream.status, upstream.status === 429 ? 'provider_rate_limited' : 'quota_exceeded');
+    await fail('release', `provider_status_${upstream.status}`);
+    if (upstream.status === 429) throw new HttpError(429, 'provider_rate_limited');
+    if (upstream.status === 402) throw new HttpError(402, 'provider_quota_exceeded');
     throw new HttpError(502, 'provider_error');
   }
   let result: unknown;
   try { result = await upstream.json(); }
-  catch { await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: DAILY_LIMIT }); throw new HttpError(502, 'provider_error'); }
-  const text = (result as { choices?: Array<{ message?: { content?: unknown } }> } | null)?.choices?.[0]?.message?.content;
+  catch { await fail('settle', 'invalid_json'); throw new HttpError(502, 'provider_error'); }
+  const choice = (result as { choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }> } | null)?.choices?.[0];
+  const text = choice?.message?.content;
   if (typeof text !== 'string' || !text.trim()) {
-    await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: DAILY_LIMIT });
+    await fail('settle', `empty_content_${String(choice?.finish_reason)}`);
     throw new HttpError(502, 'provider_error');
   }
-  await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: Number(env.ASSISTANT_TURN_CREDITS) || 1 });
+  await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: cost });
   return json({ version: 1, turnId: turn.turnId, result: { text } });
 }

@@ -161,6 +161,7 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 
 - CI/CD conserva docash como Worker público y agrega docash-api como servicio interno. La base D1 se conserva. Primero se despliega y configura el backend, después se cambia el Worker público al gateway. El endpoint GLM-5.3-Flash es el de OpenCode Console para tráfico de Docash, y la capacidad de recibos se habilita por separado si se valida visión.
 
+- **Cuota ante fallos (1.3.0).** Un turno fallido cobra como mucho un turno (nada si el proveedor lo rechaza); el tope global diario limita el gasto. Sustituye al cobro de la cuota completa, que bloqueaba la cuenta un día entero por un solo error.
 - Piloto Go de texto PWA con consentimiento por mensaje y sin adjuntar registros ni historial. La cuota global cuenta intentos al proveedor, incluso si el resultado falla, y no contiene ID de cuenta. Los recibos siguen apagados.
 
 - Hilos del asistente: primer corte en MMKV por perfil, 20 hilos y 40 mensajes por hilo, sin archivos de imagen ni sincronización implícita. Adoptar el patrón de historial y herramientas de AI SDK, con migración de transporte a useChat/streamText como entrega separada. Cloudflare AIChatAgent o ChatSessionDO se evalúan al autorizar historial multidispositivo.
