@@ -26,7 +26,7 @@ import {
 import { fetchForecastRaw } from '../db/forecast';
 import { budgetScopeOf, getBudgetProgressCents, getBudgets } from '../db/budgets';
 import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
-import { forecastAtHorizon } from '../utils/forecast';
+import { forecastAtHorizon, summarizeForecast } from '../utils/forecast';
 import { ensureSystemCategories, seedDatabase } from '../db/seed';
 import { seedMockData } from '../db/mock';
 import { ACCOUNTS_UI, ASSISTANT_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
@@ -140,6 +140,7 @@ async function loadAhead(
     getBudgets(db),
   ]);
   const projected = forecastAtHorizon(forecast, 30);
+  const summary = summarizeForecast(projected);
   const names = new Map(rules.map(rule => [rule.id, rule.note || categoryName(rule.categoryId)]));
   const events: ChartEvent[] = projected.days.flatMap((day, index) => {
     // Lo ya anotado hoy está en el saldo actual.
@@ -170,9 +171,10 @@ async function loadAhead(
   })));
   return {
     signed: raw.map(row => ({ occurredOn: row.occurred_on, signedCents: row.amount_signed })),
-    future: projected.days.map(day => ({ date: day.date, cents: day.balanceCents })),
+    // Usar el saldo programado que Análisis muestra como titular.
+    future: projected.days.map((day, index) => ({ date: day.date, cents: summary.scheduledSeries[index] })),
     events,
-    forecastEndCents: projected.endBalanceCents,
+    forecastEndCents: summary.scheduledEndBalanceCents,
     left: budgetLeft(spent),
   };
 }
@@ -228,6 +230,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const [rows, setRows] = useState<TxRowData[]>([]);
   const [recentRows, setRecentRows] = useState<TxRowData[]>([]);
   const [ahead, setAhead] = useState<HomeAhead>(EMPTY_AHEAD);
+  const [selectedChartDay, setSelectedChartDay] = useState<number | null>(null);
   const [movementsView, setMovementsView] = useState<'filters' | 'search' | null>(null);
   const [kind, setKind] = useState<MovementKind>('all');
   const [search, setSearch] = useState('');
@@ -618,6 +621,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   past={past}
                   future={ahead.future}
                   events={ahead.events}
+                  onSelectDay={point => { if (point !== null) setSelectedChartDay(point.date); }}
                   startLabel={past.length ? shortDate(past[0].date) : ''}
                   todayLabel={homeT(locale, 'today')}
                   endLabel={lastAhead ? shortDate(lastAhead.date) : ''}
@@ -641,7 +645,12 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                     );
                   })}
                 </View>
-                {forecastText ? (
+                {selectedChartDay !== null ? (
+                  <ForecastLink
+                    text={`${shortDate(selectedChartDay)} · ${money((ahead.future.find(point => point.date === selectedChartDay) ?? past.find(point => point.date === selectedChartDay))?.cents ?? balance)}`}
+                    onPress={() => setSelectedChartDay(null)}
+                  />
+                ) : forecastText ? (
                   <ForecastLink text={forecastText} onPress={() => { setAnalysisInitialTab('forecast'); setActiveTab('analysis'); }} />
                 ) : null}
               </View>

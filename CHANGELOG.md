@@ -4,7 +4,12 @@ Todas las versiones notables de **Docash**. Formato basado en [Keep a Changelog]
 
 Detalle por versión en [`changelogs/`](./changelogs).
 
-## [Sin publicar]
+## [1.5.3] - 2026-12-26
+
+### Corregido
+- La previsión de Inicio ahora coincide con el saldo con movimientos programados que encabeza Análisis; la estimación histórica continúa en su desglose.
+- El cursor de la gráfica de Inicio arrastra el marcador azul existente y ya no deja una guía vertical fija duplicada.
+- Conservadas las mejoras de burbuja y navegación de la versión 1.5.2.
 
 ## [1.5.2] - 2026-12-26
 
