@@ -6,6 +6,8 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [1.6.0] - 2026-12-26
 
+- El agente sigue funcionando cuando se agota el cupo del modelo principal: el de respaldo recibe el mismo contexto. Se vuelve a pedir permiso para la IA.
+
 ### Añadido
 - El asistente actúa: registra, edita y borra movimientos, transferencias, presupuestos, metas, recurrentes, suscripciones, cuentas y categorías, siempre tras confirmar en una tarjeta y con deshacer.
 - Memoria del asistente, apagada hasta que la actives, con aviso y pantalla para editarla o borrarla.

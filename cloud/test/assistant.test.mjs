@@ -231,7 +231,7 @@ test('el modelo de respaldo solo entra con el cupo agotado y el aviso de entrena
   assert.deepEqual(sent, [['main', undefined], ['free', 'low'], ['free', 'low']]);
 });
 
-test('el contexto del agente va en las instrucciones, pero nunca al modelo de respaldo', async () => {
+test('el contexto del agente va en las instrucciones, pero también en las del modelo de respaldo', async () => {
   const env = { ASSISTANT_ENDPOINT: 'https://opencode.ai/inference/go/openai/v1/chat/completions', ASSISTANT_MODEL: 'm', ASSISTANT_FALLBACK_MODEL: 'f', ASSISTANT_PROVIDER_KEY: 'k' };
   const turn = { version: 1, turnId: 'agent-000001', message: 'hola', context: [], consent: { provider: 'm', dataPolicyVersion: 'v', training: true }, app: '{"marca":"APPDATA"}', data: '{"marca":"QUERYDATA"}' };
   const sent = [];
@@ -242,5 +242,6 @@ test('el contexto del agente va en las instrucciones, pero nunca al modelo de re
   assert.ok(sent[0].messages[0].content.includes('APPDATA') && sent[0].messages[0].content.includes('QUERYDATA'));
   assert.equal(sent[0].max_tokens, 2048);
   const fallback = JSON.stringify(sent[1]);
-  assert.ok(!fallback.includes('APPDATA') && !fallback.includes('QUERYDATA'));
+  assert.ok(fallback.includes('APPDATA') && fallback.includes('QUERYDATA'));
+  assert.equal(sent[1].max_tokens, 2048);
 });
