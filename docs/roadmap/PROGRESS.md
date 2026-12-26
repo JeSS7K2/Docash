@@ -361,3 +361,10 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 
 - Rama `feat/assistant-fallback`. `ASSISTANT_FALLBACK_MODEL`, nuevo consentimiento (`chat-training-v4`) y políticas en español e inglés.
 - Sin desplegar. Sin probar el modelo de respaldo con las instrucciones reales del asistente.
+
+## Movimiento: burbuja y transiciones (2026-12-26)
+
+- Burbuja del asistente como las «chat heads»: sigue el dedo, crece al arrastrar, se lanza con impulso y rebota contra el borde. El salto al soltar venía de recolocarla de golpe.
+- iPhone: pestañas sin animación; avanzar entra por la derecha y lo de abajo se aparta 30 %; lo que se cierra con X sube desde abajo. Ajustes queda debajo de sus subpáginas.
+- Android: pestañas con «fade through» de Material 3, aplicado antes de pintar (era el parpadeo). Las páginas no cambian.
+- Verificado: TypeScript, ESLint sin errores, Jest 92 suites y 610 pruebas, y capturas a mitad de animación en la web. Sin probar en teléfono ni en emulador Android.

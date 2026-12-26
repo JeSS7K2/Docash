@@ -32,15 +32,21 @@ input, textarea { outline-color: #4D9CFF; }
 .ios .docash-dialog div:has(> :nth-child(3)) { flex-direction: column-reverse; }
 .ios .docash-dialog button { flex: 1 0 auto; font-size: 17px; border-radius: 24px; padding: 0 10px; background: light-dark(#7878801F, #7878805C); color: light-dark(#000000, #FFFFFF); }
 .ios .docash-dialog button.destructive { color: light-dark(#C62828, #FF7B7B); }
-/* Entrada de pantallas en iPhone: solo transform y opacidad, que compone la GPU. */
-.ios [data-enter] { animation: docash-enter .3s cubic-bezier(.32, .72, 0, 1) backwards; }
-.ios [data-cover] { position: absolute; top: env(safe-area-inset-top, 0px); right: 0; bottom: 0; left: 0; z-index: 2; animation: docash-cover .42s cubic-bezier(.32, .72, 0, 1) backwards; }
-@keyframes docash-enter { from { opacity: 0; transform: translate3d(48px, 0, 0); } }
+/* Pantallas en iPhone como en iOS: solo transform y filtro, que compone la GPU.
+   Avanzar (push) entra por la derecha y lo de abajo se aparta un 30 %; lo que se cierra con X sube desde abajo. */
+.ios [data-enter], .ios [data-cover] { position: absolute; top: env(safe-area-inset-top, 0px); right: 0; bottom: 0; left: 0; z-index: 2; }
+.ios [data-enter] { animation: docash-enter .45s cubic-bezier(.32, .72, 0, 1) backwards; }
+.ios [data-cover] { animation: docash-cover .45s cubic-bezier(.32, .72, 0, 1) backwards; }
+.ios [data-home] { position: relative; z-index: 0; }
+.ios [data-home], .ios [data-enter] { transition: transform .45s cubic-bezier(.32, .72, 0, 1), filter .45s cubic-bezier(.32, .72, 0, 1); }
+.ios [data-home]:has(~ [data-enter]:not([data-leaving])),
+.ios [data-enter]:has(~ [data-enter]:not([data-leaving])) { transform: translate3d(-30%, 0, 0); filter: brightness(.7); }
+@keyframes docash-enter { from { transform: translate3d(100%, 0, 0); box-shadow: 0 0 24px rgb(0 0 0 / .3); } }
 @keyframes docash-cover { from { transform: translate3d(0, 100%, 0); } }
 /* Salida: la misma ruta a la inversa, por encima de lo que queda (pageExit.web.ts). */
-.ios [data-leaving] { position: absolute; top: env(safe-area-inset-top, 0px); right: 0; bottom: 0; left: 0; z-index: 2; pointer-events: none; }
-.ios [data-enter][data-leaving] { animation: docash-leave .22s cubic-bezier(.32, .72, 0, 1) forwards; }
-.ios [data-cover][data-leaving] { animation: docash-uncover .32s cubic-bezier(.32, .72, 0, 1) forwards; }
-@keyframes docash-leave { to { opacity: 0; transform: translate3d(48px, 0, 0); } }
+.ios [data-leaving] { pointer-events: none; }
+.ios [data-enter][data-leaving] { animation: docash-leave .35s cubic-bezier(.32, .72, 0, 1) forwards; }
+.ios [data-cover][data-leaving] { animation: docash-uncover .35s cubic-bezier(.32, .72, 0, 1) forwards; }
+@keyframes docash-leave { to { transform: translate3d(100%, 0, 0); } }
 @keyframes docash-uncover { to { transform: translate3d(0, 100%, 0); } }
-@media (prefers-reduced-motion: reduce) { .ios [data-enter], .ios [data-cover] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ios [data-enter], .ios [data-cover] { animation: none; } .ios [data-home], .ios [data-enter] { transition: none; } }

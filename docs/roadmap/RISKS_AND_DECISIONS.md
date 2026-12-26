@@ -208,3 +208,8 @@ Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que
 - Solo para quien aceptó el aviso de entrenamiento (`consent.training`). Las apps sin actualizar siguen con el modelo principal. Los recibos no usan el respaldo.
 - El aviso y la política hablan de «un proveedor externo de IA», sin nombrar OpenCode Go.
 - Riesgos: gratis por tiempo limitado; revisar si la normativa de datos o las tiendas exigen identificar al proveedor.
+
+## Movimiento en iPhone (2026-12-26)
+
+- En la web de iPhone las pestañas siguen montadas detrás de cualquier página, para que la transición tenga qué mostrar y se conserve el desplazamiento.
+- El desplazamiento de lo que queda debajo usa `:has()` de CSS (Safari 15.4+); en versiones anteriores no hay paralaje y el resto funciona.
