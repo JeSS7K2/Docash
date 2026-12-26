@@ -265,3 +265,8 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Jest 560/560, `tsc` (app y Worker), pruebas del Worker 20/20 y gateway 2/2.
 - Desplegado: `docash-api` (10dfc587) con recibos activados y PWA `docash` (3c17139a).
 - Pendiente: recorrido con cuenta Google real y proveedor real en producción; botón flotante sin validar en Android; sincronización de hilos, streaming y cobertura completa de acciones de la app. Cambios sin commit ni push.
+
+## 2026-12-25 · 1.3.0: 429 del asistente
+
+- Causa: cualquier fallo del proveedor cobraba 100 créditos (todo el día); los turnos siguientes daban 429. Corregido, con reintegro único y registro de la causa del fallo.
+- Pendiente: identificar en los registros del Worker qué falló en el primer turno.

@@ -66,15 +66,15 @@ test('atomic concurrent reservations respect the quota, and duplicate IDs never 
   } finally { await mf.dispose(); }
 });
 
-test('expired reservations recover as uncertain and hold the full quota after purge', async () => {
+test('expired reservations recover as uncertain and only charge their own credits', async () => {
   const { mf, call } = await quotaFixture('recovery-user');
   try {
     const now = Date.now();
     await call({ op: 'reserve', turnId: 'expired-turn-1', credits: 1, now });
     await call({ op: 'recover', turnId: 'expired-turn-1', now: now + 900_001 });
     const used = await call({ op: 'quota', now });
-    assert.equal((await used.json()).used, 100);
-    assert.equal((await call({ op: 'reserve', turnId: 'new-turn-0001', now })).status, 429);
+    assert.equal((await used.json()).used, 1);
+    assert.equal((await call({ op: 'reserve', turnId: 'new-turn-0001', now })).status, 200);
     assert.equal((await call({ op: 'purge' })).status, 200);
     assert.equal((await call({ op: 'reserve', turnId: 'after-purge-1', now })).status, 410);
   } finally { await mf.dispose(); }

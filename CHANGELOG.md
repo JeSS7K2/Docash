@@ -6,6 +6,18 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.3.0] - 2026-12-25
+
+### Añadido
+- **Asistente** en Android y web: atajos, borradores revisables y confirmación antes de guardar.
+- **Chat con IA en la web** (opcional, con consentimiento): conversaciones guardadas en el equipo y lectura de recibos.
+
+### Corregido
+- Un fallo del proveedor de IA ya no agota la cuota de todo el día, y la app avisa cuando se llega al límite.
+
+### Cambiado
+- La API y la PWA se despliegan por separado desde GitHub Actions.
+
 ## [1.2.0] - 2026-12-25
 
 ### Añadido

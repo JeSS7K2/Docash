@@ -65,6 +65,16 @@ describe('AssistantSheet', () => {
     send.mockClear();
   });
 
+  it('tells the user when the daily limit is reached', async () => {
+    jest.mocked(sendAssistantTurn).mockRejectedValueOnce(Object.assign(new Error('limit'), { code: 'quota_exceeded' }));
+    const view = render(<AssistantSheet visible onClose={jest.fn()} onNavigate={jest.fn()} onOpenReport={jest.fn()} readRecentMovements={async () => []} renderMovement={String} />);
+    fireEvent.press(await view.findByText('assistant.chatConsent'));
+    fireEvent.changeText(view.getByLabelText('assistant.input'), 'Hola');
+    fireEvent.press(view.getByLabelText('assistant.cloudSend'));
+    expect(await view.findByText('assistant.chatLimit')).toBeTruthy();
+    jest.mocked(sendAssistantTurn).mockClear();
+  });
+
   it('sends only after explicit consent and aborts when the sheet unmounts', async () => {
     const send = jest.mocked(sendAssistantTurn);
     send.mockImplementationOnce(() => new Promise(() => {}));

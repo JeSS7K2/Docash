@@ -51,6 +51,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   const [items, setItems] = useState<readonly T[]>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
   const [consent, setConsent] = useState(false);
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const historyRef = useRef<ChatMessage[]>([]);
@@ -139,6 +140,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     setReceiptBusy(false);
     setMessage('');
     setError(false);
+    setLimitReached(false);
     setItems([]);
     setProposal(undefined);
     setReceipt(latestReceipt(historyRef.current));
@@ -148,10 +150,15 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     setShowThreads(false);
     setDeletePending(undefined);
   };
+  const showFailure = (cause: unknown) => {
+    setLimitReached((cause as { code?: unknown } | null)?.code === 'quota_exceeded');
+    setError(true);
+  };
   const send = async () => {
     const explicitMessage = message.trim();
     if (!cloudConfig || !explicitMessage || !consent || receiptBusy || pending) { return; }
     setError(false);
+    setLimitReached(false);
     setPending(true);
     setProposal(undefined);
     setMessage('');
@@ -177,7 +184,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         }) : null;
         setProposal({ action: reply.action, draft: draft?.ok ? draft.candidate : undefined });
       }
-    } catch { if (!controller.signal.aborted) setError(true); }
+    } catch (cause) { if (!controller.signal.aborted) showFailure(cause); }
     finally {
       if (requestRef.current === controller) {
         requestRef.current = null;
@@ -194,7 +201,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   };
   const scanReceipt = async () => {
     if (!receiptConsent || !cloudConfig?.receiptsEnabled || Platform.OS !== 'web' || pending || receiptBusy) { return; }
-    setReceiptBusy(true); setError(false); setReceipt(null);
+    setReceiptBusy(true); setError(false); setLimitReached(false); setReceipt(null);
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
@@ -223,7 +230,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         ].filter(Boolean).join(' · ');
         append({ role: 'assistant', content, receipt: candidate });
       }
-    } catch { if (!controller.signal.aborted) setError(true); }
+    } catch (cause) { if (!controller.signal.aborted) showFailure(cause); }
     finally { if (!controller.signal.aborted) setReceiptBusy(false); }
   };
 
@@ -347,7 +354,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         {receipt.discrepancies.map((item, index) => <Text key={`${item.field}-${index}`} style={{ color: palette.expense }}>{t('assistant.receiptQuestion')} {item.field}: {item.candidates.join(' / ')}</Text>)}
         <Pressable accessibilityRole="button" style={styles.button} onPress={() => onStartExpense?.(receipt)}><Text style={{ color: palette.ink }}>{t('assistant.receiptOpenEditor')}</Text></Pressable>
       </View> : null}
-      {error ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t(history.length || receiptConsent ? 'assistant.chatError' : 'assistant.unsupported')}</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t(limitReached ? 'assistant.chatLimit' : history.length || receiptConsent ? 'assistant.chatError' : 'assistant.unsupported')}</Text> : null}
       {cloudConfig && items.length > 0 ? <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
         setConsent(false);
         append({ role: 'assistant', content: `${t('assistant.localContextHeading')}\n${items.map(renderMovement).join('\n')}` });
