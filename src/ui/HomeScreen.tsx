@@ -4,6 +4,7 @@ import {
   AppState,
   Alert,
   BackHandler,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -25,7 +26,7 @@ import {
 } from '../db/queries';
 import { ensureSystemCategories, seedDatabase } from '../db/seed';
 import { seedMockData } from '../db/mock';
-import { ACCOUNTS_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
+import { ACCOUNTS_UI, ASSISTANT_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
 import { deleteTransaction, type EntryKind } from '../db/operations';
 import { runDueRecurring } from '../db/recurring';
 import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
@@ -36,6 +37,7 @@ import { buildWidgetSnapshot } from '../widgets/build-snapshot';
 import { SlideshowWidget } from '../widgets/SlideshowWidget';
 import { QuickAddWidget } from '../widgets/QuickAddWidget';
 import { sumSafeCents } from '../utils/currency';
+import { formatCents } from '../utils/currency';
 import { labelForPeriod, rangeForPeriod, shiftAnchor, type EpochRange, type PeriodKind } from '../utils/dateRange';
 import { buildDailyFlow, FLOW_RANGES, type FlowRange } from '../utils/flow';
 import { useEntry } from '../state/useEntry';
@@ -64,6 +66,15 @@ import AnalysisScreen from './AnalysisScreen';
 import PlanScreen, { type PlanTab } from './PlanScreen';
 import SubscriptionsSheet from './components/SubscriptionsSheet';
 import ReportSheet from './components/ReportSheet';
+import AssistantSheet from './components/AssistantSheet';
+import AssistantExpenseReview from './components/AssistantExpenseReview';
+import SheetScaffold from './components/SheetScaffold';
+import type { ExpenseMovementProposal } from '../assistant/movementProposal';
+import type { EditableReceiptCandidate } from '../assistant/receiptExtraction';
+import { commitMovement } from '../assistant/commitMovement';
+import { commitMovementEdit, prepareMovementEditConfirmation, type MovementEditProposal } from '../assistant/commitMovementEdit';
+import { findRecord } from '../db/records';
+import randomId from '@nozbe/watermelondb/utils/common/randomId';
 import StreakCard from './components/StreakCard';
 import FlowChart from './components/FlowChart';
 import HomeCarousel, { type CarouselSlide } from './components/HomeCarousel';
@@ -75,11 +86,12 @@ import TopBar from './components/TopBar';
 import TxRow, { type TxRowData } from './TxRow';
 import { Icon, MaterialIcon } from './icons';
 import { makeStyles } from './HomeScreen.styles';
-import { startCloud } from '../cloud/useCloud';
+import { startCloud, useCloud } from '../cloud/useCloud';
 import { useToast } from './Toast';
 import type Account from '../db/models/Account';
 import type Category from '../db/models/Category';
 import type Budget from '../db/models/Budget';
+import type Transaction from '../db/models/Transaction';
 
 const CATEGORY_FALLBACK: TranslationKey = 'category.cat_other_exp';
 type MovementKind = 'all' | 'income' | 'expense';
@@ -109,6 +121,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [planTab, setPlanTab] = useState<PlanTab>('budgets');
+  const [analysisInitialTab, setAnalysisInitialTab] = useState<'summary' | 'forecast'>('summary');
   const [agenda, setAgenda] = useState<Account | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -150,10 +163,47 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const selectedAccountId = useFilters(s => s.accountId);
   const [subscriptionsOpen, setSubscriptionsOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistedTransferOpen, setAssistedTransferOpen] = useState(false);
   const analyticsIds = useMemo(() => resolveAccountScope(accounts, ACCOUNTS_UI ? selectedAccountId : null)
     .accounts.map(item => item.id), [accounts, selectedAccountId]);
+  const analyticsScopeKey = analyticsIds.join('|');
   const setSelectedAccountId = useFilters(s => s.setAccountId);
   const entryOpen = useEntry(s => s.open);
+  const cloudEmail = useCloud(s => s.email);
+  const expenseScope = JSON.stringify([cloudEmail, analyticsScopeKey]);
+  const [assistedScope, setAssistedScope] = useState<string | null>(null);
+  const assistedScopeRef = useRef(assistedScope);
+  assistedScopeRef.current = assistedScope;
+  const [receiptDraft, setReceiptDraft] = useState<EditableReceiptCandidate>();
+  const [assistedEdit, setAssistedEdit] = useState<{
+    transactionId: string; accountId: string; currency: string; expectedUpdatedAt: number; expectedAmountCents: number;
+  } | null>(null);
+  useEffect(() => {
+    setAssistantOpen(false);
+    setAssistedTransferOpen(false);
+    setExpenseReview(null);
+    return () => {
+      if (assistedScopeRef.current !== null) {
+        useEntry.getState().closeSheet({ preserveDraft: false });
+      }
+    };
+  }, [expenseScope, db]);
+  const [expenseReview, setExpenseReview] = useState<{
+    draft: ExpenseMovementProposal;
+    currency: string;
+    categoryName: string;
+    executionId: string;
+    scope: string;
+    edit?: MovementEditProposal;
+  } | null>(null);
+  useEffect(() => {
+    if (!entryOpen) {
+      setAssistedScope(null);
+      setAssistedEdit(null);
+      setReceiptDraft(undefined);
+    }
+  }, [entryOpen]);
   const quickAddOpen = useQuickAdd(s => s.open);
   const openSheet = useEntry(s => s.openSheet);
   const openEdit = useEntry(s => s.openEdit);
@@ -298,7 +348,8 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     ? t('period.allTime')
     : labelForPeriod(period, anchorMs, locale === 'es' ? 'es-ES' : 'en-US');
   // Las hojas de racha son Actionsheets: Inicio debe permanecer visible debajo del backdrop.
-  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null;
+  const assistantPageOpen = Platform.OS === 'web' && assistantOpen;
+  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || assistantPageOpen;
 
   // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
   useEffect(() => {
@@ -559,9 +610,14 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
               db={db}
               accountIds={analyticsIds}
               onExport={() => setReportOpen(true)}
+              initialTab={analysisInitialTab}
             /></Animated.View>
           ) : null}
           {!IOS && (activeTab === 'home' || activeTab === 'movements') ? <AddFab onPress={() => openSheet('expense')} /> : null}
+          {ASSISTANT_UI ? <Pressable testID="open-assistant" accessibilityRole="button" accessibilityLabel={t('assistant.title')}
+            onPress={() => setAssistantOpen(true)} style={[styles.assistantButton, { backgroundColor: palette.primarySoft }]}>
+            <Icon name="MessageCircle" color={palette.ink} size={24} />
+          </Pressable> : null}
           </View>
           {IOS
             ? <FloatingNav active={activeTab} onChange={setActiveTab} onAdd={() => openSheet('expense')} />
@@ -569,11 +625,110 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         </>
       ) : null}
 
-      <EntrySheet db={db} presentation="page" onOpenRecurring={setRecurringFromEntry} onOpenTransfer={() => setTransfersOpen(true)} />
+      <EntrySheet
+        db={db}
+        presentation="page"
+        receiptDraft={receiptDraft}
+        onOpenRecurring={assistedScope === null ? setRecurringFromEntry : undefined}
+        onOpenTransfer={assistedScope === null ? () => setTransfersOpen(true) : undefined}
+        onReviewEdit={assistedEdit ? fields => {
+          if (assistedScope !== expenseScope) return;
+          const { transactionId, expectedUpdatedAt, expectedAmountCents, accountId, currency } = assistedEdit;
+          const edit: MovementEditProposal = { version: 1, kind: 'expense', transactionId, expectedUpdatedAt, expectedAmountCents, ...fields };
+          const draft: ExpenseMovementProposal = {
+            version: 1, kind: 'expense', accountId, amountCents: fields.amountCents,
+            categoryId: fields.categoryId, occurredOn: fields.occurredOn,
+          };
+          void findRecord<Category>(db, 'categories', draft.categoryId).then(category => {
+            setExpenseReview({ draft, edit, currency, categoryName: category.name, executionId: randomId(), scope: expenseScope });
+          }).catch(error => showError(error, 'errors.entrySave'));
+        } : undefined}
+        onReviewExpense={assistedScope === null ? undefined : (draft, currency) => {
+          if (assistedScope !== expenseScope) return;
+          const executionId = randomId();
+          void findRecord<Category>(db, 'categories', draft.categoryId).then(category => {
+            setExpenseReview({ draft, currency, categoryName: category.name, executionId, scope: expenseScope });
+          }).catch(error => showError(error, 'errors.entrySave'));
+        }}
+      />
+      {ASSISTANT_UI && expenseReview?.scope === expenseScope ? (
+        <SheetScaffold isOpen onClose={() => setExpenseReview(null)} closeTestID="assistant-expense-review-close" title={t('entry.expense')}
+          accent={palette.primary} accentSoft={palette.primarySoft}>
+          <AssistantExpenseReview
+            key={expenseReview.executionId}
+            draft={expenseReview.draft}
+            scope={expenseScope}
+            executionId={expenseReview.executionId}
+            renderEditor={() => (
+              <Text style={{ color: palette.ink }}>
+                {formatCents(expenseReview.draft.amountCents, expenseReview.currency, locale === 'es' ? 'es-ES' : 'en-US')}
+                {'\n'}{accounts.find(account => account.id === expenseReview.draft.accountId)?.name}
+                {'\n'}{expenseReview.categoryName}
+                {'\n'}{new Date(expenseReview.draft.occurredOn).toLocaleDateString(locale)}
+                {expenseReview.edit?.note ? '\n' + expenseReview.edit.note : ''}
+              </Text>
+            )}
+            onConfirm={async (confirmation, executionId) => {
+              if (expenseReview.scope !== expenseScope || useCloud.getState().email !== cloudEmail) return false;
+              const account = await findRecord<Account>(db, 'accounts', expenseReview.draft.accountId);
+              if (account.isArchived || account.currency !== expenseReview.currency || useCloud.getState().email !== cloudEmail) return false;
+              const edit = expenseReview.edit;
+              const editConfirmation = edit && prepareMovementEditConfirmation(edit, expenseScope);
+              if (edit && !editConfirmation) return false;
+              const result = edit && editConfirmation
+                ? await commitMovementEdit(db, edit, expenseScope, editConfirmation, executionId)
+                : await commitMovement(db, expenseReview.draft, expenseScope, confirmation, executionId);
+              if (result.ok) setExpenseReview(null);
+              return result.ok;
+            }}
+          />
+        </SheetScaffold>
+      ) : null}
       {TRANSFERS_UI ? <TransfersSheet db={db} visible={transfersOpen} onClose={() => setTransfersOpen(false)} presentation="page" /> : null}
+      {ASSISTANT_UI ? <TransfersSheet db={db} visible={assistedTransferOpen} assisted scope={expenseScope} onClose={() => setAssistedTransferOpen(false)} presentation="page" /> : null}
       {ACCOUNTS_UI ? <AccountPicker accounts={accounts} selectedId={selectedAccountId ?? accountId ?? ''} consolidatedCurrency={accounts.length > 1 ? accounts.find(item => item.id === (accountId ?? accounts[0]?.id))?.currency : undefined} visible={accountPickerOpen} onSelect={setSelectedAccountId} onClose={() => setAccountPickerOpen(false)} /> : null}
       {reportOpen && analyticsIds.length > 0 ? (
         <ReportSheet db={db} visible accountIds={analyticsIds} onClose={() => setReportOpen(false)} />
+      ) : null}
+      {ASSISTANT_UI && assistantOpen ? (
+        <AssistantSheet
+          visible
+          historyProfile={cloudEmail ?? undefined}
+          onClose={() => setAssistantOpen(false)}
+          onNavigate={destination => { setAssistantOpen(false); setActiveTab(destination); }}
+          onStartExpense={candidate => {
+            setAssistedScope(expenseScope);
+            setReceiptDraft(candidate);
+            setAssistantOpen(false);
+            openSheet('expense');
+          }}
+          onStartTransfer={() => { setAssistantOpen(false); setAssistedTransferOpen(true); }}
+          onEditMovement={tx => {
+            const account = accounts.find(item => item.id === tx.accountId && !item.isArchived);
+            if (!account || tx.kind !== 'expense' || tx.transferGroupId || tx.originalCurrencyCode || tx.rateNum != null) return false;
+            setAssistedScope(expenseScope);
+            setAssistedEdit({
+              transactionId: tx.id, accountId: tx.accountId, currency: account.currency,
+              expectedUpdatedAt: tx.updatedAt, expectedAmountCents: tx.amountCents,
+            });
+            setAssistantOpen(false);
+            openEdit({ id: tx.id, kind: 'expense', amountCents: tx.amountCents, categoryId: tx.categoryId, note: tx.note, occurredOn: tx.occurredOn });
+            return true;
+          }}
+          onOpenReport={() => { if (analyticsIds.length === 0) return false; setAssistantOpen(false); setActiveTab('analysis'); setReportOpen(true); return true; }}
+          onOpenSettings={() => { setAssistantOpen(false); setSettingsOpen(true); }}
+          onOpenAccounts={ACCOUNTS_UI ? () => { setAssistantOpen(false); setAccountPickerOpen(true); } : undefined}
+          onOpenPlan={tab => { setAssistantOpen(false); openPlan(tab); }}
+          onOpenForecast={() => { setAnalysisInitialTab('forecast'); setAssistantOpen(false); setActiveTab('analysis'); }}
+          onOpenCalendar={accounts.some(account => !account.isArchived && analyticsIds.includes(account.id)) ? () => {
+            const account = accounts.find(item => !item.isArchived && item.id === accountId && analyticsIds.includes(item.id))
+              ?? accounts.find(item => !item.isArchived && analyticsIds.includes(item.id));
+            if (account) { setAssistantOpen(false); setAgenda(account); }
+          } : undefined}
+          onOpenSubscriptions={SUBSCRIPTIONS_UI ? () => { setAssistantOpen(false); setSubscriptionsOpen(true); } : undefined}
+          readRecentMovements={limit => fetchRecentTransactions(db, currentRange, analyticsIds).then(items => items.slice(0, limit))}
+          renderMovement={(item: Transaction) => `${new Date(item.occurredOn).toLocaleDateString(locale)} · ${item.kind === 'income' ? '+' : item.kind === 'expense' ? '−' : '↔'}${formatCents(item.amountCents, item.currencyCode ?? 'USD', locale === 'es' ? 'es-ES' : 'en-US')} · ${t(item.kind === 'income' ? 'entry.income' : item.kind === 'expense' ? 'entry.expense' : 'entry.transfer')}`}
+        />
       ) : null}
       {SUBSCRIPTIONS_UI && subscriptionsOpen ? (
         <SubscriptionsSheet db={db} visible onClose={() => setSubscriptionsOpen(false)} />

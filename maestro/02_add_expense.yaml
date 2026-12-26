@@ -11,8 +11,7 @@ appId: com.docash.e2e
     id: 'entry-amount'
 - inputText: '100'
 - tapOn:
-    id: 'category-select'
-- tapOn: 'Food'
+    id: 'category-quick-cat_food'
 - tapOn:
     id: 'entry-submit'
 - extendedWaitUntil:

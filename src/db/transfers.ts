@@ -11,6 +11,7 @@ import type Account from './models/Account';
 import type Transaction from './models/Transaction';
 import type TransferRecord from './models/TransferRecord';
 import type TransferFxEdit from './models/TransferFxEdit';
+import type AssistantExecution from './models/AssistantExecution';
 import { findRecord } from './records';
 
 export interface TransferFxInput {
@@ -31,6 +32,8 @@ export interface CreateTransferInput {
   idempotencyKey?: string;
   /** Solo para transferencias entre divisas (D-06); la tasa queda congelada. */
   fx?: TransferFxInput;
+  /** Internal local receipt, committed atomically with the transfer. */
+  assistantReceipt?: { executionId: string; profileId: string; draftJson: string };
 }
 
 export interface TransferResult {
@@ -178,6 +181,9 @@ export async function createTransfer(
     // groupId pre-generado con el mismo alfabeto que los ids Watermelon.
     // Todas las mutaciones ocurren DENTRO de los callbacks prepareCreate
     // (Watermelon prohíbe mutar fuera de create/update).
+    if (input.assistantReceipt && (!input.assistantReceipt.executionId.trim() || !input.assistantReceipt.profileId.trim())) {
+      throw new Error('Assistant execution and profile are required');
+    }
     const groupId = input.idempotencyKey || randomId();
     const fromPrep = txs.prepareCreate(t =>
       buildLeg(t, { account: fromAccount, legAmount: amountCents, signed: -(amountCents + feeCents), groupId }),
@@ -212,7 +218,15 @@ export async function createTransfer(
       (r as unknown as { _raw: { id: string } })._raw.id = groupId;
     });
 
-    await db.batch([fromPrep, toPrep, recordPrep]);
+    const receiptPrep = input.assistantReceipt
+      ? db.get<AssistantExecution>('assistant_executions').prepareCreate(r => {
+          r.executionId = input.assistantReceipt!.executionId;
+          r.profileId = input.assistantReceipt!.profileId;
+          r.draftJson = input.assistantReceipt!.draftJson;
+          r.transactionId = groupId;
+        })
+      : null;
+    await db.batch([fromPrep, toPrep, recordPrep, ...(receiptPrep ? [receiptPrep] : [])]);
     return { groupId, fromTxId: fromPrep.id, toTxId: toPrep.id };
   });
 }

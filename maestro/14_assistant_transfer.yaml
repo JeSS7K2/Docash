@@ -1,0 +1,91 @@
+appId: com.docash.e2e
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: open-settings
+    timeout: 60000
+- tapOn:
+    id: open-settings
+- tapOn: '^Accounts$'
+- scrollUntilVisible:
+    element:
+      id: account-name
+    direction: DOWN
+- tapOn:
+    id: account-name
+- inputText: 'Assistant Savings'
+- scrollUntilVisible:
+    element:
+      id: account-type-savings
+    direction: DOWN
+- tapOn:
+    id: account-type-savings
+- scrollUntilVisible:
+    element:
+      id: account-save
+    direction: DOWN
+- tapOn:
+    id: account-save
+- scrollUntilVisible:
+    element:
+      id: account-edit-Assistant Savings
+    direction: UP
+- tapOn:
+    id: settings-close
+- tapOn:
+    id: settings-close
+- tapOn:
+    id: open-assistant
+- tapOn:
+    id: assistant-start-transfer
+- tapOn:
+    id: transfer-from-Cash
+- tapOn:
+    id: transfer-to-Assistant Savings
+- tapOn:
+    id: transfer-amount
+- eraseText: 10
+- inputText: '30'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: transfer-fee
+    direction: DOWN
+- tapOn:
+    id: transfer-fee
+- eraseText: 10
+- inputText: '1.25'
+- hideKeyboard
+- swipe:
+    start: 50%, 90%
+    end: 50%, 63%
+    duration: 350
+- scrollUntilVisible:
+    element:
+      id: transfer-save
+    direction: DOWN
+- tapOn:
+    id: transfer-save
+- assertVisible: 'Confirm transfer'
+- assertVisible: '(?s).*\$1\.25.*'
+- tapOn: Cancel
+- assertVisible:
+    id: transfer-save
+- tapOn:
+    id: transfer-save
+- tapOn: 'Confirm transfer'
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 15000
+- tapOn:
+    id: tab-movements
+- tapOn:
+    id: open-transfers
+- extendedWaitUntil:
+    visible:
+      id: 'transfer-row-.*'
+    timeout: 15000
+- assertVisible: '.*Cash.*Assistant Savings.*'

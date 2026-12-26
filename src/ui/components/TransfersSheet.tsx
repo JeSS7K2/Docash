@@ -18,6 +18,7 @@ import { useToast } from '../Toast';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './TransfersSheet.styles';
 import { findRecord } from '../../db/records';
+import { commitTransfer, prepareTransferConfirmation } from '../../assistant/commitTransfer';
 
 type Item = {
   id: string;
@@ -64,7 +65,7 @@ function safeConvert(cents: number, rate: RationalRate, fromScale: number, toSca
   }
 }
 
-export default function TransfersSheet({ db, visible, onClose, presentation = 'page' }: { db: Database; visible: boolean; onClose: () => void; presentation?: 'page' | 'sheet' }) {
+export default function TransfersSheet({ db, visible, onClose, presentation = 'page', assisted = false, scope = 'local-assistant' }: { db: Database; visible: boolean; onClose: () => void; presentation?: 'page' | 'sheet'; assisted?: boolean; scope?: string }) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t, locale } = useTranslation();
@@ -85,6 +86,8 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
   const [iosDateOpen, setIosDateOpen] = useState(false);
   const pending = useRef(false);
   const idempotencyKey = useRef(randomId());
+  const activeReview = useRef<object | null>(null);
+  useEffect(() => () => { activeReview.current = null; }, [scope, visible]);
 
   const load = useCallback(async () => {
     const [allAccounts, records] = await Promise.all([
@@ -271,6 +274,27 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
       // decimales sobrantes en lugar de redondear.
       const amountCents = parseMinorUnits(amount, fromScale);
       const feeCents = fee.trim() ? parseMinorUnits(fee, fromScale) : 0;
+      if (assisted) {
+        if (editing || selectedSource.currency !== selectedTarget.currency) throw new Error(t('assistant.transferSameCurrency'));
+        const proposal = { version: 1 as const, kind: 'transfer' as const, fromAccountId: selectedSource.id, toAccountId: selectedTarget.id, amountCents, feeCents, note: note.trim(), occurredOn };
+        const confirmation = prepareTransferConfirmation(proposal, scope);
+        if (!confirmation) throw new Error(t('transfer.validation'));
+        const review = {};
+        activeReview.current = review;
+        const executionId = idempotencyKey.current;
+        Alert.alert(t('assistant.transferReview'), `${selectedSource.name} · ${formatCents(amountCents, selectedSource.currency, intlLocale(locale))}\n${selectedTarget.name} · ${formatCents(amountCents, selectedTarget.currency, intlLocale(locale))}\n${t('transfer.fee')}: ${formatCents(feeCents, selectedSource.currency, intlLocale(locale))}`, [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('assistant.transferConfirm'), onPress: () => {
+            if (activeReview.current !== review) return;
+            activeReview.current = null;
+            commitTransfer(db, proposal, scope, confirmation, executionId).then(result => {
+              if (!result.ok) { showError(new Error(result.reason), 'errors.transferSave'); return; }
+              clear(); onClose();
+            }).catch(error => showError(error, 'errors.transferSave'));
+          } },
+        ]);
+        return;
+      }
       if (!isFx) {
         if (editing) {
           await updateTransfer(db, editing, { amountCents, feeCents, note, occurredOn });
@@ -415,7 +439,7 @@ export default function TransfersSheet({ db, visible, onClose, presentation = 'p
       }} /> : null}
       <Field label={t('entry.note')} value={note} onChangeText={setNote} style={styles} testID="transfer-note" maxLength={280} />
       {convertedPreview != null && fromCurrency ? <TextLabel text={t('transfer.received', { amount: formatCents(convertedPreview, (isFx ? toCurrency : fromCurrency) ?? fromCurrency, loc) })} style={styles.summary} /> : null}
-      <Pressable testID="transfer-save" disabled={busy || !loaded} accessibilityRole="button" accessibilityState={{ disabled: busy || !loaded }} style={styles.primary} onPress={save}><TextLabel text={editing ? t('common.save') : t('transfer.create')} style={styles.primaryText} /></Pressable>
+      <Pressable testID="transfer-save" disabled={busy || !loaded} accessibilityRole="button" accessibilityState={{ disabled: busy || !loaded }} style={styles.primary} onPress={save}><TextLabel text={assisted ? t('assistant.transferReview') : editing ? t('common.save') : t('transfer.create')} style={styles.primaryText} /></Pressable>
       {editing ? <Pressable style={styles.secondary} onPress={clear}><TextLabel text={t('common.cancel')} style={styles.secondaryText} /></Pressable> : null}
       <TextLabel text={t('transfer.history')} style={styles.section} />
       {!items.length ? <TextLabel text={t('transfer.empty')} style={styles.empty} /> : items.map(item => <View key={item.id} testID={`transfer-row-${item.id}`} style={styles.row}>

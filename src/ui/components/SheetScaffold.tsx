@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { BackHandler, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import {
   Actionsheet,
@@ -40,6 +40,8 @@ interface SheetScaffoldProps {
   /** Zona fija bajo el contenido, fuera del desplazamiento. */
   footer?: React.ReactNode;
   showSheetTitle?: boolean;
+  /** Solo `page`: sigue el final del contenido, como en un chat. */
+  stickToEnd?: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ export default function SheetScaffold({
   headerActions,
   footer,
   showSheetTitle = true,
+  stickToEnd = false,
 }: SheetScaffoldProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
@@ -68,6 +71,7 @@ export default function SheetScaffold({
 
   const pageProgress = useSharedValue(0);
   const window = useWindowDimensions();
+  const pageScrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (presentation === 'page' && isOpen) {
@@ -135,6 +139,8 @@ export default function SheetScaffold({
         />
         {fixedContent}
         <ScrollView
+          ref={pageScrollRef}
+          onContentSizeChange={stickToEnd ? () => pageScrollRef.current?.scrollToEnd({ animated: false }) : undefined}
           testID={scrollTestID}
           contentContainerStyle={styles.pageScroll}
           keyboardShouldPersistTaps="handled">

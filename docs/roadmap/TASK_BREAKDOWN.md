@@ -33,8 +33,58 @@ Prioridades P0 crítica, P1 alta, P2 media, P3 normal. Cada tarea corre en rama/
 | W-01 | P2 | P1-04 | widgets Kotlin/TS, tests Maestro | Validar QuickAdd headless y rediseñar slideshow según tokens; no filtrar saldo si preferencia lo oculta. Dispositivo Android y prueba snapshot. |
 | Q-01 | P1 | cada fase | pruebas de módulo y `PROGRESS.md` | Correr comandos según gate, registrar versión/dispositivo y fallos; ningún estado “hecho” sin evidencia. |
 
+## AI-01 · Contratos y chat local
+
+Asignación autorizada por el usuario. GPT-6 Luna implementa y ejecuta pruebas en el checkout raíz compartido. Sol coordina y revisa. Dependencias verificadas: G0 (P0-04), UX-01, bloqueo de `App`, navegación de `HomeScreen` y `ReportSheet` existente.
+
+Entregar catálogo local v1 con validación, navegación explícita, lectura acotada de movimientos y apertura de reportes. Acotar la sesión al perfil activo y descartar el historial efímero al bloquear. Mantener el flag apagado. Validar modo avión, aislamiento, accesibilidad, es/en y ambos temas según [arquitectura](ASSISTANT_ARCHITECTURE.md) y [estrategia de pruebas](TESTING_STRATEGY.md).
+
 ## Grafo de dependencia detallado
 
 `P0-01 || P0-02 || P0-03` → `P0-04` → (`UX-01`, `S-01`, `P1-01`) → `P1-02` → `P1-03` → `P1-04` → `P1-05` → `P2-01` → `P2-02` → `P2-03` → `P2-04`; `P2-03 → P2-05`; `P2-03 + P0-03 → P3-01 → P3-02`; `P0-02 + P1-02 → P4-01`; `P2-03 + P3-01 + P4-01 → P5-01 → P6-01`; `P2-03 + P4-01 → P7-01 → P7-02`; `P0-01 + P2-03 + P3-01 → P8-01 → P8-02`. `S-02` tras P0-04 y decisión explícita; `W-01` tras P1-04. `Q-01` atraviesa cada gate.
 
 Secuencialidad de archivos: todos los cambios schema/migrations/backup se coordinan en un único carril. `HomeScreen.tsx`, `DESIGN.md`, `i18n/translations.ts`, `database.ts` tienen owner único por tanda. Paralelizar únicamente paths disjuntos en worktrees.
+
+## AI-02 · Interpretación en nube
+
+- Asignación: Sol low revisa arquitectura y aceptación. Luna implementa secuencialmente sobre los cambios locales de AI-02, que forman parte de la misma tarea.
+- Dependencias: contrato local de AI-01 y sesión cloud existente para desarrollo y pruebas simuladas. Política de datos aprobada, claves y validación de plataforma antes de activar.
+- Paths: `cloud/src/assistant.ts`, ruta y configuración del Worker, pruebas de cloud, integración en `src/assistant/` y UI del asistente conforme al contrato.
+- Aceptación: consentimiento y autorización verificables, cuota atómica, duplicados sin reenvío, expiración recuperable y borrado seguro. Contrato estable de respuesta y cliente con errores localizados. Revisar streaming, segundo proveedor y consumo en Worker de pruebas según la arquitectura.
+- Validación: TypeScript, lint y pruebas automatizadas locales en cada tramo. Dispositivo y E2E en la ronda final. Flag apagado hasta superar la aceptación.
+
+## AI-03 · Operaciones financieras confirmadas
+
+- Asignación activa del usuario a GPT-6 Luna como único editor. Los cambios locales del asistente, datos y UI son base autorizada de esta iniciativa.
+- Dependencias locales disponibles: catálogo de AI-01, alta confirmada y ejecución local de esquema v16, editor de movimientos y operaciones de transferencia P1-03/P2-04. La fase de nube no bloquea los atajos locales.
+- Implementar edición y transferencias desde el chat con revisión explícita, revalidación de registros y atomicidad de operaciones compuestas. Probar cancelación, cambios concurrentes, reintento e integridad de importes.
+- Validar con Jest, TypeScript y lint. Revisar dispositivo y E2E en la ronda final indicada por el usuario. Mantener flags apagados.
+
+## AI-04 · Lectura de recibos
+
+- Asignación activa: Luna implementa, Sol revisa. AI-03 ofrece confirmación local de gasto y permite desarrollar el contrato de recibos.
+- Validar adjuntos y extracción versionada. Mantener la foto temporal, exigir consentimiento específico y entregar campos ambiguos a un editor, sin escritura automática.
+- Probar con proveedor simulado y datos sintéticos. Validación real del proveedor, dispositivo y E2E quedan para la ronda posterior. Flag apagado.
+
+## AI-05 · Cobertura del asistente
+
+- Asignación activa: Luna implementa y Sol revisa. AI-03 aporta operaciones locales confirmadas y AI-04 incorpora el flujo PWA de recibos detrás del flag.
+- Completar accesos a funciones existentes desde el chat y documentar qué flujos permiten consulta, acción guiada o navegación. Reutilizar los formularios normales y sus protecciones.
+- Compartir y exportar reportes desde el flujo local existente. Pruebas automatizadas hasta el gate anterior a dispositivo y E2E. Mantener flags apagados.
+
+### Matriz de cobertura AI-05
+
+| Acceso | Desde chat | Destino y tipo |
+|---|---|---|
+| Gastos/categorías | Atajo explícito | Editor de gasto y selector normal; revisión/confirmación existentes |
+| Transferencias | Atajo explícito | Editor existente; revisión/confirmación existentes |
+| Cuentas | Atajo explícito si ACCOUNTS_UI está activo | Selector de cuentas; CRUD en Ajustes |
+| Presupuestos, metas y recurrentes | Atajos explícitos | Pestaña correspondiente de Plan (editores existentes) |
+| Calendario | Desde Recurrentes | Vista por cuenta existente |
+| Suscripciones | Atajo si su flag está activo y desde Recurrentes | Editor existente |
+| Análisis y previsión | Atajos explícitos | Resumen y Forecast existentes |
+| Informe CSV/PDF | Atajo de informe | Hoja existente; cada exportación conserva su acción explícita |
+| Ajustes | Atajo explícito | Hoja existente |
+| Movimientos recientes | Acción explícita | Consulta local; seleccionar movimiento elegible abre editor y confirmación |
+
+El texto libre no ejecuta escrituras financieras. Abrir un editor o vista reutiliza sus validaciones y confirmaciones.

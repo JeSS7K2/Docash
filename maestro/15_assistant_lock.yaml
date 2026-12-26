@@ -1,0 +1,59 @@
+appId: com.docash.e2e
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: open-settings
+    timeout: 60000
+- tapOn:
+    id: open-settings
+- scrollUntilVisible:
+    element:
+      text: '^Security$'
+    direction: DOWN
+- tapOn: '^Security$'
+- tapOn:
+    id: pin-toggle
+- tapOn:
+    id: pin-new
+- inputText: '2468'
+- tapOn:
+    id: pin-confirm
+- inputText: '2468'
+- tapOn:
+    id: pin-save
+- tapOn:
+    id: settings-close
+- tapOn:
+    id: settings-close
+- tapOn:
+    id: open-assistant
+- tapOn: 'Record an expense'
+- tapOn:
+    id: entry-amount
+- inputText: '12'
+- pressKey: Home
+- launchApp
+- extendedWaitUntil:
+    visible: 'Enter PIN'
+    timeout: 15000
+- assertNotVisible:
+    id: entry-amount
+- assertNotVisible:
+    id: open-assistant
+- tapOn:
+    id: num-2
+- tapOn:
+    id: num-4
+- tapOn:
+    id: num-6
+- tapOn:
+    id: num-8
+- extendedWaitUntil:
+    visible:
+      id: open-assistant
+    timeout: 15000
+- assertNotVisible:
+    id: entry-amount
+- assertVisible: '^\$0\.00$'

@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, Vibration, View } from 'react-native';
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import type { Database } from '@nozbe/watermelondb';
-import { createTransaction, deleteTransaction, updateTransaction, type EntryKind } from '../../db/operations';
+import { createTransaction, deleteTransaction, MAX_AMOUNT_CENTS, updateTransaction, type EntryKind } from '../../db/operations';
+import { validateExpenseProposal, type ExpenseMovementProposal } from '../../assistant/movementProposal';
+import type { EditableReceiptCandidate } from '../../assistant/receiptExtraction';
 import { getCategoriesByUsage } from '../../db/categories';
 import { formatCents } from '../../utils/currency';
 import { applyKey, minorToBuffer, type NumpadKey } from '../../utils/amountBuffer';
@@ -39,6 +41,9 @@ import { openingAccountFilterId, resolveEntryAccountSelection } from '../../stat
 import { findRecord } from '../../db/records';
 
 interface EntrySheetProps {
+  receiptDraft?: EditableReceiptCandidate;
+  onReviewExpense?: (draft: ExpenseMovementProposal, currency: string) => void;
+  onReviewEdit?: (draft: { amountCents: number; categoryId: string; note: string; occurredOn: number }) => void;
   db: Database;
   presentation?: 'sheet' | 'page';
   onOpenRecurring?: (payload: { kind: EntryKind; categoryId?: string; amountText?: string }) => void;
@@ -90,7 +95,7 @@ function parseCaptureAmount(text: string, scale: number): number {
 /**
  * Una sola pantalla: importe con teclado propio, categorías más usadas y guardar.
  */
-export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring, onOpenTransfer }: EntrySheetProps) {
+export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring, onOpenTransfer, onReviewExpense, onReviewEdit, receiptDraft }: EntrySheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t, locale, intl } = useTranslation();
@@ -145,9 +150,12 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
 
   useEffect(() => {
     if (open) {
-      setAmountText(buffer);
+      setAmountText(receiptDraft ? '0' : buffer);
       setSelectedCategoryId(editingId ? editingCategoryId : null);
-      setOccurredOn(editingId && editingOccurredOn ? editingOccurredOn : Date.now());
+      const receiptDate = !editingId && kind === 'expense' && receiptDraft?.purchaseDate &&
+        !receiptDraft.discrepancies.some(item => item.field === 'purchaseDate')
+        ? Date.parse(`${receiptDraft.purchaseDate}T12:00:00`) : NaN;
+      setOccurredOn(editingId && editingOccurredOn ? editingOccurredOn : Number.isFinite(receiptDate) ? receiptDate : Date.now());
       setIosDatePickerOpen(false);
       // El modelo en edición se recarga: nunca reutilizar el anterior.
       setEditingTx(null);
@@ -234,6 +242,15 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
             accountTargetInitialized.current = true;
             setAccountTargetId(account?.id ?? null);
             setAccountName(account?.name ?? '');
+            const receiptAmount = receiptDraft?.amountMinor;
+            if (kind === 'expense' && receiptDraft?.amountKind === 'total' && receiptAmount != null &&
+                receiptAmount <= MAX_AMOUNT_CENTS && account && receiptDraft.currencyCode === account.currency &&
+                !receiptDraft.discrepancies.some(item => item.field === 'amountMinor' || item.field === 'currencyCode')) {
+              const scale = account.currencyScale ?? currencyScale(account.currency);
+              if (scale === currencyScale(account.currency)) {
+                setAmountText(current => current === '0' ? minorToBuffer(receiptAmount, scale) : current);
+              }
+            }
           }
           if (cancelled) return;
           if (editingId) setAccountName(account?.name ?? '');
@@ -243,7 +260,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
     return () => {
       cancelled = true;
     };
-  }, [db, kind, open, showError, editingId]);
+  }, [db, kind, open, showError, editingId, receiptDraft]);
 
   // Prefill de la tasa cacheada del par elegido (solo alta; en edición el
   // snapshot manda y se rellena arriba).
@@ -403,6 +420,27 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
       return;
     }
     const originalAmountCents = parseCaptureAmount(amountText, captureScale);
+    if (onReviewExpense) {
+      if (kind !== 'expense' || isFx || note.trim()) {
+        showToast(t('assistant.expenseReviewUnsupported'));
+        return;
+      }
+      const draft = validateExpenseProposal({
+        version: 1,
+        kind,
+        accountId: account.id,
+        categoryId,
+        amountCents: originalAmountCents,
+        occurredOn,
+      });
+      if (!draft.ok) {
+        showToast(t('assistant.expenseReviewUnsupported'));
+        return;
+      }
+      onReviewExpense(draft.proposal, account.currency);
+      closeSheet({ preserveDraft: false });
+      return;
+    }
     const saveWithFx = async (rate: RationalRate, record: RateRecord) => {
       await createTransaction(db, {
         accountId: account.id,
@@ -512,6 +550,15 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         const tx = editingTx?.id === editingId
           ? editingTx
           : await findRecord<Transaction>(db, 'transactions', editingId);
+        if (onReviewEdit) {
+          if (tx.kind !== 'expense' || tx.transferGroupId || tx.originalCurrencyCode || tx.rateNum != null) {
+            showToast(t('assistant.expenseReviewUnsupported'));
+            return;
+          }
+          onReviewEdit({ amountCents: parseCaptureAmount(amountText, captureScale), categoryId, note, occurredOn });
+          closeSheet({ preserveDraft: false });
+          return;
+        }
         if (tx.originalCurrencyCode != null && tx.originalAmountCents != null) {
           await commitConvertedEdit(tx, categoryId);
         } else {
@@ -673,7 +720,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         closeTestID="entry-close"
         presentation={presentation}
         pageHeaderMode="close"
-        headerActions={editingId
+        headerActions={editingId && !onReviewEdit
           ? [{ icon: 'delete', label: t('entry.delete'), testID: 'entry-delete', onPress: confirmDelete }]
           : undefined}
         footer={footer}

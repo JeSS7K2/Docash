@@ -2,6 +2,8 @@ import { exchangeCode, finishLogin, startLogin } from './auth';
 import { DAY, HttpError, json, type Env } from './env';
 import { requireSession, readToken, sessionCookie, SESSION_DAYS } from './session';
 import { pull, push } from './sync';
+import { assistantTurn, AssistantQuota, usesOpenCodeGo } from './assistant';
+import { extractReceipt } from './receiptExtraction';
 
 async function me(request: Request, env: Env): Promise<Response> {
   const session = await requireSession(request, env);
@@ -24,6 +26,9 @@ async function logout(request: Request, env: Env): Promise<Response> {
 /** Borra la copia en la nube y todo lo que identifica a la persona. */
 async function deleteAccount(request: Request, env: Env): Promise<Response> {
   const { id } = await requireSession(request, env);
+  const quotaId = env.ASSISTANT_QUOTA.idFromName(id);
+  const purged = await env.ASSISTANT_QUOTA.get(quotaId).fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify({ op: 'purge' }) });
+  if (!purged.ok) throw new HttpError(503, 'account_delete_pending');
   await env.DB.batch([
     'DELETE FROM records WHERE user_id = ?', 'DELETE FROM push_chunks WHERE user_id = ?',
     'DELETE FROM auth_codes WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
@@ -48,6 +53,28 @@ async function route(request: Request, env: Env): Promise<Response> {
     case 'DELETE /api/account': return deleteAccount(request, env);
     case 'GET /api/sync/pull': return pull(request, url, env, await requireSession(request, env));
     case 'POST /api/sync/push': return push(request, url, env, await requireSession(request, env));
+    case 'POST /api/assistant/turn': return assistantTurn(request, env, await requireSession(request, env));
+    case 'POST /api/assistant/receipt': return extractReceipt(request, env, await requireSession(request, env));
+    case 'GET /api/assistant/config': {
+      const session = await requireSession(request, env);
+      if (usesOpenCodeGo(env) && session.kind !== 'web') throw new HttpError(403, 'forbidden');
+      if (env.ASSISTANT_ENABLED !== 'true' || !env.ASSISTANT_PROVIDER_NAME || !env.ASSISTANT_MODEL ||
+          !env.ASSISTANT_DATA_POLICY_VERSION || !env.ASSISTANT_ENDPOINT || !env.ASSISTANT_PROVIDER_KEY || !env.ASSISTANT_QUOTA) {
+        throw new HttpError(503, 'assistant_unavailable');
+      }
+      return json({
+        provider: env.ASSISTANT_PROVIDER_NAME,
+        model: env.ASSISTANT_MODEL,
+        dataPolicyVersion: env.ASSISTANT_DATA_POLICY_VERSION,
+        receiptsEnabled: env.ASSISTANT_RECEIPTS_ENABLED === 'true',
+      });
+    }
+    case 'GET /api/assistant/quota': {
+      const session = await requireSession(request, env);
+      if (env.ASSISTANT_ENABLED !== 'true' || !env.ASSISTANT_QUOTA) throw new HttpError(503, 'assistant_unavailable');
+      const id = env.ASSISTANT_QUOTA.idFromName(session.id);
+      return env.ASSISTANT_QUOTA.get(id).fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify({ op: 'quota' }) });
+    }
     default: throw new HttpError(404, 'not_found');
   }
 }
@@ -71,5 +98,8 @@ export default {
       env.DB.prepare('DELETE FROM push_chunks WHERE created_at < ?').bind(now - DAY),
       env.DB.prepare('DELETE FROM invites WHERE used_by IS NULL AND expires_at < ?').bind(now),
     ]);
+    // Durable Objects are alarmed by callers and also recover per-user reservations on next access.
   },
 } satisfies ExportedHandler<Env>;
+
+export { AssistantQuota };

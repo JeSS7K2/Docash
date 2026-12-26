@@ -347,5 +347,18 @@ export default schemaMigrations({
         }),
       ],
     },
+    {
+      toVersion: 16,
+      steps: [createTable({
+        name: 'assistant_executions',
+        columns: [
+          { name: 'execution_id', type: 'string', isIndexed: true },
+          { name: 'profile_id', type: 'string', isIndexed: true },
+          { name: 'draft_json', type: 'string' },
+          { name: 'transaction_id', type: 'string' },
+          { name: 'created_at', type: 'number' },
+        ],
+      })],
+    },
   ],
 });

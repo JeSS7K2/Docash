@@ -6,5 +6,7 @@ appId: com.docash.e2e
     visible: 'Current balance'
     timeout: 60000
 - assertVisible: 'Add transaction'
-- assertVisible: 'Recurring'
-- assertVisible: 'Plan'
+- tapOn:
+    id: tab-plan
+- assertVisible:
+    id: plan-tab-recurring

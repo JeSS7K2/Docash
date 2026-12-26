@@ -139,3 +139,28 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 - **Conflictos.** Gana columna a columna lo que cambió el equipo que sincroniza después; importe con divisa, fecha con sus claves y categoría con tipo viajan juntos. Borrar gana a editar, salvo una cuenta en la que otro equipo anotó. Tras fusionar se recalculan las patas de transferencias.
 - **Primera conexión.** Los datos del equipo se suman a los de la cuenta; en filas con el mismo id manda la nube. Entrar con otra cuenta pide confirmación.
 - **Riesgos abiertos.** CPU real del Worker sin medir hasta desplegar; avisos programados solo en Android; el PIN en la web es disuasorio (los datos de IndexedDB no están cifrados); un navegador puede vaciar el almacenamiento si no concede persistencia.
+
+## Asistente conversacional · decisiones propuestas
+
+- Mantener ejecución financiera e historial en el cliente. Reusar el Worker existente como intermediario de inferencia y cuotas. El consentimiento de sincronización no cubre el envío a proveedores de IA.
+- Validar transporte por plataforma y coste real de inferencia antes del piloto. Posponer suscripciones e historial sincronizado. Ver [arquitectura y criterios](ASSISTANT_ARCHITECTURE.md).
+
+- Alcance acordado para AI-01: catálogo local versionado, navegación explícita, consultas acotadas y acceso a reportes existentes. Historial efímero en memoria y alcance ligado al perfil y al bloqueo. Entrada bajo flag apagado hasta validar la interfaz y las pruebas aplicables.
+
+- AI-03 usa un registro de ejecución local en el mismo batch que el gasto. Se excluye de sincronización y copias, por lo que la deduplicación corresponde a la instalación local. El alta asistida admite la moneda de cuenta y gastos sin notas en esta iteración.
+
+- AI-04 Worker: consentimiento para adjuntar un recibo se vincula exactamente al modelo configurado y a `ASSISTANT_DATA_POLICY_VERSION`; un cambio en cualquiera exige nuevo consentimiento. La imagen se mantiene solo en el cuerpo de la petición y la llamada al proveedor, sin persistencia ni logs. La cuota es por usuario/día con el ledger existente. La extracción produce una candidata con `reviewRequired: true` y `canRegisterExpense: false`; convertirla en gasto requiere una revisión local explícita posterior. El Worker mantiene un validador puro propio para no importar módulos de React Native/WatermelonDB.
+
+- AI-05 abre el calendario de la cuenta activa dentro del ámbito visible. En ámbito consolidado sin cuenta actual, usa la primera cuenta activa del ámbito. Las herramientas accesibles conservan las confirmaciones de sus pantallas.
+
+- La carga automática del importe de un recibo se limita a un total sin discrepancia de importe o moneda, con divisa y escala coincidentes con la cuenta inicial. Los subtotales y los casos ambiguos o con otra moneda requieren completar el importe manualmente.
+
+- La habilitación del asistente local es por plataforma. Android y PWA pasan la validación disponible. iOS requiere validación nativa. Cambiar de perfil o de ámbito, o desmontar Inicio al bloquear, descarta los borradores asistidos pendientes.
+
+- El proveedor y la versión de política del consentimiento se obtienen de la sesión cloud para evitar un valor fijo en la app. La ruta devuelve solo metadatos públicos y permanece cerrada con el Worker deshabilitado.
+
+- CI/CD conserva docash como Worker público y agrega docash-api como servicio interno. La base D1 se conserva. Primero se despliega y configura el backend, después se cambia el Worker público al gateway. El endpoint GLM-5.3-Flash es el de OpenCode Console para tráfico de Docash, y la capacidad de recibos se habilita por separado si se valida visión.
+
+- Piloto Go de texto PWA con consentimiento por mensaje y sin adjuntar registros ni historial. La cuota global cuenta intentos al proveedor, incluso si el resultado falla, y no contiene ID de cuenta. Los recibos siguen apagados.
+
+- Hilos del asistente: primer corte en MMKV por perfil, 20 hilos y 40 mensajes por hilo, sin archivos de imagen ni sincronización implícita. Adoptar el patrón de historial y herramientas de AI SDK, con migración de transporte a useChat/streamText como entrega separada. Cloudflare AIChatAgent o ChatSessionDO se evalúan al autorizar historial multidispositivo.

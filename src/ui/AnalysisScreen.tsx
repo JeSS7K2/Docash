@@ -13,14 +13,15 @@ interface AnalysisScreenProps {
   db: Database;
   accountIds: string[];
   onExport: () => void;
+  initialTab?: 'summary' | 'forecast';
 }
 
 const noop = () => undefined;
 
 /** Análisis: qué pasó (Resumen) y qué viene (Previsión). */
-export default function AnalysisScreen({ db, accountIds, onExport }: AnalysisScreenProps) {
+export default function AnalysisScreen({ db, accountIds, onExport, initialTab = 'summary' }: AnalysisScreenProps) {
   const { t, locale } = useTranslation();
-  const [tab, setTab] = useState<'summary' | 'forecast'>('summary');
+  const [tab, setTab] = useState<'summary' | 'forecast'>(initialTab);
   const ready = accountIds.length > 0;
   return (
     <View style={styles.root}>

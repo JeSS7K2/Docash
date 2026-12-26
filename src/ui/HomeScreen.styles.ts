@@ -8,6 +8,7 @@ export const makeStyles = (c: Palette) =>
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 24, backgroundColor: c.paper },
     homeContent: { paddingHorizontal: spacing.xl, paddingBottom: safeBottom(96) },
     tabContent: { flex: 1 },
+    assistantButton: { position: 'absolute', left: 16, bottom: IOS ? 96 : 16, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 4 },
     page: { flex: 1, backgroundColor: c.paper },
     screenTransition: { flex: 1 },
     monthLabel: { color: c.ink, fontSize: 15, fontWeight: '700', marginTop: spacing.md, marginBottom: spacing.sm },

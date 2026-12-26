@@ -25,6 +25,27 @@ jest.mock('../src/db/database', () => ({
 }));
 
 describe('EntrySheet (Fase 2)', () => {
+  it.each([
+    { label: 'total in the account currency', amountKind: 'total', currencyCode: 'USD', expected: '12.34' },
+    { label: 'subtotal', amountKind: 'subtotal', currencyCode: 'USD', expected: '0' },
+    { label: 'total in another currency', amountKind: 'total', currencyCode: 'EUR', expected: '0' },
+  ] as const)('handles a receipt with $label without saving', async ({ amountKind, currencyCode, expected }) => {
+    const db = createTestDatabase();
+    await seedDatabase(db);
+    useEntry.getState().openSheet('expense');
+    const screen = render(<EntrySheet db={db} receiptDraft={{
+      version: 1, merchant: null, purchaseDate: null, amountMinor: 1234,
+      amountKind, currencyCode, discrepancies: [], reviewRequired: true, canRegisterExpense: false,
+    }} />);
+    try {
+      await waitFor(() => expect(screen.getByTestId('entry-account')).toHaveTextContent('Cash'));
+      expect(screen.getByTestId('entry-amount').props.value).toBe(expected);
+      expect(await db.get('transactions').query().fetchCount()).toBe(0);
+    } finally {
+      screen.unmount();
+      useEntry.getState().closeSheet({ preserveDraft: false });
+    }
+  });
   it('commits an expense after category selection and submit', async () => {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
     const db = createTestDatabase();

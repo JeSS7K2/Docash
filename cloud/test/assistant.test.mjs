@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { Miniflare } from 'miniflare';
+
+const require = createRequire(import.meta.url);
+const wranglerRequire = createRequire(require.resolve('wrangler/package.json'));
+const { build } = wranglerRequire('esbuild');
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL('../src/assistant.ts', import.meta.url))],
+  bundle: true,
+  format: 'esm',
+  write: false,
+});
+const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64');
+const { assistantTurn, callAssistantProvider } = await import(moduleUrl);
+
+const { outputFiles: workerFiles } = await build({
+  stdin: {
+    contents: "export { AssistantQuota } from './src/assistant.ts'; export default { fetch() { return new Response('ok'); } };",
+    resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+  },
+  bundle: true,
+  format: 'esm',
+  write: false,
+});
+const workerSource = workerFiles[0].text;
+
+test('Durable Object starts on Wrangler local SQLite and reserves a turn', async () => {
+  const mf = new Miniflare({
+    modules: true,
+    script: workerSource,
+    durableObjects: { QUOTA: { className: 'AssistantQuota', useSQLite: true } },
+    durableObjectsPersist: false,
+  });
+  try {
+    const ns = await mf.getDurableObjectNamespace('QUOTA');
+    const stub = ns.get(ns.idFromName('smoke-user'));
+    const response = await stub.fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify({ op: 'reserve', turnId: 'smoke-0001', now: Date.now() }) });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { state: 'reserved', credits: 1 });
+  } finally { await mf.dispose(); }
+});
+
+async function quotaFixture(name) {
+  const mf = new Miniflare({ modules: true, script: workerSource, durableObjects: { QUOTA: { className: 'AssistantQuota', useSQLite: true } }, durableObjectsPersist: false });
+  const ns = await mf.getDurableObjectNamespace('QUOTA');
+  const stub = ns.get(ns.idFromName(name));
+  const call = async body => stub.fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify(body) });
+  return { mf, call };
+}
+
+test('atomic concurrent reservations respect the quota, and duplicate IDs never reserve twice', async () => {
+  const { mf, call } = await quotaFixture('concurrent-user');
+  try {
+    const now = Date.now();
+    const results = await Promise.all(Array.from({ length: 20 }, (_, i) => call({ op: 'reserve', turnId: `same-turn-${i}`, credits: 6, now })));
+    assert.equal(results.filter(r => r.status === 200).length, 16);
+    assert.equal(results.filter(r => r.status === 429).length, 4);
+    const first = await call({ op: 'reserve', turnId: 'duplicate-turn-1', credits: 2, now });
+    const duplicate = await call({ op: 'reserve', turnId: 'duplicate-turn-1', credits: 2, now });
+    assert.equal(first.status, 200);
+    assert.deepEqual(await duplicate.json(), { state: 'reserved', duplicate: true });
+    assert.equal((await (await call({ op: 'quota', now })).json()).used, 98);
+  } finally { await mf.dispose(); }
+});
+
+test('expired reservations recover as uncertain and hold the full quota after purge', async () => {
+  const { mf, call } = await quotaFixture('recovery-user');
+  try {
+    const now = Date.now();
+    await call({ op: 'reserve', turnId: 'expired-turn-1', credits: 1, now });
+    await call({ op: 'recover', turnId: 'expired-turn-1', now: now + 900_001 });
+    const used = await call({ op: 'quota', now });
+    assert.equal((await used.json()).used, 100);
+    assert.equal((await call({ op: 'reserve', turnId: 'new-turn-0001', now })).status, 429);
+    assert.equal((await call({ op: 'purge' })).status, 200);
+    assert.equal((await call({ op: 'reserve', turnId: 'after-purge-1', now })).status, 410);
+  } finally { await mf.dispose(); }
+});
+test('adapter uses only configured endpoint, model and server key with canonical messages', async () => {
+  let seen;
+  const response = await callAssistantProvider({ version: 1, turnId: 'turn-0001', message: 'hola', context: [], consent: { provider: 'm', dataPolicyVersion: 'pending' } }, {
+    ASSISTANT_ENDPOINT: 'https://provider.invalid/v1/chat', ASSISTANT_MODEL: 'm', ASSISTANT_PROVIDER_KEY: 'secret',
+  }, async (url, init) => { seen = { url, init }; return Response.json({ ok: true }); });
+  assert.equal(response.status, 200);
+  assert.equal(seen.url, 'https://provider.invalid/v1/chat');
+  assert.equal(seen.init.headers.Authorization, 'Bearer secret');
+  assert.deepEqual(JSON.parse(seen.init.body).messages, [{ role: 'user', content: 'hola' }]);
+});
+
+
+test('turn returns provider text in the canonical response after reserving quota', async t => {
+  const operations = [];
+  const env = {
+    ASSISTANT_ENABLED: 'true',
+    ASSISTANT_ENDPOINT: 'https://provider.invalid/v1/chat',
+    ASSISTANT_MODEL: 'model-v1',
+    ASSISTANT_PROVIDER_KEY: 'test-key',
+    ASSISTANT_DATA_POLICY_VERSION: 'policy-v1',
+    ASSISTANT_QUOTA: {
+      idFromName: id => id,
+      get: () => ({
+        fetch: async (_url, init) => {
+          operations.push(JSON.parse(init.body).op);
+          return Response.json({ state: 'reserved' });
+        },
+      }),
+    },
+  };
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ choices: [{ message: { content: 'Hola' } }] }));
+  const turnId = 'turn-0001';
+  const response = await assistantTurn(new Request('https://docash.test/api/assistant/turn', {
+    method: 'POST',
+    body: JSON.stringify({
+      version: 1, turnId, message: 'hola', context: [],
+      consent: { provider: 'model-v1', dataPolicyVersion: 'policy-v1' },
+    }),
+  }), env, { id: 'user-1', kind: 'native' });
+  assert.deepEqual(await response.json(), { version: 1, turnId, result: { text: 'Hola' } });
+  assert.deepEqual(operations, ['reserve', 'settle']);
+});
+
+test('Go accepts only web turns, namespaces conversation IDs and stops at the global cap', async t => {
+  const sent = [];
+  const { mf, call } = await quotaFixture('go-global-pilot');
+  try {
+    const env = {
+      ASSISTANT_ENABLED: 'true',
+      ASSISTANT_ENDPOINT: 'https://opencode.ai/inference/go/openai/v1/chat/completions',
+      ASSISTANT_MODEL: 'glm-5.3-flash',
+      ASSISTANT_PROVIDER_KEY: 'test-key',
+      ASSISTANT_DATA_POLICY_VERSION: 'go-text-v1',
+      ASSISTANT_GLOBAL_DAILY_TURNS: '3',
+      ASSISTANT_QUOTA: {
+        idFromName: id => id,
+        get: id => ({
+          fetch: async (_url, init) => id === 'pilot:opencode-go:global'
+            ? call(JSON.parse(init.body))
+            : Response.json({ state: 'reserved' }),
+        }),
+      },
+    };
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      sent.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+      return Response.json({ choices: [{ message: { content: 'OK' } }] });
+    });
+    const send = (turnId, id, kind = 'web') => assistantTurn(new Request('https://docash.test/api/assistant/turn', {
+      method: 'POST',
+      body: JSON.stringify({ version: 1, turnId, conversationId: 'same-conversation', message: 'hola', context: [],
+        consent: { provider: 'glm-5.3-flash', dataPolicyVersion: 'go-text-v1' } }),
+    }), env, { id, kind });
+
+    await assert.rejects(send('turn-native', 'user-1', 'native'), error => error.status === 403);
+    await send('turn-0001', 'user-1');
+    await send('turn-0002', 'user-1');
+    await send('turn-0003', 'user-2');
+    await assert.rejects(send('turn-0004', 'user-2'), error => error.status === 429);
+    assert.equal(sent.length, 3);
+    assert.equal(sent[0].url, env.ASSISTANT_ENDPOINT);
+    assert.equal(sent[0].headers['User-Agent'], 'Docash/1.2');
+    assert.match(sent[0].headers['x-opencode-session'], /^[a-f0-9]{64}$/);
+    assert.equal(sent[0].headers['x-opencode-session'], sent[1].headers['x-opencode-session']);
+    assert.notEqual(sent[0].headers['x-opencode-session'], sent[2].headers['x-opencode-session']);
+    assert.equal(sent[0].body.max_tokens, 1024);
+  } finally {
+    await mf.dispose();
+  }
+});
