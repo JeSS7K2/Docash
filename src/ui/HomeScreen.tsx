@@ -615,7 +615,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   past={past}
                   future={ahead.future}
                   events={ahead.events}
-                  onSelectDay={date => { if (date !== null) setSelectedChartDay(date); }}
+                  onSelectDay={point => { if (point !== null) setSelectedChartDay(point.date); }}
                   startLabel={past.length ? shortDate(past[0].date) : ''}
                   todayLabel={homeT(locale, 'today')}
                   endLabel={lastAhead ? shortDate(lastAhead.date) : ''}
@@ -641,7 +641,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                 </View>
                 {selectedChartDay !== null ? (
                   <ForecastLink
-                    text={`${shortDate(selectedChartDay)} · ${money([...past, ...ahead.future].find(point => point.date === selectedChartDay)?.cents ?? balance)}`}
+                    text={`${shortDate(selectedChartDay)} · ${money((ahead.future.find(point => point.date === selectedChartDay) ?? past.find(point => point.date === selectedChartDay))?.cents ?? balance)}`}
                     onPress={() => setSelectedChartDay(null)}
                   />
                 ) : forecastText ? (

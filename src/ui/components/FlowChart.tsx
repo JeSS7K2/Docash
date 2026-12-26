@@ -27,7 +27,7 @@ interface FlowChartProps {
   endLabel: string;
   accessibilityLabel: string;
   initialWidth: number;
-  onSelectDay?: (date: number | null) => void;
+  onSelectDay?: (point: ChartPoint | null) => void;
 }
 
 const PLOT = IOS ? 140 : 136;
@@ -61,10 +61,13 @@ export default function FlowChart({ past, future, events = [], startLabel, today
     : todayX + ((index - past.length) / Math.max(1, future.length - 1)) * (width - todayX - 4);
   const selectAt = useCallback((x: number) => {
     if (!allPoints.length) return;
-    const index = Math.max(0, Math.min(allPoints.length - 1, Math.round((x / Math.max(1, width)) * (allPoints.length - 1))));
+    const pastEnd = width * TODAY_AT;
+    const index = x <= pastEnd
+      ? Math.max(0, Math.min(past.length - 1, Math.round((x / Math.max(1, pastEnd)) * Math.max(0, past.length - 1))))
+      : past.length + Math.max(0, Math.min(future.length - 1, Math.round(((x - pastEnd) / Math.max(1, width - pastEnd)) * Math.max(0, future.length - 1))));
     setSelectedIndex(index);
-    onSelectDay?.(allPoints[index].date);
-  }, [allPoints, onSelectDay, width]);
+    onSelectDay?.(allPoints[index]);
+  }, [allPoints, future.length, onSelectDay, past.length, width]);
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
@@ -88,15 +91,12 @@ export default function FlowChart({ past, future, events = [], startLabel, today
         {pastPath ? <Path d={pastPath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" /> : null}
         {futurePath ? <Path d={futurePath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeDasharray="5 4" /> : null}
         <Line x1={todayX} y1={IOS ? 0 : 8} x2={todayX} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
-        {selectedIndex !== null && allPoints[selectedIndex] ? <>
-          <Line x1={pointX(selectedIndex)} y1={IOS ? 0 : 8} x2={pointX(selectedIndex)} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
-          <Circle cx={pointX(selectedIndex)} cy={y(allPoints[selectedIndex].cents)} r={5} fill={palette.primary} stroke={palette.paper} strokeWidth={2} />
-        </> : null}
         {events.map(event => (
           <Circle key={event.index} cx={xFuture(event.index)} cy={y(future[event.index].cents)} r={4}
             fill={event.netCents < 0 ? palette.expense : palette.income} />
         ))}
-        <Circle cx={todayX} cy={y(now)} r={7} fill={palette.primary} stroke={palette.paper} strokeWidth={3} />
+        <Line x1={selectedIndex === null ? todayX : pointX(selectedIndex)} y1={IOS ? 0 : 8} x2={selectedIndex === null ? todayX : pointX(selectedIndex)} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
+        <Circle cx={selectedIndex === null ? todayX : pointX(selectedIndex)} cy={y(selectedIndex === null ? now : allPoints[selectedIndex]?.cents ?? now)} r={7} fill={palette.primary} stroke={palette.paper} strokeWidth={3} />
       </Svg>
       {events.filter(event => event.label).map(event => (
         <Text
