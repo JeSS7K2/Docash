@@ -44,7 +44,7 @@ export async function extractReceipt(request: Request, env: Env, session: Sessio
   const settle = async (op: 'settle' | 'release', credits?: number) => env.ASSISTANT_QUOTA.get(quotaId).fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify({ op, turnId: data.turnId, credits }) });
   const providerSessionId = go ? await admitOpenCodeGo(env, session, data.conversationId, data.turnId) : undefined;
   try {
-    const upstream = await fetcher(env.ASSISTANT_ENDPOINT, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(25_000), headers: {
+    const upstream = await fetcher(env.ASSISTANT_ENDPOINT, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25_000), headers: {
       Authorization: `Bearer ${env.ASSISTANT_PROVIDER_KEY}`, 'Content-Type': 'application/json',
       ...(providerSessionId ? { 'User-Agent': 'Docash/1.2', 'x-opencode-session': providerSessionId } : {}),
     }, body: JSON.stringify({ model: env.ASSISTANT_MODEL, stream: false, max_tokens: 1024, response_format: { type: 'json_object' }, messages: [

@@ -6,6 +6,12 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.3.1] - 2026-12-25
+
+### Corregido
+- El asistente con IA y la lectura de recibos devolvían un error en la web sin llegar al proveedor.
+- Los importes escritos en el chat ya no se dividen entre 100 en el borrador.
+
 ## [1.3.0] - 2026-12-25
 
 ### Añadido

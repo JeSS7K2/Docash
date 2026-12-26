@@ -270,3 +270,9 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 
 - Causa: cualquier fallo del proveedor cobraba 100 créditos (todo el día); los turnos siguientes daban 429. Corregido, con reintegro único y registro de la causa del fallo.
 - Pendiente: identificar en los registros del Worker qué falló en el primer turno.
+
+## 2026-12-25 · 1.3.1: la IA no llegaba al proveedor
+
+- Causa: workerd rechaza `redirect: 'error'`; texto y recibos devolvían 500 en producción. Ahora `manual`, con prueba dentro de workerd (`cloud/test/runtime.test.mjs`).
+- El borrador de texto pide `amountMinor` en céntimos (antes 250 salía como 2,50).
+- Verificado contra OpenCode Go con datos sintéticos: texto y recibo 200.
