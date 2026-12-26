@@ -516,7 +516,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   </View> : null;
 
   return <SheetScaffold isOpen={visible} onClose={showThreads ? () => setShowThreads(false) : onClose} title={persona && !plusState && !picking ? persona.name : t(ASSISTANT_CLOUD_UI ? 'assistant.plusTitle' : 'assistant.title')} accent={palette.primary} accentSoft={palette.primarySoft}
-    presentation="page" pageHeaderMode="close" closeTestID="assistant-close"
+    presentation="page" pageHeaderMode="close" closeTestID="assistant-close" cover
     headerActions={[
       { icon: 'apps', feather: 'Menu', label: t('assistant.threads'), testID: 'assistant-history', onPress: () => setShowThreads(true) },
       { icon: 'add', feather: 'Edit', label: t('assistant.newThread'), testID: 'assistant-new-chat', onPress: () => openThread() },

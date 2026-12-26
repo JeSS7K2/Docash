@@ -722,6 +722,7 @@ export default function EntrySheet({ db, presentation = 'sheet', onOpenRecurring
         closeTestID="entry-close"
         presentation={presentation}
         pageHeaderMode="close"
+        cover
         headerActions={editingId && !onReviewEdit
           ? [{ icon: 'delete', label: t('entry.delete'), testID: 'entry-delete', onPress: confirmDelete }]
           : undefined}

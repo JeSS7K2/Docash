@@ -130,38 +130,69 @@ function installIos() {
 }
 
 /**
- * Al abrir el teclado, iOS desplaza la pantalla entera hacia arriba. Se ajusta la
- * app al hueco visible para que la cabecera se quede y el contenido se compacte.
+ * Al abrir el teclado, iOS empuja la pantalla entera hacia arriba. La app se
+ * encoge antes, al tocar el campo, para que no haya empujón ni rebote.
  */
 function fitKeyboard() {
   const viewport = window.visualViewport;
   const root = document.getElementById('root');
   if (!viewport || !root) { return; }
+  const HEIGHT_KEY = 'docash-keyboard-height';
   // El alto sin teclado se recuerda: en iOS `innerHeight` puede encogerse con él.
   let width = viewport.width;
   let full = Math.max(window.innerHeight, viewport.height);
+  // Mientras el teclado sube o baja, las medidas intermedias de iOS se ignoran.
+  let rising = 0;
+  let falling = 0;
+  const typing = element => Boolean(element) && element.inputMode !== 'none' && (element.tagName === 'TEXTAREA'
+    || (element.tagName === 'INPUT' && !['date', 'time', 'checkbox', 'radio', 'file', 'button', 'submit'].includes(element.type)));
+  const resize = (height, top) => {
+    root.style.height = height ? `${height}px` : '';
+    root.style.top = height ? `${Math.max(0, top)}px` : '';
+    if (height) {
+      document.documentElement.style.setProperty('--docash-safe-bottom', '0px');
+    } else {
+      document.documentElement.style.removeProperty('--docash-safe-bottom');
+    }
+  };
   const fit = () => {
     // Con zoom de dos dedos el hueco también cambia: eso no es el teclado.
     if (viewport.scale >= 1.01) { return; }
     if (viewport.width !== width) { width = viewport.width; full = 0; }
     full = Math.max(full, viewport.height);
     const open = full - viewport.height > 120;
-    root.style.height = open ? `${viewport.height}px` : '';
-    root.style.top = open ? `${Math.max(0, viewport.pageTop)}px` : '';
-    if (open) {
-      document.documentElement.style.setProperty('--docash-safe-bottom', '0px');
-    } else {
-      document.documentElement.style.removeProperty('--docash-safe-bottom');
+    if (open && Date.now() >= falling) {
+      rising = 0;
+      localStorage.setItem(HEIGHT_KEY, String(Math.round(full - viewport.height)));
+      resize(viewport.height, viewport.pageTop);
+    } else if (!open && Date.now() >= rising) {
+      resize(0, 0);
       // Al cerrarse, iOS puede dejar la página desplazada.
       if (window.scrollY) { window.scrollTo(0, 0); }
     }
   };
   viewport.addEventListener('resize', fit);
   viewport.addEventListener('scroll', fit);
-  // iOS a veces avisa antes de terminar de mover el teclado.
-  const later = () => setTimeout(fit, 350);
-  document.addEventListener('focusin', later);
-  document.addEventListener('focusout', later);
+  document.addEventListener('focusin', ({ target }) => {
+    if (!typing(target)) { return; }
+    falling = 0;
+    if (full - viewport.height > 120) { return; }
+    // Para iOS el campo está arriba del todo mientras decide si empuja la pantalla.
+    target.style.transform = 'translateY(-2000px)';
+    requestAnimationFrame(() => { target.style.transform = ''; });
+    // Alto del último teclado; la primera vez, una estimación que `fit` corrige.
+    const keyboard = Number(localStorage.getItem(HEIGHT_KEY)) || Math.round(full * 0.42);
+    rising = Date.now() + 900;
+    resize(full - keyboard, 0);
+    setTimeout(fit, 950);
+  });
+  document.addEventListener('focusout', ({ target, relatedTarget }) => {
+    if (!typing(target) || typing(relatedTarget)) { return; }
+    rising = 0;
+    falling = Date.now() + 600;
+    resize(0, 0);
+    setTimeout(fit, 650);
+  });
 }
 
 /**
@@ -170,6 +201,8 @@ function fitKeyboard() {
  */
 function solidTopEdge() {
   if (!window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone) { return; }
+  // El contenido baja lo mismo que sobresale la franja (web/public/app.css).
+  document.documentElement.classList.add('ios-standalone');
   const edge = document.createElement('div');
   edge.className = 'docash-top-edge';
   edge.setAttribute('aria-hidden', 'true');
