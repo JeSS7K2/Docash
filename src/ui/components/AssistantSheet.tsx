@@ -14,8 +14,8 @@ import PersonaAvatar from './PersonaAvatar';
 import PersonaPicker from './PersonaPicker';
 import ReminderList from './ReminderList';
 import AgentAvatarSnapshot from './AgentAvatarSnapshot';
-import { validateAgentMessage, validateReminders, type AgentMessage, type Reminder } from '../../assistant/reminderPlan';
-import { readAgentMessage, readReminders, saveAgentMessage, saveReminders, setPlusActive } from '../../notifications/agentReminders';
+import { createScheduleSession, type ScheduleDraft } from '../../assistant/scheduleSession';
+import { readAgentMessage, readReminders, saveAgentMessage, setPlusActive } from '../../notifications/agentReminders';
 import { requestReminderPermission } from '../../notifications/reminderSync';
 import { avatarOf, personaRequest, readPersona, savePersona, validateAvatarSpec, type Emotion, type Persona } from '../../assistant/persona';
 import { Icon, type FeatherName } from '../icons';
@@ -86,6 +86,12 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   const [personaFailed, setPersonaFailed] = useState(false);
   // La conversación abierta configura recordatorios.
   const [scheduling, setScheduling] = useState(false);
+  const schedule = useMemo(() => createScheduleSession(historyProfile ?? 'local'), [historyProfile]);
+  const [draftPlan, setDraftPlan] = useState<ScheduleDraft>();
+  useEffect(() => {
+    setDraftPlan(undefined);
+    return schedule.reset;
+  }, [schedule, visible, conversationId]);
   const [blocked, setBlocked] = useState(false);
   const callbacksRef = useRef({ onNavigate, onOpenReport, readRecentMovements, renderMovement });
   callbacksRef.current = { onNavigate, onOpenReport, readRecentMovements, renderMovement };
@@ -153,6 +159,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   const setDecision = (next: AssistantConsent | null) => setChosen({ key: consentKey, decision: next });
   const decide = (next: AssistantConsent) => {
     if (next === 'declined') {
+      schedule.reset(); setDraftPlan(undefined);
       requestRef.current?.abort();
       requestRef.current = null;
       compactRef.current?.abort();
@@ -206,13 +213,16 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
       }
     }
   };
-  const activate = async (list: Reminder[], agentMessage: AgentMessage | null) => {
-    // Primero el permiso: en la web solo se concede a raíz del toque.
-    const granted = await requestReminderPermission();
-    setBlocked(!granted);
-    saveReminders(consentProfile, list);
-    saveAgentMessage(consentProfile, agentMessage && cloudConfig ? { message: agentMessage, dataPolicyVersion: cloudConfig.dataPolicyVersion } : null);
-    if (granted) append({ role: 'assistant', content: t('assistant.remindersDone'), emotion: 'happy' });
+  const activate = async (draft: ScheduleDraft) => {
+    if (!cloudConfig || !consent) return;
+    try {
+      const status = await schedule.confirm(draft, cloudConfig.dataPolicyVersion, requestReminderPermission);
+      if (status === 'ignored') return;
+      setBlocked(status === 'blocked');
+      if (status === 'blocked') return;
+      setDraftPlan(undefined);
+      append({ role: 'assistant', content: t(status === 'saved' ? 'assistant.remindersActive' : 'assistant.scheduleRetry') });
+    } catch { setError(true); }
   };
   // La IA elige el avatar entre las piezas del catálogo; aquí se valida.
   const createPersona = async (name: string, description: string) => {
@@ -288,6 +298,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   const storeRef = useRef(store);
   storeRef.current = store;
   const openThread = (thread?: AssistantThread) => {
+    schedule.reset(); setDraftPlan(undefined);
     executor.invalidate();
     compactRef.current?.abort();
     compactRef.current = null;
@@ -327,23 +338,32 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     const turnId = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     const userMessage: ChatMessage = { role: 'user', content: explicitMessage };
     const context = contextFor(history, explicitMessage);
+    const scheduleTurn = scheduling ? schedule.begin(turnId) : undefined;
+    setDraftPlan(undefined);
+    setBlocked(false);
     append(userMessage);
     try {
       const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId, conversationId, message: explicitMessage, context, locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}), consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion },
         ...(persona ? { persona: personaRequest(persona) } : {}),
-        ...(scheduling ? { purpose: 'schedule' as const, reminders: latestProposal ?? readReminders(consentProfile),
-          agentMessage: latestProposal ? latestMessage : readAgentMessage(consentProfile)?.message ?? null } : {}) }, controller.signal, consent);
+        ...(scheduleTurn ? { purpose: 'schedule' as const, ...scheduleTurn.request } : {}) }, controller.signal, consent);
       if (controller.signal.aborted) return;
       const rawText = (response.result as { text?: unknown })?.text;
       if (typeof rawText !== 'string' || !rawText.trim()) { setError(true); return; }
-      let reply: { text?: unknown; action?: unknown; emotion?: unknown; reminders?: unknown; agentMessage?: unknown; draft?: { amountMinor?: unknown; currencyCode?: unknown } } = {};
+      let reply: { text?: unknown; action?: unknown; emotion?: unknown; schedule?: unknown; draft?: { amountMinor?: unknown; currencyCode?: unknown } } = {};
       try { reply = JSON.parse(rawText) ?? {}; } catch { /* Earlier providers return plain text. */ }
       const content = typeof reply.text === 'string' && reply.text.trim() ? reply.text : rawText;
       const emotion = (['happy', 'worried', 'surprised'] as const).find(value => value === reply.emotion);
-      const reminders = scheduling ? validateReminders(reply.reminders) : [];
-      const agentMessage = scheduling ? validateAgentMessage(reply.agentMessage) : null;
-      append({ role: 'assistant', content, ...(emotion ? { emotion } : {}),
-        ...(reminders.length || agentMessage ? { reminders, ...(agentMessage ? { agentMessage } : {}) } : {}) });
+      if (scheduleTurn) {
+        const result = scheduleTurn.receive(reply.schedule);
+        const draft = result && 'revision' in result ? result : undefined;
+        setDraftPlan(draft);
+        const answer = draft ? t('assistant.scheduleReview')
+          : result && typeof reply.text === 'string' && reply.text.trim() ? reply.text : t('assistant.scheduleRetry');
+        append({ role: 'assistant', content: answer, emotion });
+        void compact();
+        return;
+      }
+      append({ role: 'assistant', content, ...(emotion ? { emotion } : {}) });
       if (typeof reply.action === 'string') {
         const draft = reply.action === 'expense' && reply.draft ? validateReceiptExtraction({
           version: 1, amountKind: 'total', merchant: null, purchaseDate: null, discrepancies: [],
@@ -484,17 +504,18 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     {textButton(t('assistant.consentDecline'), () => decide('declined'))}
   </View> : null;
 
-  const proposalIndex = history.reduce((last, item, index) => (item.reminders ? index : last), -1);
-  const latestProposal = proposalIndex < 0 ? undefined : validateReminders(history[proposalIndex].reminders);
-  const latestMessage = proposalIndex < 0 ? null : validateAgentMessage(history[proposalIndex].agentMessage);
-  const proposalActive = Boolean(latestProposal) && JSON.stringify([latestProposal, latestMessage]) ===
-    JSON.stringify([readReminders(consentProfile), readAgentMessage(consentProfile)?.message ?? null]);
-  const reminderCard = scheduling && latestProposal && (latestProposal.length || latestMessage) ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
+  const reminderCard = scheduling && online && draftPlan && !pending ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
+    {(draftPlan.previous.reminders.length > 0 || draftPlan.previous.agentMessage) ? <>
+      <Text style={{ color: palette.muted }}>{t('assistant.scheduleBefore')}</Text>
+      <ReminderList {...draftPlan.previous} />
+    </> : null}
     <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.remindersProposed')}</Text>
-    <ReminderList reminders={latestProposal} agentMessage={latestMessage} />
+    <ReminderList reminders={draftPlan.reminders} agentMessage={draftPlan.agentMessage} preview />
+    {!draftPlan.reminders.length && !draftPlan.agentMessage
+      ? <Text style={{ color: palette.expense }}>{t('assistant.scheduleRemove')}</Text>
+      : <Text style={{ color: palette.muted }}>{draftPlan.zone} · {t('assistant.scheduleClock')}</Text>}
     {blocked ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t('notif.blocked')}</Text> : null}
-    {proposalActive ? <Text style={{ color: palette.muted }}>{t('assistant.remindersActive')}</Text>
-      : textButton(t('assistant.remindersActivate'), () => { void activate(latestProposal, latestMessage); }, true)}
+    {textButton(t('assistant.remindersActivate'), () => { void activate(draftPlan); }, true)}
   </View> : null;
   const lastReply = history.reduce((last, item, index) => (item.role === 'assistant' ? index : last), -1);
   const thinking = pending || receiptBusy;

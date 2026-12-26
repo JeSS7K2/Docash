@@ -37,6 +37,8 @@ export interface AssistantTurnRequest {
   purpose?: 'avatar' | 'schedule' | 'compact';
   /** Resumen de lo anterior de esta conversación. */
   summary?: string;
+  scheduleVersion?: 2;
+  scheduleRevision?: string;
   reminders?: unknown;
   agentMessage?: unknown;
   /** Idioma de la app. */

@@ -10,6 +10,18 @@ const reminder = { label: 'Noche', times: ['20:00'], days: [0, 1, 2, 3, 4, 5, 6]
 // Viernes 25-12-2026 a las 12:00 locales.
 const noon = new Date(2026, 11, 25, 12, 0).getTime();
 
+it('retries a failed alarm with its stable id after scheduling the remaining slots', async () => {
+  const create = jest.mocked(notifee.createTriggerNotification);
+  create.mockClear().mockRejectedValueOnce(new Error('temporary'));
+  useSettings.setState({ reminderEnabled: true, reminderHour: 20 });
+  await syncReminders(createTestDatabase(), 'retry-device');
+  const ids = create.mock.calls.map(([item]) => item.id);
+  expect(ids[0]).toBeDefined();
+  expect(ids[ids.length - 1]).toBe(ids[0]);
+  expect(new Set(ids).size).toBe(ids.length - 1);
+  expect(ids.length).toBeGreaterThan(12);
+});
+
 it('keeps only usable reminders from the AI', () => {
   expect(validateReminders([{ ...reminder, times: ['25:00'] }, { ...reminder, days: [9] }, { ...reminder, messages: [' '] }, 'x'])).toEqual([]);
   expect(validateReminders([{ ...reminder, times: ['20:00', '09:00', '20:00'], condition: 'otra' }])[0])
