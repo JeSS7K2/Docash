@@ -1,20 +1,26 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "docash",
+  "name": "docash-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-03-01",
-  // La PWA y la API comparten dominio: sin CORS y con cookie de sesión propia.
-  "assets": {
-    "directory": "../dist-web",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    // Los archivos estáticos no gastan peticiones del plan gratis; solo la API.
-    "run_worker_first": ["/api/*", "/google6af00e0a091ab913.html"]
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "ASSISTANT_ENABLED": "true",
+    "ASSISTANT_RECEIPTS_ENABLED": "true",
+    "ASSISTANT_ENDPOINT": "https://opencode.ai/inference/go/openai/v1/chat/completions",
+    "ASSISTANT_MODEL": "glm-5.3-flash",
+    "ASSISTANT_PROVIDER_NAME": "OpenCode Go",
+    "ASSISTANT_DATA_POLICY_VERSION": "go-chat-vision-v2",
+    "ASSISTANT_TURN_CREDITS": "10",
+    "ASSISTANT_GLOBAL_DAILY_TURNS": "40"
   },
   "d1_databases": [
     // database_id lo da `npx wrangler d1 create docash` (no es un secreto).
     { "binding": "DB", "database_name": "docash", "database_id": "85167d1c-8304-4054-abdd-339ea1454799", "migrations_dir": "migrations" }
   ],
+  "durable_objects": { "bindings": [{ "name": "ASSISTANT_QUOTA", "class_name": "AssistantQuota" }] },
+  "migrations": [{ "tag": "assistant-quota-v1", "new_sqlite_classes": ["AssistantQuota"] }],
   "triggers": { "crons": ["17 4 * * *"] },
   "observability": { "enabled": true }
   // Secretos (npx wrangler secret put …): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SIGNING_KEY

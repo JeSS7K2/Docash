@@ -13,10 +13,11 @@ import TransactionFxEdit from './models/TransactionFxEdit';
 import TransferFxEdit from './models/TransferFxEdit';
 import Subscription from './models/Subscription';
 import SubscriptionCharge from './models/SubscriptionCharge';
+import AssistantExecution from './models/AssistantExecution';
 
 /** Modelos de la app. Única lista: la usan SQLite, la PWA y las pruebas. */
 export const modelClasses = [
   User, Account, Category, Transaction, TransferRecord, Budget, RecurringRule, Goal,
   StreakSettings, DailyReview, MilestoneUnlock, TransactionFxEdit, TransferFxEdit,
-  Subscription, SubscriptionCharge,
+  Subscription, SubscriptionCharge, AssistantExecution,
 ];

@@ -194,3 +194,74 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - [x] Estilo de iPhone en la PWA (`src/theme/ios.web.ts`, `iosStyles.ts`) y aviso para instalarla a pantalla completa. Recorrido en WebKit a 402 × 874, claro y oscuro.
 - [x] Nube en Android probada en emulador (API 36, APK release con R8) contra el Worker local y un Google simulado: entrada, vuelta por `docash://auth`, sincronización en ambos sentidos con la web y reinicio.
 - Pendiente: revisar en un iPhone real los márgenes de la isla y la barra de inicio, reintentar la verificación de marca de Google, medir CPU, probar Safari/iOS y Firefox, y activar la nube en Android (`src/config/cloud.ts`) con un APK nuevo probado en dispositivo.
+
+## Asistente conversacional · planificación
+
+- Propuesta documentada en [ASSISTANT_ARCHITECTURE.md](ASSISTANT_ARCHITECTURE.md). Incluye tareas AI-01 a AI-05, cobertura de operaciones, reportes y recibos. Pendiente de asignación e implementación.
+
+- AI-01 implementada detrás de `ASSISTANT_UI = false`: catálogo v1, ejecutor local y chat en Inicio, navegación, movimientos recientes y acceso a `ReportSheet`. Jest global pasó 72 suites y 509 pruebas, con aviso de cierre forzado de un worker. ESLint registró 0 errores y 85 advertencias. Tras corregir los mocks de la regresión de apertura y cierre desde Inicio, TypeScript y las 3 pruebas de `App.test.tsx` pasaron. Pendientes bloqueo, cambio de perfil, modo avión y revisión de temas y accesibilidad en Android, iOS y PWA para cerrar aceptación.
+- Revisión de AI-01: los movimientos muestran signo o marcador y etiqueta localizada según su tipo. Sin cuentas para el informe, el chat permanece abierto y muestra un estado vacío localizado. TypeScript pasó, ESLint registró 0 errores y 86 advertencias, y Jest global pasó 72 suites y 511 pruebas con el aviso de cierre forzado de un worker. Validaciones en dispositivo y E2E agrupadas para la ronda final por decisión del usuario. AI-02 seguirá en el hilo original.
+
+- AI-02 parcial: contrato v1, ruta autenticada y adaptador JSON con proveedor simulado. El test ahora genera su bundle en memoria. Cloud typecheck y 11 pruebas cloud pasaron. Pendientes cuotas, idempotencia, cliente y streaming. Flag apagado; dispositivo y E2E en la ronda final.
+
+- AI-03 parcial: Inicio conecta el alta de gasto desde el asistente con EntrySheet, la revisión y el writer idempotente local de esquema v16. TypeScript, git diff --check y 49 pruebas en 10 suites dirigidas pasaron (Jest con --forceExit). Pendientes regresión integrada de alta/cancelación, edición, transferencias y validación de dispositivo/E2E en la ronda final. Flag apagado.
+
+- AI-03: la regresión integrada en App.test.tsx verifica cero escrituras antes de confirmar y al cancelar, y un único gasto y recibo ante doble confirmación. Jest dirigido: 49 pruebas en 9 suites con cierre forzado.
+
+- AI-03: edición de gasto ordinario desde el chat verificada con prueba integrada. Transferencias de misma moneda conectadas a revisión y commit atómico idempotente; Luna reportó 49 pruebas en 10 suites, prueba focalizada posterior 4/4, TypeScript y diff check. Jest requirió cierre forzado. AI-04 inicia con contrato de extracción sin activar flags.
+
+## AI-04 · extracción de recibos (tramo Worker)
+
+- Ruta `POST /api/assistant/receipt` protegida por sesión y por `ASSISTANT_ENABLED=true`; adjunto temporal en memoria, límites de 2 MiB y MIME JPEG/PNG/WebP. Exige consentimiento coincidente con modelo y versión de política, reserva cuota antes de llamar al proveedor OpenAI-compatible y valida la respuesta versionada como candidata de revisión. No registra gastos ni guarda/loguea imágenes.
+- El mensaje de sistema trata el contenido del recibo como datos no confiables. Pruebas usan imagen sintética y proveedor simulado: entrada inválida, consentimiento ausente/incompatible y respuesta estructurada de revisión.
+- Verificación ejecutada en `cloud/`: `npm run typecheck` correcto; suite completa `npm test -- --test-reporter=spec`, 18/18. Flag sigue apagado salvo configuración explícita. Sin proveedor real, dispositivo ni E2E.
+- Cliente AI-04 implementado en `src/assistant/` y `AssistantSheet`: POST autenticado con consentimiento explícito y `AbortSignal`, validación cliente del contrato versionado, selección de archivo solo en PWA y recodificación JPEG en canvas (dimensión máxima 1800 px, máximo 2 MiB) sin conservar el archivo en estado persistente. Muestra campos extraídos y discrepancias; «Abrir editor» inicia EntrySheet para confirmación manual y no crea movimientos. Plataformas sin selector compatible explican el registro manual. Gateado por `ASSISTANT_CLOUD_UI=false`.
+- Verificación de cliente: `npx tsc --noEmit` correcto; Jest focalizado `__tests__/assistant/cloudTransport.test.ts` y `AssistantSheet.test.tsx`, 9/9. No se ejecutaron E2E ni pruebas de dispositivo.
+
+## AI-05 · catálogo de accesos (2026-12-25)
+
+- AssistantSheet conecta accesos explícitos a Ajustes, selector de cuentas (solo con ACCOUNTS_UI), presupuestos, metas, recurrentes, Forecast y suscripciones (solo con su flag). Plan usa sus pestañas existentes; Ajustes, cuentas, suscripciones, informe y CSV/PDF reutilizan hojas actuales. No se añadió ejecución de escrituras a texto libre.
+- TASK_BREAKDOWN incluye matriz que diferencia consultas, accesos a editores/vistas y confirmación/exportación explícita. Etiquetas nuevas cubiertas en inglés y español. Añadida regresión para cada callback de acceso.
+- Jest `__tests__/assistant` pasó 63/63; AssistantSheet focalizado pasó 5/5 tras la regresión. `npx tsc --noEmit` terminó sin salida/diagnósticos. Lint encontró 1 error preexistente en `cloudTransport.test.ts` (import no usado), corregido; reejecución pendiente. No se ejecutó E2E, dispositivo ni se activaron flags.
+
+- AI-05: acceso directo al calendario para una cuenta activa del ámbito actual, con regresión integrada en Inicio. TypeScript y diff check pasaron, Jest dirigido 70/70 en 12 suites con cierre forzado. Se detiene antes de dispositivo y E2E según indicación. Flags apagados.
+
+## E2E Android del asistente
+
+- APK release x86_64 de pruebas com.docash.e2e, Android API 36.1 (emulator-5554), Maestro 2.8.0. Build desde copia en ruta corta: BUILD SUCCESSFUL en 6m56s. Solo se instaló/limpió el paquete de pruebas.
+- Pasaron en sus últimas ejecuciones: 12_assistant_expense (48 s, cancelación, alta confirmada, saldo y calendario), 01_home (9 s) y 02_add_expense (19 s). Se ajustaron selectores de categoría y acceso a Recurrentes. Pendientes los recorridos restantes, recibos con proveedor real, iOS y PWA. Los flags de producto siguen apagados.
+
+- E2E Android adicional, mismo APK aislado y Maestro 2.8.0: 13_assistant_edit pasó en 1m22s (cancelar mantiene -12 USD, confirmar cambia a -18 USD). 14_assistant_transfer pasó en 1m20s (Cash a Assistant Savings, 30 USD, comisión 1,25 USD, cancelar revisión y volver a confirmar, registro visible en historial). Los primeros intentos de transferencia requirieron ajustar teclado y desplazamiento en Maestro. Flags de producto apagados.
+
+- E2E PWA de recibos y reportes en Chromium local con build aislada y endpoint de recibos simulado. Verificado consentimiento previo, PNG sintético recodificado a JPEG, una solicitud, candidato QA Receipt Market y saldo de 0 USD hasta confirmar; después -12,34 USD. El importe requirió entrada manual en el editor. CSV descargado con 1234/-1234 en unidades menores y PDF válido con gasto y neto de 12,34 USD. Corregido el selector para adjuntar el input al DOM y resolver cancelación. TypeScript y diff check pasaron. No se probó proveedor real ni exportación con red desconectada.
+
+- PWA, repetición tras corregir el traspaso del importe: recibo simulado de 1234 unidades menores USD abrió el editor en 12.34 sin teclear el importe. Saldo 0 antes de confirmar y -12.34 después. CSV y PDF descargados y verificados. Jest dirigido 15/15 con cierre forzado, TypeScript y diff check correctos.
+
+## Habilitación del asistente local
+
+- Android API 36.1, APK aislado com.docash.e2e: Maestro 15_assistant_lock pasó (1m01s), descarta el editor abierto al bloquear y no lo recupera tras ingresar el PIN. 12_assistant_expense pasó sin red activa y en modo avión (52s). El estado de conectividad se restauró.
+- PWA Chromium: arrancó desde la caché con el servidor detenido, el asistente abrió con teclado, confirmó un gasto de USD 3,21 y descargó CSV/PDF con el importe correcto. Se verificó el contraste del acceso en ambos temas y en la build final que aparece el asistente local con la nube apagada.
+- Jest global 556/556 en 80 suites con aviso por cierre de worker y --forceExit. TypeScript y diff check pasaron. ESLint 0 errores y 235 advertencias durante la revisión. Android release x86_64 y build PWA de producto compiladas; sin instalación sobre com.docash ni publicación.
+- Activo en Android y PWA. iOS nativo queda apagado hasta validar en un entorno con Xcode. Las funciones que requieren IA en nube siguen apagadas.
+
+- Nube: ruta autenticada /api/assistant/config enlaza proveedor, modelo y versión de consentimiento. El cliente consume esa configuración y muestra el proveedor en el consentimiento. Cerrar el selector durante la lectura impide un envío posterior si el chat se desmontó. 64 pruebas dirigidas de app y 19 de cloud pasaron, TypeScript de ambos correcto. Flags apagados.
+
+- CI/CD: workflows independientes para docash-api y docash (PWA), mismo repo y mismo origen público mediante service binding. GLM-5.3-Flash configurado para OpenCode Console con el flujo y recibos apagados. El primer despliegue requiere instalar los secretos de sesión del backend antes de publicar el gateway.
+
+- Validación CI/CD local: workflows YAML parseados, gateway 2/2, asistente 64/64, Cloud 19/19 en repetición (el primer intento tuvo ECONNRESET en cron local), TypeScript, build PWA y dos wrangler deploy --dry-run correctos. Sin publicar ni usar clave real.
+
+- Puesta en marcha: D1 remota sin migraciones pendientes. Se desplegó docash-api (093a1789-6fd1-4d07-9367-04eb5683b011) como Worker interno, con IA y recibos apagados. La variable CLOUDFLARE_ACCOUNT_ID está configurada en GitHub. Pendientes credenciales OAuth y token de CI, el cambio del Worker público y la prueba con clave OpenCode Console.
+
+- Se configuraron el secreto de CI en GitHub y las credenciales de Google, firma nueva y clave OpenCode en docash-api. Google reconoció el Client ID existente y el secreto nuevo en la prueba de credenciales (invalid_grant con código sintético e invalid_client con secreto de control). Se publicó el gateway PWA docash versión ad83ab80-8dda-4f76-8dc8-a232c59a4a2f. Smoke remoto: HTML y bundle 200, OAuth 302 con cookie HttpOnly y callback público esperado, ruta del asistente devuelve 401 sin sesión. OpenCode Console respondió 402 en el turno sintético, por lo que IA y recibos permanecen apagados. Workflows aún locales, sin commit ni push.
+
+- Piloto de texto Go publicado: PWA 45192894-2965-4f84-a4eb-128f15fb15e8 y API 6221fead-79e2-44a0-a497-84830d28a927. GLM-5.3-Flash devolvió DOCASH_OK en la llamada sintética directa a Go. El Worker envía User-Agent Docash/1.2 e ID seudónimo por conversación/cuenta. La PWA pide consentimiento por mensaje. Límite de 40 llamadas/día UTC globales, 10 por cuenta en condiciones normales y 512 tokens de salida. Recibos y apps nativas excluidos del piloto. Worker 20/20, asistente 64/64, TypeScript y build PWA correctos. Smoke público comprobó bundle, privacidad es/en y 401 sin sesión. Queda el E2E de texto en PWA con una cuenta Google real.
+
+- Revisión conversacional local: pantalla de chat en la PWA con atajos plegados, historial por perfil, reanudación y borrado, preguntas de seguimiento y propuestas que abren flujos confirmados. OpenCode Go devolvió JSON correcto para recibo sintético de 12,34 USD. Sin publicación en esta iteración. El historial no se sincroniza y la cobertura de herramientas y streaming queda por ampliar.
+
+## 2026-12-25 · Chat del asistente: revisión visual y publicación
+
+- Ajustes: barra de redacción (adjuntar, texto, enviar), casillas visibles, burbujas por autor, seguimiento del último mensaje, botón flotante de acceso y márgenes en la confirmación del gasto.
+- Verificado en Chromium (390×844) con API simulada: aclaración de moneda, propuesta, recibo, editor relleno, saldo sin cambios hasta confirmar, confirmación (−$12,34), lista de hilos y tema claro.
+- Jest 560/560, `tsc` (app y Worker), pruebas del Worker 20/20 y gateway 2/2.
+- Desplegado: `docash-api` (10dfc587) con recibos activados y PWA `docash` (3c17139a).
+- Pendiente: recorrido con cuenta Google real y proveedor real en producción; botón flotante sin validar en Android; sincronización de hilos, streaming y cobertura completa de acciones de la app. Cambios sin commit ni push.

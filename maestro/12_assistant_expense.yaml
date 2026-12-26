@@ -1,0 +1,47 @@
+appId: com.docash.e2e
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: open-assistant
+    timeout: 60000
+- tapOn:
+    id: open-assistant
+- tapOn: 'Record an expense'
+- tapOn:
+    id: entry-amount
+- inputText: '12'
+- tapOn:
+    id: category-quick-cat_food
+- tapOn:
+    id: entry-submit
+- extendedWaitUntil:
+    visible: Confirm
+    timeout: 10000
+- back
+- assertVisible:
+    id: balance-total
+- assertNotVisible: '-\$12\.00'
+- tapOn:
+    id: open-assistant
+- tapOn: 'Record an expense'
+- tapOn:
+    id: entry-amount
+- inputText: '12'
+- tapOn:
+    id: category-quick-cat_food
+- tapOn:
+    id: entry-submit
+- tapOn: Confirm
+- extendedWaitUntil:
+    visible: '-\$12\.00'
+    timeout: 15000
+- tapOn:
+    id: open-assistant
+- tapOn:
+    id: assistant-open-calendar
+- extendedWaitUntil:
+    visible:
+      id: calendar-grid
+    timeout: 10000

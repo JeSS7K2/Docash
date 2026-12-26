@@ -17,6 +17,7 @@ const LINKED_USER = 'docash_cloud_user';
 const LAST_PULLED = '__watermelon_last_pulled_at';
 const MAX_CHUNK_CHARS = 400_000;
 const MAX_ATTEMPTS = 5;
+const LOCAL_ONLY_TABLES = new Set(['assistant_executions']);
 
 export const linkedUser = (db: Database) => db.adapter.getLocal(LINKED_USER);
 export const forgetLinkedUser = (db: Database) => db.adapter.removeLocal(LINKED_USER);
@@ -44,7 +45,7 @@ async function pullAll(db: Database, request: Transport, since: number): Promise
   let page = await request<Page>(`/api/sync/pull?since=${since}`);
   for (;;) {
     for (const [, table, id, deleted, data] of page.rows) {
-      if (!db.schema.tables[table]) { continue; }
+      if (!db.schema.tables[table] || LOCAL_ONLY_TABLES.has(table)) { continue; }
       const set = changes[table] ??= { created: [], updated: [], deleted: [] };
       if (deleted) {
         set.deleted.push(id);
@@ -105,7 +106,9 @@ async function pass(db: Database, request: Transport): Promise<boolean> {
     },
     conflictResolver: (table, local, remote, resolved) => resolveRow(table, first, local, remote, resolved) as DirtyRaw,
     pushChanges: async ({ changes, lastPulledAt }) => {
-      pushed = { base: lastPulledAt, seq: await pushAll(request, changes as ChangeSet, lastPulledAt) };
+      const filtered = Object.fromEntries(Object.entries(changes).filter(([table]) => !LOCAL_ONLY_TABLES.has(table))) as ChangeSet;
+      if (Object.values(filtered).every(set => set.created.length + set.updated.length + set.deleted.length === 0)) return;
+      pushed = { base: lastPulledAt, seq: await pushAll(request, filtered, lastPulledAt) };
     },
   });
   // Lo que acabamos de subir ya está aquí: no hace falta volver a bajarlo.

@@ -1,0 +1,74 @@
+name: Cloudflare PWA
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'src/**'
+      - 'App.tsx'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'babel.config.js'
+      - 'patches/**'
+      - '.github/workflows/cloudflare-pwa.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'src/**'
+      - 'App.tsx'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'babel.config.js'
+      - 'patches/**'
+      - '.github/workflows/cloudflare-pwa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: node --test web/worker.test.mjs
+      - run: npm run web:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pwa-assets
+          path: dist-web/
+          if-no-files-found: error
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: cloudflare-pwa
+    concurrency:
+      group: docash-pwa-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: cloud/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: pwa-assets
+          path: dist-web/
+      - run: npm ci
+        working-directory: cloud
+      - name: Deploy PWA and API gateway
+        working-directory: cloud
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler deploy --config ../web/wrangler.jsonc

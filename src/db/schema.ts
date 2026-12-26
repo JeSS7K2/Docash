@@ -3,7 +3,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
 // Esquema canónico v14. Montos en céntimos (INTEGER), claves de agregación
 // desnormalizadas (month_key/date_key) para evitar JOINs en el home.
 // Los índices compuestos viven en database.ts (ensurePerformanceSetup).
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 export const OCCURRENCE_INDEX =
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_occurrence_key ON transactions(occurrence_key) WHERE occurrence_key IS NOT NULL;';
@@ -222,6 +222,16 @@ export default appSchema({
         { name: 'amount_cents', type: 'number' },
         { name: 'currency_code', type: 'string' },
         { name: 'currency_scale', type: 'number' },
+        { name: 'created_at', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'assistant_executions',
+      columns: [
+        { name: 'execution_id', type: 'string', isIndexed: true },
+        { name: 'profile_id', type: 'string', isIndexed: true },
+        { name: 'draft_json', type: 'string' },
+        { name: 'transaction_id', type: 'string' },
         { name: 'created_at', type: 'number' },
       ],
     }),

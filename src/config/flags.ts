@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Feature flags de producto. Cambiar aquí + rebuild para activar.
 //
 // Cuentas, transferencias y suscripciones quedan activadas tras superar
@@ -8,3 +10,7 @@ export const TRANSFERS_UI = true as const;
 export const SUBSCRIPTIONS_UI = true as const;
 /** Datos de ejemplo (6 meses) para revisar la UI sin registrar movimientos a mano. */
 export const MOCK_DATA = false as const;
+/** Asistente local validado en Android y PWA. iOS queda pendiente de validación nativa. */
+export const ASSISTANT_UI = Platform.OS === 'android' || Platform.OS === 'web';
+/** Piloto de texto en la PWA. El Worker determina la disponibilidad para la sesión. */
+export const ASSISTANT_CLOUD_UI = Platform.OS === 'web';

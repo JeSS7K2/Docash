@@ -1,0 +1,63 @@
+appId: com.docash.e2e
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: open-assistant
+    timeout: 60000
+- tapOn:
+    id: fab-expense
+- tapOn:
+    id: entry-amount
+- inputText: '12'
+- tapOn:
+    id: category-quick-cat_food
+- tapOn:
+    id: entry-submit
+- extendedWaitUntil:
+    visible: '-\$12\.00'
+    timeout: 15000
+- tapOn:
+    id: open-assistant
+- tapOn: 'Show recent transactions'
+- scrollUntilVisible:
+    element:
+      text: '.*12\.00.*Expense.*'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- tapOn: '.*12\.00.*Expense.*'
+- tapOn:
+    id: entry-amount
+- eraseText: 10
+- inputText: '18'
+- tapOn:
+    id: entry-submit
+- extendedWaitUntil:
+    visible: Confirm
+    timeout: 10000
+- back
+- extendedWaitUntil:
+    visible: '-\$12\.00'
+    timeout: 10000
+- tapOn:
+    id: open-assistant
+- tapOn: 'Show recent transactions'
+- scrollUntilVisible:
+    element:
+      text: '.*12\.00.*Expense.*'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- tapOn: '.*12\.00.*Expense.*'
+- tapOn:
+    id: entry-amount
+- eraseText: 10
+- inputText: '18'
+- tapOn:
+    id: entry-submit
+- tapOn: Confirm
+- extendedWaitUntil:
+    visible: '-\$18\.00'
+    timeout: 15000

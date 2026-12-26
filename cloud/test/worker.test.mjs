@@ -139,6 +139,13 @@ test('la API exige sesión y cabecera propia', async () => {
   assert.equal((await api('x'.repeat(43), '/api/me')).status, 401);
 });
 
+test('la configuración del asistente exige sesión y permanece cerrada sin habilitación', async () => {
+  assert.equal((await fetch(`${origin}/api/assistant/config`, { headers: { 'X-Docash': '1' } })).status, 401);
+  const disabled = await api(one, '/api/assistant/config');
+  assert.equal(disabled.status, 503);
+  assert.deepEqual(await disabled.json(), { error: 'assistant_unavailable' });
+});
+
 test('Android: código de un solo uso ligado al secreto del teléfono', async () => {
   const verifier = randomBytes(32).toString('base64url');
   const code = async () => /code=([\w-]+)/.exec(await (await login({ challenge: sha(verifier) })).done.text())[1];
