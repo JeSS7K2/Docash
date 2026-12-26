@@ -18,6 +18,7 @@ import Animated, {
 import { IOS, usePalette, useThemedStyles } from '../../theme';
 import { useTranslation } from '../../i18n';
 import TopBar, { type TopBarAction } from './TopBar';
+import { usePageExit } from './pageExit';
 import { makeStyles } from './SheetScaffold.styles';
 
 interface SheetScaffoldProps {
@@ -78,6 +79,8 @@ export default function SheetScaffold({
   const pageProgress = useSharedValue(0);
   const window = useWindowDimensions();
   const pageScrollRef = useRef<ScrollView>(null);
+  const pageRef = useRef<View>(null);
+  usePageExit(pageRef, IOS && Platform.OS === 'web' && presentation === 'page' && isOpen);
 
   // También al cambiar el alto visible (pie más alto, teclado), no solo el del contenido.
   const followEnd = () => {
@@ -146,6 +149,7 @@ export default function SheetScaffold({
     const PageView = cssMotion ? View : Animated.View;
     return (
       <PageView
+        ref={pageRef as never}
         {...(cssMotion ? cssProps : {})}
         style={[styles.page, cssMotion ? null : pageAnim, { backgroundColor: palette.paper }]}
       >
