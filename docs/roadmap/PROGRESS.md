@@ -337,3 +337,4 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - En la web de iPhone la entrada de páginas es CSS (GPU). El registro y el chat suben sobre Inicio, que sigue montado; el resto entra con desplazamiento corto y fundido.
 - La franja superior vuelve a cubrir 12 px más que el área segura y el contenido empieza debajo.
 - Jest 581/581, tsc, eslint, build web e iPhone simulado. Pendiente confirmar fluidez y blur en un iPhone real.
+- Las páginas de iPhone también animan el cierre (`pageExit.web.ts`), con cualquier forma de cerrar.

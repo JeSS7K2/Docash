@@ -37,4 +37,10 @@ input, textarea { outline-color: #4D9CFF; }
 .ios [data-cover] { position: absolute; top: env(safe-area-inset-top, 0px); right: 0; bottom: 0; left: 0; z-index: 2; animation: docash-cover .42s cubic-bezier(.32, .72, 0, 1) backwards; }
 @keyframes docash-enter { from { opacity: 0; transform: translate3d(48px, 0, 0); } }
 @keyframes docash-cover { from { transform: translate3d(0, 100%, 0); } }
+/* Salida: la misma ruta a la inversa, por encima de lo que queda (pageExit.web.ts). */
+.ios [data-leaving] { position: absolute; top: env(safe-area-inset-top, 0px); right: 0; bottom: 0; left: 0; z-index: 2; pointer-events: none; }
+.ios [data-enter][data-leaving] { animation: docash-leave .22s cubic-bezier(.32, .72, 0, 1) forwards; }
+.ios [data-cover][data-leaving] { animation: docash-uncover .32s cubic-bezier(.32, .72, 0, 1) forwards; }
+@keyframes docash-leave { to { opacity: 0; transform: translate3d(48px, 0, 0); } }
+@keyframes docash-uncover { to { transform: translate3d(0, 100%, 0); } }
 @media (prefers-reduced-motion: reduce) { .ios [data-enter], .ios [data-cover] { animation: none; } }
