@@ -8,10 +8,12 @@
     "typecheck": "tsc --noEmit",
     "migrate": "wrangler d1 migrations apply docash --remote",
     "deploy": "wrangler deploy",
-    "invite": "node scripts/invite.mjs"
+    "invite": "node scripts/invite.mjs",
+    "plus": "node scripts/plus.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260611.1",
+    "http_ece": "1.2.3",
     "typescript": "5.9.3",
     "wrangler": "4.100.0"
   }

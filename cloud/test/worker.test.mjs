@@ -49,6 +49,7 @@ before(async () => {
   }).listen(GOOGLE_PORT);
   const vars = {
     GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', SIGNING_KEY: 'signing',
+    VAPID_PUBLIC_KEY: Buffer.alloc(65, 4).toString('base64url'), VAPID_PRIVATE_KEY: 'test',
     GOOGLE_AUTH_URL: 'http://google.test/auth', GOOGLE_TOKEN_URL: `http://127.0.0.1:${GOOGLE_PORT}/token`,
   };
   worker = spawn(process.execPath, [wrangler, 'dev', '--local', '--persist-to', state, '--port', String(PORT),
@@ -144,6 +145,34 @@ test('la configuración del asistente exige sesión y permanece cerrada sin habi
   const disabled = await api(one, '/api/assistant/config');
   assert.equal(disabled.status, 503);
   assert.deepEqual(await disabled.json(), { error: 'assistant_unavailable' });
+});
+
+test('Docash Plus: solo las cuentas invitadas y sin caducar pueden usar la IA', async () => {
+  const turn = () => api(one, '/api/assistant/turn', { method: 'POST', body: '{}' });
+  const refused = await turn();
+  assert.equal(refused.status, 403);
+  assert.deepEqual(await refused.json(), { error: 'plus_required' });
+  sql(`INSERT INTO plus_access (email, created_at, expires_at) VALUES ('uno@example.com', 0, 1)`);
+  assert.equal((await turn()).status, 403);
+  sql(`UPDATE plus_access SET expires_at = NULL`);
+  assert.equal((await turn()).status, 400); // Pasa el control y falla ya por el cuerpo vacío.
+  assert.equal((await api(one, '/api/assistant/receipt', { method: 'POST', body: '{}' })).status, 400);
+});
+
+test('Web Push: guarda la suscripción, quita los avisos del agente sin Plus y la borra', async () => {
+  const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') } };
+  const reminder = { title: 'Docash', times: ['20:00'], days: [1], condition: 'always', messages: ['hola'] };
+  const put = body => api(one, '/api/push', { method: 'PUT', body: JSON.stringify(body) });
+  const body = { subscription, timeZone: 'America/Santo_Domingo', reminders: [reminder, { ...reminder, title: 'Sol', agent: true }] };
+  assert.equal((await api(one, '/api/push/key')).status, 200);
+  assert.equal((await put({ ...body, subscription: { ...subscription, endpoint: 'https://evil.example/x' } })).status, 400);
+  assert.equal((await put({ ...body, timeZone: 'Marte/Olympus' })).status, 400);
+  assert.deepEqual(await (await put(body)).json(), { ok: true, active: 2 });
+  sql(`UPDATE plus_access SET expires_at = 1`);
+  assert.deepEqual(await (await put(body)).json(), { ok: true, active: 1 });
+  sql(`UPDATE plus_access SET expires_at = NULL`);
+  assert.equal((await api(one, '/api/push', { method: 'DELETE', body: JSON.stringify({ endpoint: subscription.endpoint }) })).status, 200);
+  assert.deepEqual(sql('SELECT count(*) AS n FROM push_subscriptions'), [{ n: 0 }]);
 });
 
 test('Android: código de un solo uso ligado al secreto del teléfono', async () => {

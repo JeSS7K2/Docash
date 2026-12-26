@@ -276,3 +276,43 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Causa: workerd rechaza `redirect: 'error'`; texto y recibos devolvían 500 en producción. Ahora `manual`, con prueba dentro de workerd (`cloud/test/runtime.test.mjs`).
 - El borrador de texto pide `amountMinor` en céntimos (antes 250 salía como 2,50).
 - Verificado contra OpenCode Go con datos sintéticos: texto y recibo 200.
+
+## 2026-12-25 · Diseño de chat y consentimiento único
+
+- Barra fija con conversaciones y chat nuevo, historial en panel lateral y campo de texto fijo con clip para recibos (PWA).
+- El consentimiento se pide la primera vez y la decisión queda guardada; se revoca desde el panel.
+- Corregido: la conversación no bajaba al último mensaje.
+- Verificado en navegador a 390×844 con servidor simulado (claro y oscuro). Sin validar en Android ni en producción. Sin commit ni publicación.
+
+## 2026-12-25 · Docash Plus y personalidades
+
+- La IA pasa a ser Docash Plus, solo para cuentas invitadas (`plus_access`, migración 0002).
+- Seis personalidades predefinidas y una descrita por el usuario; avatar DiceBear Lorelei con cinco emociones y animaciones.
+- Verificado en navegador a 390×844 con servidor simulado. Sin probar con el proveedor real (tono, emoción y diseño del avatar), ni en Android ni en producción. Sin commit ni publicación.
+- Pendiente al publicar: invitar las cuentas (`cd cloud && npm run plus -- add correo`).
+- Cada asistente tiene nombre (predefinido y editable; obligatorio al describir uno propio). El título del chat lo muestra y la IA lo usa al hablar y al diseñar el avatar.
+- Docash Plus en Android y widget del agente: planificados en `DOCASH_PLUS_ANDROID.md`, a la espera de un requisito previo.
+
+## 2026-12-25 · Docash Plus en Android y notificaciones (fases 1 y 2)
+
+- Docash Plus (chat, consentimiento, personalidades y avatar) activado en Android; el Worker acepta sesiones de la app. Android ahora apunta a la API de producción, lo que habilita allí inicio de sesión y sincronización. Recibos: siguen solo en la web.
+- Recordatorio básico para todos si hoy no hay gastos (20:00 local, ajustable); en Android activado por defecto en instalaciones nuevas.
+- Recordatorios del agente: conversación de configuración, propuesta, confirmación y borrado en Notificaciones. Android los programa en el teléfono (14 días vista); la PWA usa Web Push (cron cada 5 min, migración 0003).
+- Idioma: la IA responde en el idioma del último mensaje; los textos de la app y de los avisos siguen el idioma de la app. Placeholder con el nombre del agente.
+- Corregidos: `structuredClone` no existe en Hermes (los avatares rompían Android); los avisos antiguos no declaraban canal de Android; `requestPermission` simultáneo podía no responder.
+- Verificado en emulador (API 36, `com.docash.e2e`, IA simulada): consentimiento, avatares, configuración, aviso recibido con nombre y avatar, alarmas exactas, español e inglés.
+- Sin probar: proveedor real, Web Push en un navegador real (solo pruebas de cifrado y servidor), inicio de sesión de Android contra producción, iPhone. Sin commit ni publicación.
+- Al publicar: generar claves VAPID (`node cloud/scripts/vapid.mjs`) y guardarlas como secretos; invitar cuentas a Plus.
+- Pendiente: memoria del agente (fase 3), widget del agente.
+
+- Idioma inicial según el dispositivo (español o inglés) y cuenta inicial "Efectivo" en español; quien ya tenía la app conserva su idioma. Verificado en emulador con es-DO.
+- Push remoto en Android (opción A, implementado en local): los recordatorios siguen en el teléfono; el servidor escribe y envía por FCM como máximo un mensaje al día por persona (migración 0004, Web Push en la PWA). Secreto `FCM_SERVICE_ACCOUNT` ya cargado en `docash-api`.
+- Verificado en emulador (API 36, servidor simulado, FCM real): registro del token, propuesta y activación del mensaje, y entrega con nombre y avatar del agente en segundo plano y con el proceso cerrado.
+- Sin probar: envío desde el Worker desplegado (cron y proveedor real), teléfono físico, build release.
+
+## 1.4.0 (2026-12-25)
+
+- Onboarding: bienvenida en la primera apertura y presentación de Docash Plus la primera vez que la cuenta lo tiene. El permiso de notificaciones espera a que termine la bienvenida.
+- Sin cuota diaria de IA (`ASSISTANT_DAILY_LIMITS=off`) y varios mensajes del agente al día.
+- Compactación: a partir de 40 mensajes sin resumir (o 30.000 caracteres) se resume lo antiguo y se envían los 16 recientes tal cual; hasta 200 mensajes guardados por conversación.
+- Sin probar contra producción: proveedor real (incluida la calidad de los resúmenes), Web Push en navegador, teléfono físico, build release.

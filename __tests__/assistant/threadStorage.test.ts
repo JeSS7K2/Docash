@@ -14,11 +14,11 @@ describe('assistant thread storage', () => {
 
   it('keeps the latest messages and writes the same thread in place', () => {
     const profile = 'docash-c@example.test';
-    const messages = Array.from({ length: 45 }, (_, i) => ({ role: 'user' as const, content: String(i) }));
+    const messages = Array.from({ length: 205 }, (_, i) => ({ role: 'user' as const, content: String(i) }));
     saveAssistantThread(profile, { id: 'thread-1', title: 'Long conversation', messages });
     saveAssistantThread(profile, { id: 'thread-1', title: 'Long conversation', messages: [...messages, { role: 'assistant', content: 'Done.' }] });
     expect(readAssistantThreads(profile)).toHaveLength(1);
-    expect(readAssistantThreads(profile)[0].messages).toHaveLength(40);
+    expect(readAssistantThreads(profile)[0].messages).toHaveLength(200);
     expect(readAssistantThreads(profile)[0].messages.at(-1)?.content).toBe('Done.');
   });
 });

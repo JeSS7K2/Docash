@@ -11,6 +11,7 @@
     "web:build": "node web/build.js"
   },
   "dependencies": {
+    "@dicebear/core": "11.2.1",
     "@gluestack-style/react": "1.0.57",
     "@gluestack-ui/config": "1.1.20",
     "@gluestack-ui/themed": "1.1.73",
@@ -20,6 +21,8 @@
     "@nozbe/watermelondb": "0.28.0",
     "@react-native-community/blur": "4.4.1",
     "@react-native-community/datetimepicker": "^8.4.4",
+    "@react-native-firebase/app": "21.14.0",
+    "@react-native-firebase/messaging": "21.14.0",
     "@shopify/flash-list": "1.7.3",
     "@shopify/react-native-skia": "1.5.2",
     "react": "18.3.1",

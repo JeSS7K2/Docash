@@ -30,6 +30,17 @@ export interface AssistantTurnRequest {
   message: string;
   context: Array<{ role: 'user' | 'assistant'; content: string }>;
   consent: { provider: string; dataPolicyVersion: string };
+  /** Solo cambia el tono. */
+  persona?: ({ preset: string } | { custom: string }) & { name?: string };
+  /** `avatar`: diseñar el avatar de una personalidad descrita. `schedule`: configurar recordatorios.
+   * `compact`: resumir lo antiguo de una conversación. */
+  purpose?: 'avatar' | 'schedule' | 'compact';
+  /** Resumen de lo anterior de esta conversación. */
+  summary?: string;
+  reminders?: unknown;
+  agentMessage?: unknown;
+  /** Idioma de la app. */
+  locale?: 'en' | 'es';
 }
 
 export interface AssistantTurnResponse {

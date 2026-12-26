@@ -30,6 +30,18 @@ self.addEventListener('fetch', event => {
   }
 });
 
+// Recordatorios que envía el servidor. Siempre hay que mostrar algo (iOS lo exige).
+self.addEventListener('push', event => event.waitUntil((async () => {
+  let data = {};
+  try { data = event.data.json(); } catch { /* aviso sin datos */ }
+  let icon = '/icons/icon-192.png';
+  if (data.agent) {
+    const avatar = await (await caches.open('agent-assets')).match('/agent-avatar');
+    if (avatar) { icon = await avatar.text(); }
+  }
+  await self.registration.showNotification(data.title || 'Docash', { body: data.body || '', icon, tag: 'docash-reminder', renotify: true });
+})()));
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil(self.clients.matchAll({ type: 'window' }).then(list => (list[0] ? list[0].focus() : self.clients.openWindow('/'))));

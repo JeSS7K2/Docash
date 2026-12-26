@@ -1,0 +1,114 @@
+/** Recordatorios: formato y reglas. Sin dependencias: lo usan la app y el Worker. */
+
+export const MAX_REMINDERS = 6;
+export const MAX_REMINDER_TIMES = 24;
+export const MAX_REMINDER_MESSAGES = 5;
+export const MAX_REMINDER_LABEL = 40;
+export const MAX_REMINDER_TEXT = 140;
+
+export interface Reminder {
+  id: string;
+  label: string;
+  /** Horas locales "HH:MM". "Cada 3 horas" son varias horas. */
+  times: string[];
+  /** 0 = domingo, como `Date.getDay()`. */
+  days: number[];
+  /** `no_expense`: solo si ese día no hay ningún gasto. */
+  condition: 'always' | 'no_expense';
+  /** Variantes que se van alternando. */
+  messages: string[];
+}
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const clean = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+
+/** Descarta lo inválido: se usa con lo que propone la IA y con lo guardado. */
+export function validateReminders(value: unknown): Reminder[] {
+  if (!Array.isArray(value)) return [];
+  const result: Reminder[] = [];
+  for (const item of value.slice(0, MAX_REMINDERS)) {
+    if (!item || typeof item !== 'object') continue;
+    const input = item as Record<string, unknown>;
+    const times = Array.isArray(input.times)
+      ? [...new Set(input.times.filter((time): time is string => typeof time === 'string' && TIME.test(time)))].sort().slice(0, MAX_REMINDER_TIMES)
+      : [];
+    const days = Array.isArray(input.days)
+      ? [...new Set(input.days.filter((day): day is number => Number.isInteger(day) && (day as number) >= 0 && (day as number) <= 6))].sort()
+      : [];
+    const messages = Array.isArray(input.messages)
+      ? input.messages.map(text => clean(text, MAX_REMINDER_TEXT)).filter(Boolean).slice(0, MAX_REMINDER_MESSAGES)
+      : [];
+    if (!times.length || !days.length || !messages.length) continue;
+    result.push({
+      id: `r${result.length}`,
+      label: clean(input.label, MAX_REMINDER_LABEL) || times.join(', '),
+      times,
+      days,
+      condition: input.condition === 'no_expense' ? 'no_expense' : 'always',
+      messages,
+    });
+  }
+  return result;
+}
+
+/** Variante del texto para un día concreto: cambia cada día. */
+export const messageFor = (messages: string[], dayNumber: number): string => messages[dayNumber % messages.length];
+
+/** Días desde la época para una fecha de calendario. */
+export const dayNumberOf = (year: number, month: number, day: number): number => Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+
+export interface PlannedNotification {
+  id: string;
+  at: number;
+  reminderId: string;
+  body: string;
+}
+
+/**
+ * Próximos avisos en la hora local del dispositivo. `spentToday` solo quita los de
+ * hoy: los días siguientes se vuelven a calcular al registrar un gasto.
+ */
+export function upcomingNotifications(reminders: Reminder[], now: number, spentToday: boolean, horizonDays = 14, limit = 400): PlannedNotification[] {
+  const planned: PlannedNotification[] = [];
+  const start = new Date(now);
+  for (let offset = 0; offset < horizonDays; offset++) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
+    const dayNumber = dayNumberOf(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    for (const reminder of reminders) {
+      if (!reminder.days.includes(date.getDay())) continue;
+      if (offset === 0 && spentToday && reminder.condition === 'no_expense') continue;
+      for (const time of reminder.times) {
+        const [hour, minute] = time.split(':').map(Number);
+        const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute).getTime();
+        if (at <= now) continue;
+        planned.push({ id: `${reminder.id}-${dayNumber}-${time.replace(':', '')}`, at, reminderId: reminder.id, body: messageFor(reminder.messages, dayNumber) });
+      }
+    }
+  }
+  return planned.sort((a, b) => a.at - b.at).slice(0, limit);
+}
+
+export const MAX_AGENT_TOPIC = 200;
+/** Una hora cada 5 minutos, la frecuencia del servidor: en la práctica, sin límite. */
+const MAX_AGENT_TIMES = 288;
+
+/** Mensaje que el agente escribe en el servidor a las horas acordadas. */
+export interface AgentMessage {
+  times: string[];
+  days: number[];
+  /** Lo que la persona pidió recibir. */
+  topic: string;
+}
+
+export function validateAgentMessage(value: unknown): AgentMessage | null {
+  if (!value || typeof value !== 'object') return null;
+  const input = value as Record<string, unknown>;
+  const topic = clean(input.topic, MAX_AGENT_TOPIC);
+  const days = Array.isArray(input.days)
+    ? [...new Set(input.days.filter((day): day is number => Number.isInteger(day) && (day as number) >= 0 && (day as number) <= 6))].sort()
+    : [];
+  // `time` suelto: lo que propone la IA para una sola vez al día.
+  const times = [...new Set((Array.isArray(input.times) ? input.times : [input.time])
+    .filter((time): time is string => typeof time === 'string' && TIME.test(time)))].sort().slice(0, MAX_AGENT_TIMES);
+  return times.length && days.length && topic ? { times, days, topic } : null;
+}

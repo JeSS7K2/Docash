@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { Platform } from 'react-native';
+import { deviceLocale } from '../i18n/deviceLocale';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { MMKV } from 'react-native-mmkv';
 
@@ -23,6 +25,9 @@ export interface SettingsState {
   /** Primer arranque de la app (ms). Límite inferior de navegación de fechas. */
   installedAt: number;
   userName: string;
+  /** Presentaciones ya vistas: la inicial y la de Docash Plus. */
+  onboardingSeen: boolean;
+  plusOnboardingSeen: boolean;
   securityEnabled: boolean;
   biometricEnabled: boolean;
   reminderEnabled: boolean;
@@ -84,7 +89,7 @@ export const DEFAULT_EXCHANGE_RATE = 0.92;
 export const useSettings = create<SettingsState>()(
   persist(
     set => ({
-      locale: 'en',
+      locale: deviceLocale(),
       theme: 'system',
       currency: 'USD',
       exchangeRate: DEFAULT_EXCHANGE_RATE,
@@ -93,9 +98,12 @@ export const useSettings = create<SettingsState>()(
       rateUpdatedAt: 0,
       installedAt: 0,
       userName: '',
+      onboardingSeen: false,
+      plusOnboardingSeen: false,
       securityEnabled: false,
       biometricEnabled: false,
-      reminderEnabled: false,
+      // En Android el recordatorio básico viene activado; en la web hace falta un toque para dar permiso.
+      reminderEnabled: Platform.OS === 'android',
       reminderHour: 20,
       notifyRecurring: true,
       notifyBudget: true,

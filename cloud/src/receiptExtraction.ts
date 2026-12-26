@@ -1,5 +1,5 @@
 import { HttpError, json, type Env } from './env';
-import { admitOpenCodeGo, usesOpenCodeGo, validAssistantConversation } from './assistant';
+import { admitOpenCodeGo, ledger, usesOpenCodeGo, validAssistantConversation } from './assistant';
 import type { Session } from './session';
 
 const VERSION = 1;
@@ -36,12 +36,11 @@ export async function extractReceipt(request: Request, env: Env, session: Sessio
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded) || encoded.length === 0 || Math.floor(encoded.length * 3 / 4) > MAX_IMAGE_BYTES) throw new HttpError(400, 'invalid_receipt');
   if (!env.ASSISTANT_ENDPOINT || !env.ASSISTANT_MODEL || !env.ASSISTANT_PROVIDER_KEY || !env.ASSISTANT_DATA_POLICY_VERSION || !env.ASSISTANT_QUOTA) throw new HttpError(503, 'assistant_unavailable');
   if (data.consent.model !== env.ASSISTANT_MODEL || data.consent.dataPolicyVersion !== env.ASSISTANT_DATA_POLICY_VERSION) throw new HttpError(403, 'consent_required');
-  const quotaId = env.ASSISTANT_QUOTA.idFromName(session.id);
-  const quota = await env.ASSISTANT_QUOTA.get(quotaId).fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify({ op: 'reserve', turnId: data.turnId, credits: Number(env.ASSISTANT_TURN_CREDITS) || 1 }) });
+  const quota = await ledger(env, session.id, { op: 'reserve', turnId: data.turnId, credits: Number(env.ASSISTANT_TURN_CREDITS) || 1 });
   if (quota.status === 429) throw new HttpError(429, 'quota_exceeded');
   if (!quota.ok) throw new HttpError(503, 'assistant_unavailable');
   if ((await quota.json() as { duplicate?: boolean }).duplicate) throw new HttpError(409, 'turn_in_progress');
-  const settle = async (op: 'settle' | 'release', credits?: number) => env.ASSISTANT_QUOTA.get(quotaId).fetch('https://quota.internal/', { method: 'POST', body: JSON.stringify({ op, turnId: data.turnId, credits }) });
+  const settle = async (op: 'settle' | 'release', credits?: number) => ledger(env, session.id, { op, turnId: data.turnId, credits });
   const providerSessionId = go ? await admitOpenCodeGo(env, session, data.conversationId, data.turnId) : undefined;
   try {
     const upstream = await fetcher(env.ASSISTANT_ENDPOINT, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(25_000), headers: {

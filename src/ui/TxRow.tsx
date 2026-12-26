@@ -5,7 +5,7 @@ import { Trash2 } from 'react-native-feather';
 import { useMoney } from '../state/useMoney';
 import { useSettings } from '../state/useSettings';
 import { IOS, usePalette, useThemedStyles } from '../theme';
-import { intlLocale } from '../i18n';
+import { intlLocale, useTranslation } from '../i18n';
 import { formatCents } from '../utils/currency';
 import { formatDateTime } from '../utils/format';
 import { CategoryIcon, MaterialIcon } from './icons';
@@ -36,6 +36,7 @@ interface TxRowProps {
 
 /** Fila memoizada: props planos (nunca el modelo Watermelon) para memo efectivo. */
 function TxRow({ row, onPress, onDelete }: TxRowProps) {
+  const { t } = useTranslation();
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const money = useMoney();
@@ -95,7 +96,7 @@ function TxRow({ row, onPress, onDelete }: TxRowProps) {
           testID={`tx-delete-${row.id}`}
           style={styles.deleteAction}
           accessibilityRole="button"
-          accessibilityLabel="Delete"
+          accessibilityLabel={t('common.deleteRow')}
           onPress={() => onDelete(row.id)}>
           <Trash2 width={22} height={22} color={palette.onAction} strokeWidth={2} />
         </Pressable>

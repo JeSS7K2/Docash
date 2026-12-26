@@ -1,7 +1,9 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { MMKV } from 'react-native-mmkv';
 import AssistantSheet from '../../src/ui/components/AssistantSheet';
-import { sendAssistantTurn } from '../../src/assistant/cloudTransport';
+import { fetchAssistantCloudConfig, sendAssistantTurn } from '../../src/assistant/cloudTransport';
+import { readAgentMessage, readReminders } from '../../src/notifications/agentReminders';
 
 jest.mock('../../src/config/flags', () => ({ ASSISTANT_CLOUD_UI: true }));
 jest.mock('../../src/assistant/cloudTransport', () => ({
@@ -11,12 +13,95 @@ jest.mock('../../src/assistant/cloudTransport', () => ({
 
 jest.mock('../../src/ui/components/SheetScaffold', () => ({
   __esModule: true,
-  default: ({ children, isOpen }: { children: React.ReactNode; isOpen: boolean }) => isOpen ? children : null,
+  default: ({ children, footer, isOpen }: { children: React.ReactNode; footer?: React.ReactNode; isOpen: boolean }) => isOpen ? <>{children}{footer}</> : null,
 }));
 jest.mock('../../src/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('../../src/theme', () => ({ usePalette: () => ({ primary: '#00f', primarySoft: '#eef', ink: '#000', onAction: '#fff', outline: '#888', expense: '#f00' }), useThemedStyles: (fn: (c: object) => object) => fn({}) }));
 
 describe('AssistantSheet', () => {
+  beforeEach(() => {
+    const storage = new MMKV({ id: 'docash-assistant' });
+    ['local', 'thread-ui@example.test', 'consent@example.test', 'persona@example.test'].forEach(profile => {
+      storage.delete(`consent:v1:${profile}`);
+      storage.set(`persona:v1:${profile}`, JSON.stringify({ id: 'friendly' }));
+    });
+    storage.delete('persona:v1:persona@example.test');
+  });
+
+  const personaProps = { visible: true, historyProfile: 'persona@example.test', onClose: jest.fn(), onNavigate: jest.fn(), onOpenReport: jest.fn(), readRecentMovements: async () => [], renderMovement: String };
+
+  it('asks for a personality once and sends it with each turn', async () => {
+    const send = jest.mocked(sendAssistantTurn);
+    send.mockClear();
+    send.mockResolvedValueOnce({ version: 1, turnId: 'turn-0001', result: { text: '{"text":"Ojo con ese gasto","emotion":"worried"}' } });
+    const first = render(<AssistantSheet {...personaProps} />);
+    fireEvent.press(await first.findByText('assistant.consentAccept'));
+    expect(first.queryByLabelText('assistant.input')).toBeNull();
+    fireEvent.press(first.getByTestId('persona-strict'));
+    expect(first.getByLabelText('assistant.personaName').props.value).toBe('Olga');
+    fireEvent.changeText(first.getByLabelText('assistant.personaName'), 'Rigo');
+    fireEvent.press(first.getByText('assistant.personaUse'));
+    fireEvent.changeText(first.getByLabelText('assistant.input'), 'Hola');
+    fireEvent.press(first.getByLabelText('assistant.cloudSend'));
+    expect(await first.findByText('Ojo con ese gasto')).toBeTruthy();
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ persona: { preset: 'strict', name: 'Rigo' } }), expect.anything(), true);
+    first.unmount();
+    const reopened = render(<AssistantSheet {...personaProps} />);
+    expect(await reopened.findByLabelText('assistant.cloudSend')).toBeTruthy();
+    expect(reopened.queryByText('assistant.personaTitle')).toBeNull();
+    reopened.unmount();
+  });
+
+  it('offers to set up reminders after choosing an assistant and saves them only on confirmation', async () => {
+    const send = jest.mocked(sendAssistantTurn);
+    send.mockClear();
+    send.mockResolvedValueOnce({ version: 1, turnId: 'turn-0001', result: { text: JSON.stringify({ text: 'Te propongo esto', reminders: [
+      { label: 'Noche', times: ['20:00'], days: [1, 2, 3, 4, 5], condition: 'no_expense', messages: ['Anota lo de hoy'] },
+    ], agentMessage: { time: '12:00', days: [1], topic: 'Un consejo de ahorro' } }) } });
+    const view = render(<AssistantSheet {...personaProps} />);
+    fireEvent.press(await view.findByText('assistant.consentAccept'));
+    fireEvent.press(view.getByTestId('persona-zen'));
+    fireEvent.press(view.getByText('assistant.personaUse'));
+    expect(view.getByText('assistant.reminderGreeting')).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText('assistant.input'), 'Llego a las 8, trabajo de lunes a viernes');
+    fireEvent.press(view.getByLabelText('assistant.cloudSend'));
+    expect(await view.findByText('Te propongo esto')).toBeTruthy();
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'schedule', reminders: [] }), expect.anything(), true);
+    expect(readReminders('persona@example.test')).toEqual([]);
+    fireEvent.press(view.getByText('assistant.remindersActivate'));
+    expect(await view.findByText('assistant.remindersActive')).toBeTruthy();
+    expect(readReminders('persona@example.test')).toMatchObject([{ times: ['20:00'] }]);
+    expect(readAgentMessage('persona@example.test')).toEqual({ message: { times: ['12:00'], days: [1], topic: 'Un consejo de ahorro' }, dataPolicyVersion: 'policy-2' });
+    view.unmount();
+  });
+
+  it('builds a described personality with an avatar chosen by the AI, and rejects unusable ones', async () => {
+    const send = jest.mocked(sendAssistantTurn);
+    send.mockClear();
+    send.mockResolvedValueOnce({ version: 1, turnId: 'turn-0001', result: { text: '{"hair":"<svg>"}' } })
+      .mockResolvedValueOnce({ version: 1, turnId: 'turn-0002', result: { text: JSON.stringify({ hair: 'bun', faces: { neutral: { eyes: 'calm', mouth: 'smile' } } }) } });
+    const view = render(<AssistantSheet {...personaProps} />);
+    fireEvent.press(await view.findByText('assistant.consentAccept'));
+    fireEvent.changeText(view.getByLabelText('assistant.personaName'), 'Tito');
+    fireEvent.changeText(view.getByLabelText('assistant.personaCustom'), 'Un abuelo pescador');
+    fireEvent.press(view.getByText('assistant.personaCreate'));
+    expect(await view.findByText('assistant.personaError')).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText('assistant.personaCustom'), 'Un abuelo pescador');
+    fireEvent.press(view.getByText('assistant.personaCreate'));
+    expect(await view.findByLabelText('assistant.input')).toBeTruthy();
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ purpose: 'avatar', context: [], persona: { custom: 'Un abuelo pescador', name: 'Tito' }, message: 'Name: Tito\nPersonality: Un abuelo pescador' }), expect.anything(), true);
+    view.unmount();
+    send.mockReset();
+  });
+
+  it('explains Docash Plus to accounts without an invitation and keeps local shortcuts', async () => {
+    jest.mocked(fetchAssistantCloudConfig).mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'plus_required' }));
+    const view = render(<AssistantSheet {...personaProps} />);
+    expect(await view.findByText('assistant.plusInvite')).toBeTruthy();
+    expect(view.queryByText('assistant.consentAccept')).toBeNull();
+    expect(view.getByLabelText('assistant.input')).toBeTruthy();
+    view.unmount();
+  });
   it('restores a saved conversation and its ID when reopened for the same profile', async () => {
     const send = jest.mocked(sendAssistantTurn);
     send.mockClear();
@@ -24,7 +109,7 @@ describe('AssistantSheet', () => {
     const props = { visible: true, historyProfile: 'thread-ui@example.test', onClose: jest.fn(),
       onNavigate: jest.fn(), onOpenReport: jest.fn(), readRecentMovements: async () => [], renderMovement: String };
     const first = render(<AssistantSheet {...props} />);
-    fireEvent.press(await first.findByText('assistant.chatConsent'));
+    fireEvent.press(await first.findByText('assistant.consentAccept'));
     fireEvent.changeText(first.getByLabelText('assistant.input'), 'Make a report');
     fireEvent.press(first.getByLabelText('assistant.cloudSend'));
     expect(await first.findByText('For which month?')).toBeTruthy();
@@ -32,7 +117,7 @@ describe('AssistantSheet', () => {
     first.unmount();
     const reopened = render(<AssistantSheet {...props} />);
     expect(await reopened.findByText('For which month?')).toBeTruthy();
-    fireEvent.press(await reopened.findByText('assistant.chatConsent'));
+    expect(reopened.queryByText('assistant.consentAccept')).toBeNull();
     fireEvent.changeText(reopened.getByLabelText('assistant.input'), 'December');
     fireEvent.press(reopened.getByLabelText('assistant.cloudSend'));
     expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ conversationId: savedId }), expect.anything(), true);
@@ -49,7 +134,7 @@ describe('AssistantSheet', () => {
     const onStartExpense = jest.fn();
     const view = render(<AssistantSheet visible onClose={jest.fn()} onNavigate={jest.fn()} onOpenReport={jest.fn()}
       onStartExpense={onStartExpense} readRecentMovements={async () => []} renderMovement={String} />);
-    fireEvent.press(await view.findByText('assistant.chatConsent'));
+    fireEvent.press(await view.findByText('assistant.consentAccept'));
     fireEvent.changeText(view.getByLabelText('assistant.input'), 'I spent 12.34');
     fireEvent.press(view.getByLabelText('assistant.cloudSend'));
     expect(await view.findByText('Which currency?')).toBeTruthy();
@@ -68,22 +153,31 @@ describe('AssistantSheet', () => {
   it('tells the user when the daily limit is reached', async () => {
     jest.mocked(sendAssistantTurn).mockRejectedValueOnce(Object.assign(new Error('limit'), { code: 'quota_exceeded' }));
     const view = render(<AssistantSheet visible onClose={jest.fn()} onNavigate={jest.fn()} onOpenReport={jest.fn()} readRecentMovements={async () => []} renderMovement={String} />);
-    fireEvent.press(await view.findByText('assistant.chatConsent'));
+    fireEvent.press(await view.findByText('assistant.consentAccept'));
     fireEvent.changeText(view.getByLabelText('assistant.input'), 'Hola');
     fireEvent.press(view.getByLabelText('assistant.cloudSend'));
     expect(await view.findByText('assistant.chatLimit')).toBeTruthy();
     jest.mocked(sendAssistantTurn).mockClear();
   });
 
-  it('sends only after explicit consent and aborts when the sheet unmounts', async () => {
+  it('asks once before anything is sent and remembers the answer', async () => {
     const send = jest.mocked(sendAssistantTurn);
     send.mockImplementationOnce(() => new Promise(() => {}));
-    const view = render(<AssistantSheet visible onClose={jest.fn()} onNavigate={jest.fn()} onOpenReport={jest.fn()} readRecentMovements={async () => []} renderMovement={String} />);
+    const props = { visible: true, historyProfile: 'consent@example.test', onClose: jest.fn(), onNavigate: jest.fn(), onOpenReport: jest.fn(), readRecentMovements: async () => [], renderMovement: String };
+    const first = render(<AssistantSheet {...props} />);
+    expect(await first.findByText('assistant.consentAccept')).toBeTruthy();
+    expect(first.queryByLabelText('assistant.input')).toBeNull();
+    fireEvent.press(first.getByText('assistant.consentDecline'));
+    first.unmount();
+    const declined = render(<AssistantSheet {...props} />);
+    fireEvent.press(await declined.findByText('assistant.aiTurnOn'));
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.press(declined.getByText('assistant.consentAccept'));
+    declined.unmount();
+    const view = render(<AssistantSheet {...props} />);
+    await view.findByLabelText('assistant.cloudSend');
+    expect(view.queryByText('assistant.consentAccept')).toBeNull();
     fireEvent.changeText(view.getByLabelText('assistant.input'), 'Hola');
-    expect(view.queryByLabelText('assistant.cloudSend')).toBeNull();
-    expect(send).not.toHaveBeenCalled();
-    fireEvent.press(await view.findByText('assistant.chatConsent'));
-    expect(send).not.toHaveBeenCalled();
     fireEvent.press(view.getByLabelText('assistant.cloudSend'));
     expect(send).toHaveBeenCalledWith(expect.objectContaining({
       message: 'Hola', context: [], consent: { provider: 'test-model', dataPolicyVersion: 'policy-2' },
@@ -96,6 +190,7 @@ describe('AssistantSheet', () => {
     const readRecentMovements = jest.fn(async () => ['one', 'two']);
     const onClose = jest.fn();
     const view = render(<AssistantSheet visible onClose={onClose} onNavigate={jest.fn()} onOpenReport={jest.fn()} readRecentMovements={readRecentMovements} renderMovement={item => item} />);
+    fireEvent.press(await view.findByText('assistant.consentDecline'));
     expect(view.getByText('assistant.recent')).toBeTruthy();
     fireEvent.press(view.getByText('assistant.recent'));
     await waitFor(() => expect(view.getByText('one\ntwo')).toBeTruthy());
@@ -105,6 +200,7 @@ describe('AssistantSheet', () => {
   it('keeps the sheet open and shows an unavailable report when no accounts exist', async () => {
     const onOpenReport = jest.fn(() => false);
     const view = render(<AssistantSheet visible onClose={jest.fn()} onNavigate={jest.fn()} onOpenReport={onOpenReport} readRecentMovements={async () => []} renderMovement={String} />);
+    fireEvent.press(await view.findByText('assistant.consentDecline'));
     fireEvent.press(view.getByText('assistant.report'));
     await waitFor(() => expect(view.getByText('assistant.unsupported')).toBeTruthy());
     expect(view.getByText('assistant.shortcuts')).toBeTruthy();

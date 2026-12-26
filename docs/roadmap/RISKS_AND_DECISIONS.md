@@ -165,3 +165,19 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 - Piloto Go de texto PWA con consentimiento por mensaje y sin adjuntar registros ni historial. La cuota global cuenta intentos al proveedor, incluso si el resultado falla, y no contiene ID de cuenta. Los recibos siguen apagados.
 
 - Hilos del asistente: primer corte en MMKV por perfil, 20 hilos y 40 mensajes por hilo, sin archivos de imagen ni sincronización implícita. Adoptar el patrón de historial y herramientas de AI SDK, con migración de transporte a useChat/streamText como entrega separada. Cloudflare AIChatAgent o ChatSessionDO se evalúan al autorizar historial multidispositivo.
+
+- **Consentimiento único del asistente (2026-12-25).** Sustituye al consentimiento por mensaje y al separado de recibos: se acepta o rechaza una vez, se guarda por perfil en MMKV y cubre mensajes, historial reciente, fotos de recibos adjuntadas y movimientos añadidos al chat. Se vuelve a preguntar si cambian proveedor, modelo o versión de la política. La decisión no se sincroniza entre dispositivos.
+
+- **Docash Plus por invitación (2026-12-25).** El Worker exige una fila vigente en `plus_access` (por correo verificado de Google) para configuración, turnos y recibos. No hay cobros; una suscripción futura escribiría en la misma tabla (`source = 'subscription'`, `expires_at`). Al desplegar, nadie tiene acceso hasta invitarlo.
+- **Dependencia `@dicebear/core` 11.2.1 (MIT) y definición Lorelei (CC0) copiada en `src/assistant/lorelei.json`.** Genera los avatares en el dispositivo, sin red. Se copia solo un estilo para no instalar los 11 MB de `@dicebear/styles`. El paquete web crece unos 0,4 MB.
+- **El avatar no lo dibuja la IA.** Elige claves de `src/assistant/avatarCatalog.ts`, compartido con el Worker; la app las valida. La personalidad solo afecta al tono. La descripción libre viaja al proveedor (política de datos `go-chat-persona-v3`, se vuelve a pedir consentimiento).
+
+- **Recordatorios (2026-12-25).** Android los programa localmente (funcionan sin red ni cuenta); la PWA depende de Web Push desde el Worker y de tener sesión. La IA solo propone: nada se activa sin confirmación. Los textos se escriben al configurar (varias variantes), sin llamadas a la IA al enviar.
+- **`SCHEDULE_EXACT_ALARM`.** Opcional y activado por la persona; sin él Android puede retrasar un aviso hasta una hora. Revisar la declaración en Play Console antes de publicar en la tienda.
+- **Límites del push web.** Máximo 40 envíos por ejecución del cron (plan gratuito) y 5 navegadores por cuenta. Con muchas cuentas harán falta lotes o colas. En iPhone requiere la app en la pantalla de inicio y muestra el icono de la app, no el avatar.
+- **`http_ece` (solo desarrollo, en `cloud/`).** Implementación de referencia para comprobar en pruebas el cifrado Web Push propio.
+- **`@react-native-firebase/app` y `messaging` 21.14.0.** Android solo entrega push mediante FCM; Expo lo usa por debajo y añadiría su runtime y un intermediario. Autolinking de iOS desactivado hasta tener configuración de Apple. `google-services.json` y la cuenta de servicio no van al repo (público); sin el archivo la app compila sin push. Pendiente: añadirlo al equipo de build que genere releases.
+- **Mensajes del agente.** A las horas acordadas (una o varias al día), 5 por ejecución del cron. Un envío fallido no se reintenta. Se guardan en servidor la petición, la personalidad, el horario y el token del dispositivo.
+
+- **Sin límites de IA (2026-12-25, temporal, decidido por el propietario).** El gasto queda acotado solo por las cuentas invitadas a Plus y los límites de OpenCode Go. Para volver a limitar: quitar `ASSISTANT_DAILY_LIMITS`. Quedan los topes técnicos del cron (5 mensajes del agente y 40 push web por ejecución).
+- **Compactación en el dispositivo.** El resumen se guarda con la conversación; no hay memoria entre conversaciones. Cada compactación es una llamada más a la IA.

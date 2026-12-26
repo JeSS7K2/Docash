@@ -57,6 +57,16 @@ test('the Workers runtime can send a receipt to the provider', async () => {
   assert.equal(result.body.candidate.amountMinor, 1250);
 });
 
+test('the personality only reaches the provider as tone, and unknown ones are rejected', async () => {
+  const sent = [];
+  const provider = async request => { sent.push(await request.json()); return reply('{"text":"ok"}')(); };
+  const go = { ...turn };
+  assert.equal((await call('/turn', { ...go, persona: { preset: 'strict' } }, provider)).status, 200);
+  assert.equal((await call('/turn', { ...go, persona: { preset: 'hacker' } }, provider)).status, 400);
+  assert.equal((await call('/turn', { ...go, persona: { custom: 'x'.repeat(301) } }, provider)).status, 400);
+  assert.equal(sent.length, 1);
+});
+
 test('a provider redirect is not followed and fails as a provider error', async () => {
   let calls = 0;
   const redirect = () => { calls++; return new Response(null, { status: 302, headers: { Location: 'https://other.invalid/' } }); };

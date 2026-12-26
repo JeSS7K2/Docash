@@ -1,3 +1,4 @@
+import { useSettings } from '../state/useSettings';
 import type { Database } from '@nozbe/watermelondb';
 import { BASE_CURRENCY } from '../utils/currency';
 import Account from './models/Account';
@@ -128,7 +129,8 @@ export async function seedDatabase(db: Database): Promise<boolean> {
       ),
       withId(
         db.get<Account>('accounts').prepareCreate(a => {
-          a.name = DEFAULT_ACCOUNT.name;
+          // La cuenta inicial nace en el idioma de la app; después es un nombre de la persona.
+          a.name = useSettings.getState().locale === 'es' ? 'Efectivo' : DEFAULT_ACCOUNT.name;
           a.icon = DEFAULT_ACCOUNT.icon;
           a.currency = DEFAULT_ACCOUNT.currency;
             a.currencyScale = 2;

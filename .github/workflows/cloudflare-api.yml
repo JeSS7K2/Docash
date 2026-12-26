@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - 'cloud/**'
+      - 'src/assistant/avatarCatalog.ts'
+      - 'src/assistant/reminderPlan.ts'
       - '.github/workflows/cloudflare-api.yml'
   push:
     branches: [main]
     paths:
       - 'cloud/**'
+      - 'src/assistant/avatarCatalog.ts'
+      - 'src/assistant/reminderPlan.ts'
       - '.github/workflows/cloudflare-api.yml'
   workflow_dispatch:
 

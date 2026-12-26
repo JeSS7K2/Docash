@@ -16,7 +16,6 @@ import {
   cancelWeeklySummary,
   notifyNow,
   recurringReminderAt,
-  scheduleDailyReminder,
   scheduleRecurringReminder,
   scheduleWeeklySummary,
 } from './reminders';
@@ -49,23 +48,8 @@ export async function syncScheduledNotifications(db: Database): Promise<void> {
   await syncSubscriptionReminders(db);
   await reconcileStreakReminder(db, locale);
 
-  // Diaria inteligente.
-  if (s.reminderEnabled) {
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const txs = await db
-      .get<Transaction>('transactions')
-      .query(Q.where('occurred_on', Q.gte(todayStart.getTime())))
-      .fetch();
-    const spent = txs.filter(t => t.kind === 'expense').reduce((a, t) => a + t.amountCents, 0);
-    const body =
-      spent > 0
-        ? translate(locale, 'notif.dailySummary', { amount: money(spent, s.currency, locale) })
-        : translate(locale, 'notif.dailyNoTx');
-    await scheduleDailyReminder(s.reminderHour, 'Docash', body);
-  } else {
-    await cancelDailyReminder();
-  }
+  // El recordatorio diario lo programa reminderSync; aquí se retira el antiguo.
+  await cancelDailyReminder();
 
   // Resumen semanal.
   if (s.notifySummary) {

@@ -4,7 +4,6 @@ import {
   AppState,
   Alert,
   BackHandler,
-  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -31,6 +30,10 @@ import { deleteTransaction, type EntryKind } from '../db/operations';
 import { runDueRecurring } from '../db/recurring';
 import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
 import { runNotificationChecks, syncScheduledNotifications } from '../notifications/engine';
+import { onRemindersChanged } from '../notifications/agentReminders';
+import { syncReminders } from '../notifications/reminderSync';
+import { syncAgentMessage } from '../notifications/agentMessage';
+import OnboardingGate from './components/OnboardingGate';
 import { playSound } from '../services/sound';
 import { isWidgetBalanceVisible, saveWidgetSnapshot, type WidgetSnapshot } from '../state/widgetData';
 import { buildWidgetSnapshot } from '../widgets/build-snapshot';
@@ -342,13 +345,36 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   // Después de sembrar: así lo que baja no choca con los datos de fábrica.
   useEffect(() => (ready ? startCloud(db) : undefined), [db, ready]);
 
+  // Recordatorios: se recalculan al abrir o volver a la app y cuando cambian gastos o ajustes.
+  useEffect(() => {
+    if (!ready) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      // Sin conexión o sin permiso no es un error que mostrar: se reintenta en el próximo cambio.
+      // En la primera apertura, el permiso de notificaciones espera a que acabe la bienvenida.
+      timer = setTimeout(() => { if (!useSettings.getState().onboardingSeen) return;
+        syncReminders(db, cloudEmail ?? 'local').catch(error => console.warn('[notifications] reminders', error));
+        syncAgentMessage(cloudEmail ?? 'local').catch(error => console.warn('[notifications] agent message', error)); }, 800);
+    };
+    const changes = db.withChangesForTables(['transactions']).subscribe(schedule);
+    const settings = useSettings.subscribe(schedule);
+    const reminders = onRemindersChanged(schedule);
+    const app = AppState.addEventListener('change', state => { if (state === 'active') schedule(); });
+    schedule();
+    return () => {
+      if (timer) clearTimeout(timer);
+      changes.unsubscribe(); settings(); reminders(); app.remove();
+    };
+  }, [db, ready, cloudEmail]);
+
   const minDate = Math.min(installedAt || Infinity, earliestTransactionDate || Infinity);
   const canGoPrev = currentRange ? currentRange.from > minDate : true;
   const periodLabel = period === 'all'
     ? t('period.allTime')
     : labelForPeriod(period, anchorMs, locale === 'es' ? 'es-ES' : 'en-US');
   // Las hojas de racha son Actionsheets: Inicio debe permanecer visible debajo del backdrop.
-  const assistantPageOpen = Platform.OS === 'web' && assistantOpen;
+  const assistantPageOpen = ASSISTANT_UI && assistantOpen;
   const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || assistantPageOpen;
 
   // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
@@ -690,6 +716,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       {reportOpen && analyticsIds.length > 0 ? (
         <ReportSheet db={db} visible accountIds={analyticsIds} onClose={() => setReportOpen(false)} />
       ) : null}
+      <OnboardingGate ready={ready} email={cloudEmail} busy={assistantOpen || entryOpen} onOpenAssistant={() => setAssistantOpen(true)} />
       {ASSISTANT_UI && assistantOpen ? (
         <AssistantSheet
           visible

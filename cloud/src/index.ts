@@ -2,8 +2,11 @@ import { exchangeCode, finishLogin, startLogin } from './auth';
 import { DAY, HttpError, json, type Env } from './env';
 import { requireSession, readToken, sessionCookie, SESSION_DAYS } from './session';
 import { pull, push } from './sync';
-import { assistantTurn, AssistantQuota, usesOpenCodeGo } from './assistant';
+import { assistantTurn, AssistantQuota } from './assistant';
 import { extractReceipt } from './receiptExtraction';
+import { requirePlus } from './plus';
+import { pushKey, removePush, savePush, sendDuePushes } from './push';
+import { removeAgentMessage, saveAgentMessage, saveDevice, sendAgentMessages } from './agentMessage';
 
 async function me(request: Request, env: Env): Promise<Response> {
   const session = await requireSession(request, env);
@@ -19,7 +22,11 @@ async function me(request: Request, env: Env): Promise<Response> {
 
 async function logout(request: Request, env: Env): Promise<Response> {
   const session = await requireSession(request, env);
-  await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session.tokenHash).run();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session.tokenHash),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE session_hash = ?').bind(session.tokenHash),
+    env.DB.prepare('DELETE FROM fcm_devices WHERE session_hash = ?').bind(session.tokenHash),
+  ]);
   return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
 }
 
@@ -32,7 +39,9 @@ async function deleteAccount(request: Request, env: Env): Promise<Response> {
   await env.DB.batch([
     'DELETE FROM records WHERE user_id = ?', 'DELETE FROM push_chunks WHERE user_id = ?',
     'DELETE FROM auth_codes WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
-    'DELETE FROM invites WHERE used_by = ?', 'DELETE FROM users WHERE id = ?',
+    'DELETE FROM invites WHERE used_by = ?', 'DELETE FROM plus_access WHERE email = (SELECT lower(email) FROM users WHERE id = ?)',
+    'DELETE FROM push_subscriptions WHERE user_id = ?', 'DELETE FROM fcm_devices WHERE user_id = ?',
+    'DELETE FROM agent_messages WHERE user_id = ?', 'DELETE FROM users WHERE id = ?',
   ].map(sql => env.DB.prepare(sql).bind(id)));
   return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
 }
@@ -50,18 +59,26 @@ async function route(request: Request, env: Env): Promise<Response> {
     case 'POST /api/auth/token': return exchangeCode(request, env);
     case 'POST /api/auth/logout': return logout(request, env);
     case 'GET /api/me': return me(request, env);
+    case 'GET /api/push/key':
+      await requireSession(request, env);
+      return pushKey(env);
+    case 'PUT /api/push': return savePush(request, env, await requireSession(request, env));
+    case 'DELETE /api/push': return removePush(request, env, await requireSession(request, env));
+    case 'PUT /api/push/device': return saveDevice(request, env, await requireSession(request, env));
+    case 'PUT /api/agent-message': return saveAgentMessage(request, env, await requireSession(request, env));
+    case 'DELETE /api/agent-message': return removeAgentMessage(env, await requireSession(request, env));
     case 'DELETE /api/account': return deleteAccount(request, env);
     case 'GET /api/sync/pull': return pull(request, url, env, await requireSession(request, env));
     case 'POST /api/sync/push': return push(request, url, env, await requireSession(request, env));
-    case 'POST /api/assistant/turn': return assistantTurn(request, env, await requireSession(request, env));
-    case 'POST /api/assistant/receipt': return extractReceipt(request, env, await requireSession(request, env));
+    case 'POST /api/assistant/turn': return assistantTurn(request, env, await requirePlus(env, await requireSession(request, env)));
+    case 'POST /api/assistant/receipt': return extractReceipt(request, env, await requirePlus(env, await requireSession(request, env)));
     case 'GET /api/assistant/config': {
       const session = await requireSession(request, env);
-      if (usesOpenCodeGo(env) && session.kind !== 'web') throw new HttpError(403, 'forbidden');
       if (env.ASSISTANT_ENABLED !== 'true' || !env.ASSISTANT_PROVIDER_NAME || !env.ASSISTANT_MODEL ||
           !env.ASSISTANT_DATA_POLICY_VERSION || !env.ASSISTANT_ENDPOINT || !env.ASSISTANT_PROVIDER_KEY || !env.ASSISTANT_QUOTA) {
         throw new HttpError(503, 'assistant_unavailable');
       }
+      await requirePlus(env, session);
       return json({
         provider: env.ASSISTANT_PROVIDER_NAME,
         model: env.ASSISTANT_MODEL,
@@ -90,13 +107,20 @@ export default {
     }
   },
 
-  async scheduled(_event, env) {
+  async scheduled(event, env) {
     const now = Date.now();
+    if (event.cron === '*/5 * * * *') {
+      await sendDuePushes(env, now);
+      await sendAgentMessages(env, now);
+      return;
+    }
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
       env.DB.prepare('DELETE FROM auth_codes WHERE expires_at < ?').bind(now),
       env.DB.prepare('DELETE FROM push_chunks WHERE created_at < ?').bind(now - DAY),
       env.DB.prepare('DELETE FROM invites WHERE used_by IS NULL AND expires_at < ?').bind(now),
+      env.DB.prepare('DELETE FROM push_subscriptions WHERE session_hash NOT IN (SELECT token_hash FROM sessions)'),
+      env.DB.prepare('DELETE FROM fcm_devices WHERE session_hash NOT IN (SELECT token_hash FROM sessions)'),
     ]);
     // Durable Objects are alarmed by callers and also recover per-user reservations on next access.
   },

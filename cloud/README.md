@@ -14,5 +14,37 @@ La PWA conserva el nombre y el dominio de producción. Su Worker entrega los ass
 
 - Piloto conversacional PWA con `glm-5.3-flash` mediante OpenCode Go Chat Completions. Docash se identifica con su User-Agent y un ID seudónimo estable por conversación. La documentación de Go orienta el servicio a tráfico de agentes de código.
 - Guardar la clave del proveedor en `ASSISTANT_PROVIDER_KEY` como secreto de `docash-api` y definir `ASSISTANT_DATA_POLICY_VERSION` tras aprobar la divulgación y retención. Mantener la clave fuera del repo, los assets y GitHub Actions.
-- El piloto admite hasta 40 solicitudes al proveedor por día UTC entre todas las cuentas y hasta 10 por cuenta en condiciones normales. Limita la salida a 1024 tokens y el texto a una ventana acotada del hilo autorizado. Las imágenes de recibos requieren consentimiento separado y comparten el límite global. Go puede imponer límites adicionales.
+- Cuota diaria desactivada (`ASSISTANT_DAILY_LIMITS=off`). Sin esa variable vuelven los topes: 40 solicitudes al proveedor por día UTC entre todas las cuentas y 10 por cuenta. El acceso sigue limitado a las cuentas invitadas a Plus y a los límites de OpenCode Go.
 - Android requiere configurar CLOUD_ORIGIN y probar el inicio de sesión en su build. Streaming y propuestas de acciones siguen fuera del piloto de texto.
+
+## Docash Plus (acceso por invitación)
+
+```
+npm run plus -- add persona@example.com [--days 30]
+npm run plus -- remove persona@example.com
+npm run plus -- list
+```
+
+Es distinto de `npm run invite`, que permite crear una cuenta de Docash. Con `--local` actúa sobre la base local.
+
+## Notificaciones de la PWA (Web Push)
+
+El cron `*/5 * * * *` envía los recordatorios guardados en `push_subscriptions`. Necesita dos secretos; sin ellos `/api/push` responde 503.
+
+```sh
+node scripts/vapid.mjs                       # una sola vez
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+```
+
+La app Android no lo usa: programa sus avisos en el teléfono.
+
+## Mensajes del agente (push a Android)
+
+El mismo cron escribe los mensajes periódicos (`agent_messages`) y los envía por FCM a `fcm_devices` y por Web Push a los navegadores. Android necesita el secreto `FCM_SERVICE_ACCOUNT` (JSON completo de la cuenta de servicio de Firebase):
+
+```bash
+npx wrangler secret put FCM_SERVICE_ACCOUNT < ruta/a/la-cuenta-de-servicio.json
+```
+
+La app necesita además `android/app/google-services.json` (no versionado) al compilar.

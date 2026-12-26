@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import randomId from '@nozbe/watermelondb/utils/common/randomId';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import { usePalette, useThemedStyles } from '../../theme';
 import { createAssistantExecutor } from '../../assistant/executor';
@@ -8,12 +8,22 @@ import type { AssistantDestination } from '../../assistant/catalog';
 import type { PlanTab } from '../PlanScreen';
 import { formatCents } from '../../utils/currency';
 import { ASSISTANT_CLOUD_UI } from '../../config/flags';
+import { CLOUD_ORIGIN } from '../../config/cloud';
 import SheetScaffold from './SheetScaffold';
+import PersonaAvatar from './PersonaAvatar';
+import PersonaPicker from './PersonaPicker';
+import ReminderList from './ReminderList';
+import AgentAvatarSnapshot from './AgentAvatarSnapshot';
+import { validateAgentMessage, validateReminders, type AgentMessage, type Reminder } from '../../assistant/reminderPlan';
+import { readAgentMessage, readReminders, saveAgentMessage, saveReminders, setPlusActive } from '../../notifications/agentReminders';
+import { requestReminderPermission } from '../../notifications/reminderSync';
+import { avatarOf, personaRequest, readPersona, savePersona, validateAvatarSpec, type Emotion, type Persona } from '../../assistant/persona';
 import { Icon, type FeatherName } from '../icons';
 import { fetchAssistantCloudConfig, sendAssistantTurn, sendReceiptExtraction, type AssistantCloudConfig, type AssistantTurnResponse } from '../../assistant/cloudTransport';
 import { selectReceiptImage } from '../../assistant/receiptImage';
 import { validateReceiptExtraction, type EditableReceiptCandidate } from '../../assistant/receiptExtraction';
-import { deleteAssistantThread, readAssistantThreads, saveAssistantThread, type AssistantThread, type ChatMessage } from '../../assistant/threadStorage';
+import { compactionBatch, contextFor, MAX_SUMMARY } from '../../assistant/compaction';
+import { deleteAssistantThread, readAssistantConsent, readAssistantThreads, saveAssistantConsent, saveAssistantThread, MAX_THREAD_MESSAGES, type AssistantConsent, type AssistantThread, type ChatMessage } from '../../assistant/threadStorage';
 
 type Props<T> = {
   visible: boolean;
@@ -52,22 +62,31 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [chosen, setChosen] = useState<{ key: string; decision: AssistantConsent | null }>();
   const [history, setHistory] = useState<ChatMessage[]>([]);
   const historyRef = useRef<ChatMessage[]>([]);
+  // Resumen de la conversación abierta y la compactación en curso.
+  const summaryRef = useRef<string>();
+  const compactRef = useRef<AbortController | null>(null);
   const [threads, setThreads] = useState<AssistantThread[]>([]);
   const [showThreads, setShowThreads] = useState(false);
   const [deletePending, setDeletePending] = useState<string>();
   const [proposal, setProposal] = useState<{ action: string; draft?: EditableReceiptCandidate }>();
   const [pending, setPending] = useState(false);
-  const [showShortcuts, setShowShortcuts] = useState(Platform.OS !== 'web');
-  const [receiptConsent, setReceiptConsent] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(!ASSISTANT_CLOUD_UI || Platform.OS === 'ios');
   const [receipt, setReceipt] = useState<EditableReceiptCandidate | null>(null);
   const [receiptBusy, setReceiptBusy] = useState(false);
-  const [showAttach, setShowAttach] = useState(false);
   const [cloudConfig, setCloudConfig] = useState<AssistantCloudConfig | null>(null);
   const requestRef = useRef<AbortController | null>(null);
   const [conversationId, setConversationId] = useState(() => randomId());
+  const [plusState, setPlusState] = useState<'invite' | 'signin' | null>(null);
+  const [personaChange, setPersonaChange] = useState<{ profile: string; persona: Persona }>();
+  const [choosing, setChoosing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [personaFailed, setPersonaFailed] = useState(false);
+  // La conversación abierta configura recordatorios.
+  const [scheduling, setScheduling] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const callbacksRef = useRef({ onNavigate, onOpenReport, readRecentMovements, renderMovement });
   callbacksRef.current = { onNavigate, onOpenReport, readRecentMovements, renderMovement };
   const executor = useRef(createAssistantExecutor({ navigate: destination => callbacksRef.current.onNavigate(destination), openReport: () => callbacksRef.current.onOpenReport(), readRecentMovements: limit => callbacksRef.current.readRecentMovements(limit) })).current;
@@ -83,29 +102,141 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     const latest = stored[0];
     setConversationId(latest?.id ?? randomId());
     historyRef.current = latest?.messages ?? [];
+    summaryRef.current = latest?.summary;
+    compactRef.current?.abort();
+    compactRef.current = null;
     setHistory(historyRef.current);
     setProposal(undefined);
     setPending(false);
-    setConsent(false);
-    setReceiptConsent(false);
-    setShowAttach(false);
     setReceipt(latestReceipt(historyRef.current));
     setReceiptBusy(false);
     setDeletePending(undefined);
-    setShowShortcuts(Platform.OS !== 'web');
+    setShowShortcuts(!ASSISTANT_CLOUD_UI || Platform.OS === 'ios');
+    setChosen(undefined);
+    setChoosing(false);
+    setCreating(false);
+    setPersonaFailed(false);
+    setScheduling(latest?.purpose === 'schedule');
+    setBlocked(false);
   }, [visible, executor, historyProfile]);
-  useEffect(() => () => { executor.invalidate(); requestRef.current?.abort(); }, [executor]);
+  useEffect(() => () => { executor.invalidate(); requestRef.current?.abort(); compactRef.current?.abort(); }, [executor]);
   useEffect(() => {
     setCloudConfig(null);
+    setPlusState(null);
     if (!visible || !ASSISTANT_CLOUD_UI) {
       return;
     }
     let active = true;
     fetchAssistantCloudConfig().then(config => {
-      if (active) setCloudConfig(config);
-    }).catch(() => {});
+      if (active) {
+        setCloudConfig(config);
+        setPlusActive(historyProfile ?? 'local', true);
+      }
+    }).catch((cause: unknown) => {
+      const code = (cause as { code?: unknown } | null)?.code;
+      if (active && code === 'plus_required') {
+        setPlusState('invite');
+        setPlusActive(historyProfile ?? 'local', false);
+      }
+      if (active && code === 'unauthorized') setPlusState('signin');
+    });
     return () => { active = false; };
-  }, [visible]);
+  }, [visible, historyProfile]);
+
+  const web = Platform.OS === 'web';
+  const consentProfile = historyProfile ?? 'local';
+  const consentScope = cloudConfig ? [cloudConfig.provider, cloudConfig.model, cloudConfig.dataPolicyVersion].join('|') : '';
+  // Se lee durante el render: con un efecto, la pantalla de consentimiento parpadeaba antes de la respuesta guardada.
+  const consentKey = `${consentProfile}|${consentScope}`;
+  const saved = useMemo(() => (consentScope ? readAssistantConsent(consentProfile, consentScope) : null), [consentProfile, consentScope]);
+  const decision = chosen?.key === consentKey ? chosen.decision : saved;
+  const setDecision = (next: AssistantConsent | null) => setChosen({ key: consentKey, decision: next });
+  const decide = (next: AssistantConsent) => {
+    if (next === 'declined') {
+      requestRef.current?.abort();
+      requestRef.current = null;
+      compactRef.current?.abort();
+      compactRef.current = null;
+      setPending(false);
+      setReceiptBusy(false);
+      setProposal(undefined);
+      // Sin consentimiento, el agente deja de escribir desde el servidor.
+      saveAgentMessage(consentProfile, null);
+    }
+    setDecision(next);
+    try {
+      saveAssistantConsent(consentProfile, consentScope, next);
+    } catch {
+      setError(true);
+    }
+  };
+  const consent = decision === 'accepted';
+  const online = Boolean(cloudConfig) && consent;
+  const asking = Boolean(cloudConfig) && decision === null;
+
+  // `visible` obliga a releer lo guardado al reabrir.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const savedPersona = useMemo(() => readPersona(consentProfile), [consentProfile, visible]);
+  const persona = personaChange?.profile === consentProfile ? personaChange.persona : savedPersona;
+  const picking = online && (!persona || choosing);
+  const avatar = online && persona ? avatarOf(persona) : null;
+  const selectPersona = (next: Persona) => {
+    setPersonaChange({ profile: consentProfile, persona: next });
+    setChoosing(false);
+    setPersonaFailed(false);
+    try { savePersona(consentProfile, next); } catch { setError(true); }
+    // Recién configurado, el agente ofrece programar los recordatorios.
+    if (!readReminders(consentProfile).length && !readAgentMessage(consentProfile)) startSchedule(next.name);
+  };
+  const startSchedule = (name: string) => {
+    openThread();
+    const id = randomId();
+    const messages: ChatMessage[] = [{ role: 'assistant', content: t('assistant.reminderGreeting', { name }), emotion: 'happy' }];
+    setConversationId(id);
+    historyRef.current = messages;
+    summaryRef.current = undefined;
+    setHistory(messages);
+    setScheduling(true);
+    setShowShortcuts(false);
+    if (historyProfile) {
+      try {
+        setThreads(saveAssistantThread(historyProfile, { id, title: t('assistant.remindersThread'), messages, purpose: 'schedule' }));
+      } catch {
+        setError(true);
+      }
+    }
+  };
+  const activate = async (list: Reminder[], agentMessage: AgentMessage | null) => {
+    // Primero el permiso: en la web solo se concede a raíz del toque.
+    const granted = await requestReminderPermission();
+    setBlocked(!granted);
+    saveReminders(consentProfile, list);
+    saveAgentMessage(consentProfile, agentMessage && cloudConfig ? { message: agentMessage, dataPolicyVersion: cloudConfig.dataPolicyVersion } : null);
+    if (granted) append({ role: 'assistant', content: t('assistant.remindersDone'), emotion: 'happy' });
+  };
+  // La IA elige el avatar entre las piezas del catálogo; aquí se valida.
+  const createPersona = async (name: string, description: string) => {
+    if (!cloudConfig || !consent || creating) return;
+    setCreating(true); setPersonaFailed(false); setLimitReached(false);
+    requestRef.current?.abort();
+    const controller = new AbortController(); requestRef.current = controller;
+    try {
+      const response = await sendAssistantTurn({ version: 1, turnId: `avatar-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`, conversationId, message: `Name: ${name}\nPersonality: ${description}`, context: [],
+        persona: { custom: description, name }, purpose: 'avatar', consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, consent);
+      if (controller.signal.aborted) return;
+      const spec = validateAvatarSpec(JSON.parse(String((response.result as { text?: unknown })?.text)));
+      if (spec) selectPersona({ id: 'custom', name, description, avatar: spec });
+      else setPersonaFailed(true);
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        setLimitReached((cause as { code?: unknown } | null)?.code === 'quota_exceeded');
+        setPersonaFailed(true);
+      }
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
+      setCreating(false);
+    }
+  };
 
   const run = async (action: unknown) => {
     setError(false);
@@ -114,27 +245,57 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     if (result.kind === 'movements') setItems(result.movements);
     if (result.kind === 'report_opened' || result.kind === 'navigated') onClose();
   };
-  const append = (entry: ChatMessage) => {
-    const messages = [...historyRef.current, entry].slice(-40);
+  const append = (entry: ChatMessage) => store([...historyRef.current, entry].slice(-MAX_THREAD_MESSAGES));
+  const store = (messages: ChatMessage[]) => {
     historyRef.current = messages;
     setHistory(messages);
     if (historyProfile) {
       const title = threads.find(thread => thread.id === conversationId)?.title
+        ?? (scheduling ? t('assistant.remindersThread') : undefined)
         ?? messages.find(item => item.role === 'user')?.content.trim()
         ?? t('assistant.receiptReview');
       try {
-        setThreads(saveAssistantThread(historyProfile, { id: conversationId, title, messages }));
+        setThreads(saveAssistantThread(historyProfile, { id: conversationId, title, messages, ...(scheduling ? { purpose: 'schedule' as const } : {}),
+          ...(summaryRef.current ? { summary: summaryRef.current } : {}) }));
       } catch {
         setError(true);
       }
     }
   };
+  // En segundo plano tras responder; si falla, se reintenta en el siguiente turno.
+  const compact = async () => {
+    const batch = cloudConfig && !compactRef.current ? compactionBatch(historyRef.current) : null;
+    if (!cloudConfig || !batch) return;
+    const controller = new AbortController(); compactRef.current = controller;
+    try {
+      const response = await sendAssistantTurn({ version: 1, turnId: `compact-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`, conversationId,
+        message: batch.transcript, context: [], purpose: 'compact', locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}),
+        consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, consent);
+      // Otra conversación abierta aborta esta señal: el resumen no se mezcla.
+      if (controller.signal.aborted) return;
+      const summary: unknown = JSON.parse(String((response.result as { text?: unknown })?.text)).text;
+      if (typeof summary !== 'string' || !summary.trim()) return;
+      summaryRef.current = summary.trim().slice(0, MAX_SUMMARY);
+      const done = new Set(batch.folded);
+      storeRef.current(historyRef.current.map(item => (done.has(item) ? { ...item, folded: true } : item)));
+    } catch (cause) {
+      console.warn('[assistant] compaction', cause);
+    } finally {
+      if (compactRef.current === controller) compactRef.current = null;
+    }
+  };
+  // La compactación termina después: guarda con el estado del render más reciente.
+  const storeRef = useRef(store);
+  storeRef.current = store;
   const openThread = (thread?: AssistantThread) => {
     executor.invalidate();
+    compactRef.current?.abort();
+    compactRef.current = null;
     requestRef.current?.abort();
     requestRef.current = null;
     setConversationId(thread?.id ?? randomId());
     historyRef.current = thread?.messages ?? [];
+    summaryRef.current = thread?.summary;
     setHistory(historyRef.current);
     setPending(false);
     setReceiptBusy(false);
@@ -144,11 +305,10 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     setItems([]);
     setProposal(undefined);
     setReceipt(latestReceipt(historyRef.current));
-    setConsent(false);
-    setReceiptConsent(false);
-    setShowAttach(false);
     setShowThreads(false);
     setDeletePending(undefined);
+    setScheduling(thread?.purpose === 'schedule');
+    setBlocked(false);
   };
   const showFailure = (cause: unknown) => {
     setLimitReached((cause as { code?: unknown } | null)?.code === 'quota_exceeded');
@@ -166,17 +326,24 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     const controller = new AbortController(); requestRef.current = controller;
     const turnId = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     const userMessage: ChatMessage = { role: 'user', content: explicitMessage };
-    const context = history.slice(-8).map(item => ({ ...item, content: item.content.slice(0, 700) }));
+    const context = contextFor(history, explicitMessage);
     append(userMessage);
     try {
-      const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId, conversationId, message: explicitMessage, context, consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, consent);
+      const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId, conversationId, message: explicitMessage, context, locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}), consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion },
+        ...(persona ? { persona: personaRequest(persona) } : {}),
+        ...(scheduling ? { purpose: 'schedule' as const, reminders: latestProposal ?? readReminders(consentProfile),
+          agentMessage: latestProposal ? latestMessage : readAgentMessage(consentProfile)?.message ?? null } : {}) }, controller.signal, consent);
       if (controller.signal.aborted) return;
       const rawText = (response.result as { text?: unknown })?.text;
       if (typeof rawText !== 'string' || !rawText.trim()) { setError(true); return; }
-      let reply: { text?: unknown; action?: unknown; draft?: { amountMinor?: unknown; currencyCode?: unknown } } = {};
+      let reply: { text?: unknown; action?: unknown; emotion?: unknown; reminders?: unknown; agentMessage?: unknown; draft?: { amountMinor?: unknown; currencyCode?: unknown } } = {};
       try { reply = JSON.parse(rawText) ?? {}; } catch { /* Earlier providers return plain text. */ }
       const content = typeof reply.text === 'string' && reply.text.trim() ? reply.text : rawText;
-      append({ role: 'assistant', content });
+      const emotion = (['happy', 'worried', 'surprised'] as const).find(value => value === reply.emotion);
+      const reminders = scheduling ? validateReminders(reply.reminders) : [];
+      const agentMessage = scheduling ? validateAgentMessage(reply.agentMessage) : null;
+      append({ role: 'assistant', content, ...(emotion ? { emotion } : {}),
+        ...(reminders.length || agentMessage ? { reminders, ...(agentMessage ? { agentMessage } : {}) } : {}) });
       if (typeof reply.action === 'string') {
         const draft = reply.action === 'expense' && reply.draft ? validateReceiptExtraction({
           version: 1, amountKind: 'total', merchant: null, purchaseDate: null, discrepancies: [],
@@ -184,6 +351,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         }) : null;
         setProposal({ action: reply.action, draft: draft?.ok ? draft.candidate : undefined });
       }
+      void compact();
     } catch (cause) { if (!controller.signal.aborted) showFailure(cause); }
     finally {
       if (requestRef.current === controller) {
@@ -200,7 +368,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     setMessage('');
   };
   const scanReceipt = async () => {
-    if (!receiptConsent || !cloudConfig?.receiptsEnabled || Platform.OS !== 'web' || pending || receiptBusy) { return; }
+    if (!consent || !cloudConfig?.receiptsEnabled || Platform.OS !== 'web' || pending || receiptBusy) { return; }
     setReceiptBusy(true); setError(false); setLimitReached(false); setReceipt(null);
     requestRef.current?.abort();
     const controller = new AbortController();
@@ -208,10 +376,8 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     try {
       const image = await selectReceiptImage();
       if (!image || controller.signal.aborted) return;
-      setReceiptConsent(false);
-      setShowAttach(false);
       const turnId = `receipt-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-      const candidate = await sendReceiptExtraction({ version: 1, turnId, conversationId, ...image, consent: { model: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, receiptConsent);
+      const candidate = await sendReceiptExtraction({ version: 1, turnId, conversationId, ...image, consent: { model: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion } }, controller.signal, consent);
       if (!controller.signal.aborted) {
         setReceipt(candidate);
         const content = [
@@ -249,67 +415,123 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     settings: { label: 'assistant.openSettings', open: onOpenSettings },
   };
   const proposed = proposal && Object.hasOwn(actions, proposal.action) ? actions[proposal.action] : undefined;
-  const canAttach = Boolean(cloudConfig?.receiptsEnabled) && Platform.OS === 'web';
-  const sendDisabled = pending || receiptBusy || Boolean(cloudConfig && (!consent || !message.trim()));
-  const consentRow = (checked: boolean, toggle: () => void, label: string) => (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} onPress={toggle} style={styles.consentRow}>
-      <Icon name={checked ? 'CheckSquare' : 'Square'} color={checked ? palette.primary : palette.muted} size={20} />
-      <Text style={[styles.consentText, { color: checked ? palette.muted : palette.ink }]}>{label}</Text>
-    </Pressable>
-  );
+  const canAttach = online && Boolean(cloudConfig?.receiptsEnabled) && web;
+  const sendDisabled = pending || receiptBusy || (online && !message.trim());
   const roundButton = (name: FeatherName, label: string, onPress: () => void, disabled: boolean, filled: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
       style={[styles.roundButton, filled && { backgroundColor: palette.primary }, disabled && styles.disabled]}>
       <Icon name={name} color={filled ? palette.onAction : palette.ink} size={22} />
     </Pressable>
   );
-  const composer = <View style={styles.composer}>
+  const textButton = (label: string, onPress: () => void, filled = false) => (
+    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.button, filled && { backgroundColor: palette.primary }, styles.centered]}>
+      <Text style={{ color: filled ? palette.onAction : palette.ink }}>{label}</Text>
+    </Pressable>
+  );
+  const composer = asking || picking ? null : <View style={styles.composer}>
     {receiptBusy ? <Text accessibilityLiveRegion="polite" style={{ color: palette.muted }}>{t('assistant.receiptWorking')}</Text> : null}
-    {canAttach && showAttach && cloudConfig ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
-      {consentRow(receiptConsent, () => setReceiptConsent(value => !value), t('assistant.receiptConsent', { provider: cloudConfig.provider }))}
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: !receiptConsent || receiptBusy || pending }} disabled={!receiptConsent || receiptBusy || pending}
-        style={[styles.button, { backgroundColor: palette.primarySoft }, (!receiptConsent || receiptBusy || pending) && styles.disabled]} onPress={scanReceipt}>
-        <Text style={{ color: palette.ink }}>{t('assistant.receiptSelect')}</Text>
-      </Pressable>
-    </View> : null}
-    {cloudConfig ? consentRow(consent, () => setConsent(value => !value), t('assistant.chatConsent', { provider: cloudConfig.provider })) : null}
+    {cloudConfig && !consent ? textButton(t('assistant.aiTurnOn'), () => setDecision(null)) : null}
     <View style={styles.inputRow}>
-      {canAttach ? roundButton('Paperclip', t('assistant.attach'), () => setShowAttach(value => !value), receiptBusy || pending, false) : null}
-      <TextInput accessibilityLabel={t('assistant.input')} placeholder={t('assistant.input')} placeholderTextColor={palette.muted}
-        maxLength={6000} value={message} onChangeText={setMessage} onSubmitEditing={cloudConfig ? send : runLocal}
+      {canAttach ? roundButton('Paperclip', t('assistant.attach'), scanReceipt, receiptBusy || pending, false) : null}
+      <TextInput accessibilityLabel={t('assistant.input')} placeholder={online && persona ? t('assistant.inputAgent', { name: persona.name }) : t('assistant.input')} placeholderTextColor={palette.muted}
+        maxLength={6000} value={message} onChangeText={setMessage} onSubmitEditing={online ? send : runLocal}
         returnKeyType="send" style={[styles.input, { color: palette.ink, borderColor: palette.outline }]} />
-      {roundButton('ArrowUp', t(cloudConfig ? 'assistant.cloudSend' : 'assistant.send'), cloudConfig ? send : runLocal, sendDisabled, true)}
+      {roundButton('ArrowUp', t(online ? 'assistant.cloudSend' : 'assistant.send'), online ? send : runLocal, sendDisabled, true)}
     </View>
   </View>;
 
-  return <SheetScaffold isOpen={visible} onClose={onClose} title={t('assistant.title')} accent={palette.primary} accentSoft={palette.primarySoft}
-    presentation={Platform.OS === 'web' ? 'page' : 'sheet'} pageHeaderMode="close" closeTestID="assistant-close"
-    footer={Platform.OS === 'web' ? composer : undefined}
-    stickToEnd={history.length > 0 && !showShortcuts && !showThreads}>
+  const threadRows = historyProfile ? threads.map(thread => <View key={thread.id} style={styles.threadControls}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: conversationId === thread.id }}
+      style={[styles.button, styles.threadTitle, conversationId === thread.id && { backgroundColor: palette.primarySoft }]} onPress={() => openThread(thread)}>
+      <Text numberOfLines={1} style={{ color: palette.ink }}>{thread.title}</Text>
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('assistant.deleteThread', { title: thread.title })} style={styles.button} onPress={() => {
+      if (deletePending !== thread.id) { setDeletePending(thread.id); return; }
+      try {
+        setThreads(deleteAssistantThread(historyProfile, thread.id));
+        setDeletePending(undefined);
+        if (thread.id === conversationId) { openThread(); setShowThreads(true); }
+      } catch { setError(true); }
+    }}>
+      {deletePending === thread.id
+        ? <Text style={{ color: palette.expense }}>{t('assistant.confirmDeleteThread')}</Text>
+        : <Icon name="Trash2" color={palette.muted} size={18} />}
+    </Pressable>
+  </View>) : null;
+
+  const drawer = showThreads ? <View style={styles.drawerLayer}>
+    <View style={[styles.drawer, { backgroundColor: palette.surface }]}>
+      {textButton(t('assistant.newThread'), () => openThread(), true)}
+      <Text accessibilityRole="header" style={[styles.drawerHeading, { color: palette.muted }]}>{t('assistant.threads')}</Text>
+      <ScrollView style={styles.threadList}>
+        {threads.length === 0 ? <Text style={[styles.consentText, { color: palette.muted }]}>{t('assistant.noThreads')}</Text> : threadRows}
+      </ScrollView>
+      {online && persona ? textButton(t('assistant.remindersSetup'), () => startSchedule(persona.name)) : null}
+      {online && persona ? textButton(t('assistant.personaChange'), () => { setChoosing(true); setShowThreads(false); }) : null}
+      {textButton(t('assistant.localShortcuts'), () => { setShowShortcuts(value => !value); setShowThreads(false); })}
+      {cloudConfig && consent ? textButton(t('assistant.aiTurnOff'), () => { decide('declined'); setShowThreads(false); }) : null}
+    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} style={[styles.drawerBackdrop, { backgroundColor: palette.overlay }]}
+      onPress={() => setShowThreads(false)} />
+  </View> : null;
+
+  const consentScreen = cloudConfig ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
+    <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.consentTitle')}</Text>
+    <Text style={{ color: palette.ink }}>{t('assistant.chatConsent', { provider: cloudConfig.provider })}</Text>
+    <Text style={[styles.consentText, { color: palette.muted }]}>{t('assistant.consentDetail')}</Text>
+    {textButton(t('assistant.privacy'), () => { void Linking.openURL(web ? t('assistant.privacyUrl') : `${CLOUD_ORIGIN}${t('assistant.privacyUrl')}`); })}
+    {textButton(t('assistant.consentAccept'), () => decide('accepted'), true)}
+    {textButton(t('assistant.consentDecline'), () => decide('declined'))}
+  </View> : null;
+
+  const proposalIndex = history.reduce((last, item, index) => (item.reminders ? index : last), -1);
+  const latestProposal = proposalIndex < 0 ? undefined : validateReminders(history[proposalIndex].reminders);
+  const latestMessage = proposalIndex < 0 ? null : validateAgentMessage(history[proposalIndex].agentMessage);
+  const proposalActive = Boolean(latestProposal) && JSON.stringify([latestProposal, latestMessage]) ===
+    JSON.stringify([readReminders(consentProfile), readAgentMessage(consentProfile)?.message ?? null]);
+  const reminderCard = scheduling && latestProposal && (latestProposal.length || latestMessage) ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
+    <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.remindersProposed')}</Text>
+    <ReminderList reminders={latestProposal} agentMessage={latestMessage} />
+    {blocked ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t('notif.blocked')}</Text> : null}
+    {proposalActive ? <Text style={{ color: palette.muted }}>{t('assistant.remindersActive')}</Text>
+      : textButton(t('assistant.remindersActivate'), () => { void activate(latestProposal, latestMessage); }, true)}
+  </View> : null;
+  const lastReply = history.reduce((last, item, index) => (item.role === 'assistant' ? index : last), -1);
+  const thinking = pending || receiptBusy;
+  const bubble = (item: ChatMessage, index: number) => {
+    const text = <Text key={index} style={[styles.message, item.role === 'user' ? styles.mine : styles.theirs,
+      { color: palette.ink, backgroundColor: item.role === 'user' ? palette.primarySoft : palette.faint }]}>{item.content}</Text>;
+    if (!avatar || item.role !== 'assistant') return text;
+    // Solo se mueve la última respuesta; mientras piensa, la actividad va debajo.
+    const active = index === lastReply && !thinking;
+    return <View key={index} style={styles.replyRow}>
+      <PersonaAvatar spec={avatar} emotion={(item.emotion ?? 'neutral') as Emotion} size={active ? 56 : 32} animate={active} testID={active ? 'assistant-avatar' : undefined} />
+      <View style={styles.replyText}>{text}</View>
+    </View>;
+  };
+  const plusCard = plusState ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
+    <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.plusTitle')}</Text>
+    <Text style={{ color: palette.ink }}>{t('assistant.plusIntro')}</Text>
+    <Text style={[styles.consentText, { color: palette.muted }]}>{t(plusState === 'invite' ? 'assistant.plusInvite' : 'assistant.plusSignIn')}</Text>
+  </View> : null;
+
+  return <SheetScaffold isOpen={visible} onClose={showThreads ? () => setShowThreads(false) : onClose} title={persona && !plusState && !picking ? persona.name : t(ASSISTANT_CLOUD_UI ? 'assistant.plusTitle' : 'assistant.title')} accent={palette.primary} accentSoft={palette.primarySoft}
+    presentation="page" pageHeaderMode="close" closeTestID="assistant-close"
+    headerActions={[
+      { icon: 'apps', feather: 'Menu', label: t('assistant.threads'), testID: 'assistant-history', onPress: () => setShowThreads(true) },
+      { icon: 'add', feather: 'Edit', label: t('assistant.newThread'), testID: 'assistant-new-chat', onPress: () => openThread() },
+    ]}
+    overlay={drawer}
+    footer={composer}
+    stickToEnd={history.length > 0 && !showShortcuts && !picking}>
     <View style={styles.body}>
-      {historyProfile ? <View style={styles.threadControls}>
-        <Pressable accessibilityRole="button" style={styles.button} onPress={() => openThread()}>
-          <Text style={{ color: palette.ink }}>{t('assistant.newThread')}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showThreads }} style={styles.button} onPress={() => setShowThreads(value => !value)}>
-          <Text style={{ color: palette.ink }}>{t('assistant.threads')}</Text>
-        </Pressable>
-      </View> : null}
-      {showThreads && historyProfile ? threads.map(thread => <View key={thread.id} style={styles.threadControls}>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: conversationId === thread.id }} style={[styles.button, styles.threadTitle]} onPress={() => openThread(thread)}>
-          <Text numberOfLines={1} style={{ color: palette.ink }}>{thread.title}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('assistant.deleteThread', { title: thread.title })} style={styles.button} onPress={() => {
-          if (deletePending !== thread.id) { setDeletePending(thread.id); return; }
-          try {
-            setThreads(deleteAssistantThread(historyProfile, thread.id));
-            setDeletePending(undefined);
-            if (thread.id === conversationId) openThread();
-          } catch { setError(true); }
-        }}>
-          <Text style={{ color: palette.expense }}>{t(deletePending === thread.id ? 'assistant.confirmDeleteThread' : 'entry.delete')}</Text>
-        </Pressable>
-      </View>) : null}
+      {asking ? consentScreen : picking ? <>
+        {personaFailed ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t(limitReached ? 'assistant.chatLimit' : 'assistant.personaError')}</Text> : null}
+        <PersonaPicker current={persona} busy={creating} onPreset={(id, name) => selectPersona({ id, name })} onCustom={createPersona}
+          onCancel={persona ? () => setChoosing(false) : undefined} />
+      </> : <>
+      {plusCard}
+      {history.length === 0 && avatar ? <View style={styles.hero}><PersonaAvatar spec={avatar} emotion={thinking ? 'thinking' : 'happy'} size={120} animate testID="assistant-avatar" /></View> : null}
       {history.length === 0 ? <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.shortcuts')}</Text> : null}
       {history.length === 0 && !showShortcuts ? <View style={styles.suggestions}>
         {(['expense', 'recent', 'report'] as const).map(key => actions[key].open ? <Pressable key={key} accessibilityRole="button"
@@ -317,15 +539,13 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
           <Text style={{ color: palette.ink }}>{t(actions[key].label)}</Text>
         </Pressable> : null)}
       </View> : null}
-      {history.map((item, index) => <Text key={index} style={[styles.message, item.role === 'user' ? styles.mine : styles.theirs,
-        { color: palette.ink, backgroundColor: item.role === 'user' ? palette.primarySoft : palette.faint }]}>{item.content}</Text>)}
+      {history.map(bubble)}
+      {reminderCard}
+      {scheduling && history.length === 1 ? textButton(t('assistant.remindersLater'), () => openThread()) : null}
+      {thinking && history.length > 0 && avatar ? <View style={styles.replyRow}><PersonaAvatar spec={avatar} emotion="thinking" size={56} animate testID="assistant-avatar-thinking" /></View> : null}
       {pending ? <Text accessibilityLiveRegion="polite" style={{ color: palette.muted }}>{t('assistant.chatThinking')}</Text> : null}
       {proposed?.open ? <Pressable accessibilityRole="button" style={[styles.button, styles.theirs, { backgroundColor: palette.primarySoft }]} onPress={proposed.open}>
         <Text style={{ color: palette.ink }}>{t(proposed.label)}</Text>
-      </Pressable> : null}
-      {Platform.OS === 'web' && history.length === 0 ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: showShortcuts }}
-        style={styles.button} onPress={() => setShowShortcuts(value => !value)}>
-        <Text style={{ color: palette.muted }}>{t('assistant.localShortcuts')}</Text>
       </Pressable> : null}
       {showShortcuts ? <>
       <Pressable accessibilityRole="button" style={[styles.button, { backgroundColor: palette.primarySoft }]} onPress={() => run({ version: 1, type: 'list_recent_movements', limit: 10 })}><Text style={{ color: palette.ink }}>{t('assistant.recent')}</Text></Pressable>
@@ -343,7 +563,6 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         return <Pressable key={destination} accessibilityRole="button" accessibilityLabel={t(label)} style={[styles.button, { backgroundColor: palette.primarySoft }]} onPress={() => run({ version: 1, type: 'navigate', destination })}><Text style={{ color: palette.ink }}>{t(label)}</Text></Pressable>;
       })}
       </> : null}
-      {Platform.OS !== 'web' ? composer : null}
       {receipt ? <View accessibilityLabel={t('assistant.receiptReview')} style={[styles.card, { backgroundColor: palette.faint }]}>
         <Text accessibilityRole="header" style={{ color: palette.ink }}>{t('assistant.receiptReview')}</Text>
         <Text style={{ color: palette.ink }}>{t('assistant.receiptMerchant')}: {receipt.merchant ?? t('assistant.receiptUnknown')}</Text>
@@ -354,9 +573,8 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         {receipt.discrepancies.map((item, index) => <Text key={`${item.field}-${index}`} style={{ color: palette.expense }}>{t('assistant.receiptQuestion')} {item.field}: {item.candidates.join(' / ')}</Text>)}
         <Pressable accessibilityRole="button" style={styles.button} onPress={() => onStartExpense?.(receipt)}><Text style={{ color: palette.ink }}>{t('assistant.receiptOpenEditor')}</Text></Pressable>
       </View> : null}
-      {error ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t(limitReached ? 'assistant.chatLimit' : history.length || receiptConsent ? 'assistant.chatError' : 'assistant.unsupported')}</Text> : null}
-      {cloudConfig && items.length > 0 ? <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
-        setConsent(false);
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t(limitReached ? 'assistant.chatLimit' : history.length || online ? 'assistant.chatError' : 'assistant.unsupported')}</Text> : null}
+      {online && items.length > 0 ? <Pressable accessibilityRole="button" style={styles.button} onPress={() => {
         append({ role: 'assistant', content: `${t('assistant.localContextHeading')}\n${items.map(renderMovement).join('\n')}` });
         setItems([]);
       }}>
@@ -369,6 +587,8 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
           </Pressable>
         )) : <Text style={{ color: palette.ink }}>{items.map(renderMovement).join('\n')}</Text>}
       </ScrollView>
+      </>}
+      {online && avatar ? <AgentAvatarSnapshot profile={consentProfile} spec={avatar} /> : null}
     </View>
   </SheetScaffold>;
 }
@@ -381,10 +601,18 @@ const makeStyles = () => ({
   message: { padding: 12, borderRadius: 16, maxWidth: '85%' as const },
   mine: { alignSelf: 'flex-end' as const },
   theirs: { alignSelf: 'flex-start' as const },
+  replyRow: { flexDirection: 'row' as const, alignItems: 'flex-end' as const, gap: 8 },
+  replyText: { flex: 1, flexDirection: 'column' as const },
+  hero: { alignItems: 'center' as const, paddingTop: 8 },
   suggestions: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 },
   chip: { minHeight: 48, borderWidth: 1, borderRadius: 24, paddingHorizontal: 16, justifyContent: 'center' as const },
-  consentRow: { flexDirection: 'row' as const, gap: 10, alignItems: 'center' as const, minHeight: 48 },
-  consentText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  consentText: { fontSize: 13, lineHeight: 18 },
+  centered: { alignItems: 'center' as const },
+  drawerLayer: { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row' as const },
+  drawer: { width: '82%' as const, maxWidth: 320, padding: 12, gap: 8 },
+  drawerHeading: { fontSize: 13, fontWeight: '700' as const, marginTop: 8, paddingHorizontal: 16 },
+  drawerBackdrop: { flex: 1 },
+  threadList: { flex: 1 },
   inputRow: { flexDirection: 'row' as const, gap: 8, alignItems: 'center' as const },
   roundButton: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center' as const, alignItems: 'center' as const },
   disabled: { opacity: 0.38 },
