@@ -26,8 +26,8 @@ export interface SettingsState {
   installedAt: number;
   userName: string;
   /** Presentaciones ya vistas: la inicial y la de Docash Plus. */
-  onboardingSeen: boolean;
-  plusOnboardingSeen: boolean;
+  introSeen: boolean;
+  plusIntroSeen: boolean;
   securityEnabled: boolean;
   biometricEnabled: boolean;
   reminderEnabled: boolean;
@@ -98,8 +98,8 @@ export const useSettings = create<SettingsState>()(
       rateUpdatedAt: 0,
       installedAt: 0,
       userName: '',
-      onboardingSeen: false,
-      plusOnboardingSeen: false,
+      introSeen: false,
+      plusIntroSeen: false,
       securityEnabled: false,
       biometricEnabled: false,
       // En Android el recordatorio básico viene activado; en la web hace falta un toque para dar permiso.

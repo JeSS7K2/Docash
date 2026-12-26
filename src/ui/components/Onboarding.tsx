@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { Modal, Pressable, SafeAreaView, ScrollView, Text, View } from 'react-native';
 import { useTranslation, type TranslationKey } from '../../i18n';
 import { usePalette } from '../../theme';
-import { Icon, type FeatherName } from '../icons';
+import { Appear } from './OnboardingVisuals';
 
 export interface OnboardingPage {
-  icon: FeatherName;
+  visual: React.ComponentType;
   title: TranslationKey;
   body: TranslationKey;
 }
@@ -34,11 +34,14 @@ export default function Onboarding({ pages, doneLabel, onDone, onSkip, testID }:
       <View style={{ flex: 1, padding: 24, gap: 12, width: '100%', maxWidth: 480, alignSelf: 'center' }}>
         <View style={{ alignItems: 'flex-end' }}>{button('onboarding.skip', onSkip, `${testID}-skip`)}</View>
         <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-          <View style={{ width: 112, height: 112, borderRadius: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primarySoft }}>
-            <Icon name={page.icon} color={palette.primary} size={52} />
-          </View>
-          <Text accessibilityRole="header" style={{ color: palette.ink, fontSize: 26, fontWeight: '700', textAlign: 'center' }}>{t(page.title)}</Text>
-          <Text style={{ color: palette.muted, fontSize: 16, lineHeight: 24, textAlign: 'center' }}>{t(page.body)}</Text>
+          {/* La clave reinicia las animaciones en cada paso. */}
+          <page.visual key={page.title} />
+          <Appear key={`${page.title}-title`} delay={150}>
+            <Text accessibilityRole="header" style={{ color: palette.ink, fontSize: 30, lineHeight: 36, fontWeight: '800', textAlign: 'center' }}>{t(page.title)}</Text>
+          </Appear>
+          <Appear key={`${page.title}-body`} delay={280}>
+            <Text style={{ color: palette.muted, fontSize: 16, lineHeight: 24, textAlign: 'center' }}>{t(page.body)}</Text>
+          </Appear>
         </ScrollView>
         <View accessibilityLabel={t('onboarding.step', { current: String(index + 1), total: String(pages.length) })} accessible
           style={{ flexDirection: 'row', justifyContent: 'center', gap: 8 }}>

@@ -353,7 +353,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       if (timer) clearTimeout(timer);
       // Sin conexión o sin permiso no es un error que mostrar: se reintenta en el próximo cambio.
       // En la primera apertura, el permiso de notificaciones espera a que acabe la bienvenida.
-      timer = setTimeout(() => { if (!useSettings.getState().onboardingSeen) return;
+      timer = setTimeout(() => { if (!useSettings.getState().introSeen) return;
         syncReminders(db, cloudEmail ?? 'local').catch(error => console.warn('[notifications] reminders', error));
         syncAgentMessage(cloudEmail ?? 'local').catch(error => console.warn('[notifications] agent message', error)); }, 800);
     };

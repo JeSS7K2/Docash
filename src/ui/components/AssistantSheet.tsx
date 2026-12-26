@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import randomId from '@nozbe/watermelondb/utils/common/randomId';
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useTranslation, type TranslationKey } from '../../i18n';
-import { usePalette, useThemedStyles } from '../../theme';
+import { IOS, safeBottom, usePalette, useThemedStyles } from '../../theme';
 import { createAssistantExecutor } from '../../assistant/executor';
 import type { AssistantDestination } from '../../assistant/catalog';
 import type { PlanTab } from '../PlanScreen';
@@ -595,7 +595,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
 
 const makeStyles = () => ({
   body: { gap: 12, padding: 16, width: '100%' as const, maxWidth: 760, alignSelf: 'center' as const },
-  composer: { gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12, width: '100%' as const, maxWidth: 760, alignSelf: 'center' as const },
+  composer: { gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: IOS ? safeBottom(12) : 12, width: '100%' as const, maxWidth: 760, alignSelf: 'center' as const },
   card: { gap: 8, padding: 12, borderRadius: 16 },
   label: { fontSize: 20, fontWeight: '700' as const },
   message: { padding: 12, borderRadius: 16, maxWidth: '85%' as const },

@@ -125,6 +125,43 @@ function installIos() {
   document.documentElement.classList.add('ios');
   // Evita que Safari amplíe la pantalla al tocar un campo; el zoom con dos dedos sigue.
   document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover');
+  fitKeyboard();
+  solidTopEdge();
+}
+
+/**
+ * iOS no encoge la página al abrir el teclado: la empuja entera hacia arriba. Se
+ * ajusta la app al hueco visible para que la cabecera se quede en su sitio.
+ */
+function fitKeyboard() {
+  const viewport = window.visualViewport;
+  const root = document.getElementById('root');
+  if (!viewport || !root) { return; }
+  const fit = () => {
+    // Con zoom de dos dedos el hueco también cambia: eso no es el teclado.
+    const open = viewport.scale < 1.01 && window.innerHeight - viewport.height > 120;
+    root.style.height = open ? `${viewport.height}px` : '';
+    if (open) {
+      document.documentElement.style.setProperty('--docash-safe-bottom', '0px');
+      window.scrollTo(0, 0);
+    } else {
+      document.documentElement.style.removeProperty('--docash-safe-bottom');
+    }
+  };
+  viewport.addEventListener('resize', fit);
+  viewport.addEventListener('scroll', fit);
+}
+
+/**
+ * iOS 26+ difumina el borde superior de la app instalada salvo que haya ahí un
+ * elemento fijo y opaco, del que toma el color. Lo pinta appearance.js.
+ */
+function solidTopEdge() {
+  if (!window.matchMedia('(display-mode: standalone)').matches && !navigator.standalone) { return; }
+  const edge = document.createElement('div');
+  edge.className = 'docash-top-edge';
+  edge.setAttribute('aria-hidden', 'true');
+  document.body.append(edge);
 }
 
 export function installPlatform() {

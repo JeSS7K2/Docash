@@ -13,6 +13,8 @@ export function followAppearance() {
     const { paper } = dark ? darkPalette : lightPalette;
     meta?.setAttribute('content', paper);
     document.documentElement.style.backgroundColor = paper;
+    const edge = document.querySelector('.docash-top-edge');
+    if (edge) { edge.style.backgroundColor = paper; }
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     document.documentElement.lang = locale;
   };

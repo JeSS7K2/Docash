@@ -5,20 +5,21 @@ import { ASSISTANT_CLOUD_UI } from '../../config/flags';
 import { isPlusActive, onRemindersChanged, setPlusActive } from '../../notifications/agentReminders';
 import { useSettings } from '../../state/useSettings';
 import Onboarding, { type OnboardingPage } from './Onboarding';
+import { AskVisual, ControlVisual, PersonaVisual, PlanVisual, PlusVisual, RecordVisual, RemindVisual, WelcomeVisual } from './OnboardingVisuals';
 
 const WELCOME: OnboardingPage[] = [
-  { icon: 'Smartphone', title: 'onboarding.welcomeTitle', body: 'onboarding.welcomeBody' },
-  { icon: 'PlusCircle', title: 'onboarding.recordTitle', body: 'onboarding.recordBody' },
-  { icon: 'PieChart', title: 'onboarding.planTitle', body: 'onboarding.planBody' },
-  { icon: 'Lock', title: 'onboarding.controlTitle', body: 'onboarding.controlBody' },
+  { visual: WelcomeVisual, title: 'onboarding.welcomeTitle', body: 'onboarding.welcomeBody' },
+  { visual: RecordVisual, title: 'onboarding.recordTitle', body: 'onboarding.recordBody' },
+  { visual: PlanVisual, title: 'onboarding.planTitle', body: 'onboarding.planBody' },
+  { visual: ControlVisual, title: 'onboarding.controlTitle', body: 'onboarding.controlBody' },
 ];
 
 const PLUS: OnboardingPage[] = [
-  { icon: 'Star', title: 'onboarding.plusTitle', body: 'onboarding.plusBody' },
-  { icon: 'Smile', title: 'onboarding.personaTitle', body: 'onboarding.personaBody' },
+  { visual: PlusVisual, title: 'onboarding.plusTitle', body: 'onboarding.plusBody' },
+  { visual: PersonaVisual, title: 'onboarding.personaTitle', body: 'onboarding.personaBody' },
   // Los recibos solo se pueden adjuntar en la web.
-  { icon: 'MessageCircle', title: 'onboarding.askTitle', body: Platform.OS === 'web' ? 'onboarding.askBodyWeb' : 'onboarding.askBody' },
-  { icon: 'Bell', title: 'onboarding.remindTitle', body: 'onboarding.remindBody' },
+  { visual: AskVisual, title: 'onboarding.askTitle', body: Platform.OS === 'web' ? 'onboarding.askBodyWeb' : 'onboarding.askBody' },
+  { visual: RemindVisual, title: 'onboarding.remindTitle', body: 'onboarding.remindBody' },
 ];
 
 /** La bienvenida sale en la primera apertura; la de Plus, la primera vez que la cuenta lo tiene. */
@@ -29,8 +30,8 @@ export default function OnboardingGate({ ready, email, busy, onOpenAssistant }: 
   busy: boolean;
   onOpenAssistant: () => void;
 }) {
-  const welcomeSeen = useSettings(s => s.onboardingSeen);
-  const plusSeen = useSettings(s => s.plusOnboardingSeen);
+  const welcomeSeen = useSettings(s => s.introSeen);
+  const plusSeen = useSettings(s => s.plusIntroSeen);
   const [plusEmail, setPlusEmail] = useState<string | null>(null);
 
   useEffect(() => {
@@ -49,10 +50,10 @@ export default function OnboardingGate({ ready, email, busy, onOpenAssistant }: 
 
   if (!ready) return null;
   if (!welcomeSeen) {
-    const done = () => useSettings.setState({ onboardingSeen: true });
+    const done = () => useSettings.setState({ introSeen: true });
     return <Onboarding key="welcome" testID="onboarding-welcome" pages={WELCOME} doneLabel="onboarding.start" onDone={done} onSkip={done} />;
   }
   if (plusSeen || busy || !email || plusEmail !== email) return null;
-  const done = () => useSettings.setState({ plusOnboardingSeen: true });
+  const done = () => useSettings.setState({ plusIntroSeen: true });
   return <Onboarding key="plus" testID="onboarding-plus" pages={PLUS} doneLabel="onboarding.openAssistant" onDone={() => { done(); onOpenAssistant(); }} onSkip={done} />;
 }
