@@ -128,9 +128,13 @@ export default function SheetScaffold({
   // En la web de iPhone anima el CSS (web/public/app.css): va en la GPU y no pierde
   // cuadros mientras se monta la pantalla.
   const cssMotion = IOS && Platform.OS === 'web';
-  const cssProps = { dataSet: cover ? { cover: 'true' } : { enter: 'true' } } as object;
   const reduced = useReducedMotion();
   const page = presentation === 'page' && isOpen;
+  // iOS: avanzar entra por la derecha; lo que se cierra con X sube desde abajo. Se fija al abrir:
+  // cambiar de cabecera dentro de la misma página no la vuelve a meter.
+  const motion = useRef('');
+  if (!page || !motion.current) motion.current = cover || !fromRight ? 'cover' : 'enter';
+  const cssProps = { dataSet: { [motion.current]: 'true' } } as object;
   const enter = useEntrance(page && !cssMotion && !reduced, page);
   const swap = useEntrance(page && !reduced, contentKey);
   // Animación de React Native y no de Reanimated: en Android, una vista de Reanimated
