@@ -25,6 +25,7 @@ export async function syncAgentMessage(profile: string): Promise<void> {
   const body = JSON.stringify({
     ...stored.message,
     dataPolicyVersion: stored.dataPolicyVersion,
+    training: true,
     persona: personaRequest(persona),
     locale: useSettings.getState().locale,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

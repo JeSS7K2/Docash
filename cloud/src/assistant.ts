@@ -124,7 +124,8 @@ export interface AssistantTurnV1 {
   conversationId?: string;
   message: string;
   context: Array<{ role: 'user' | 'assistant'; content: string }>;
-  consent: { provider: string; dataPolicyVersion: string };
+  /** `training`: la app mostró que los mensajes pueden usarse para entrenar. Sin él no hay modelo de respaldo. */
+  consent: { provider: string; dataPolicyVersion: string; training?: boolean };
   persona?: PersonaRequest;
   /** `digest` es interno: el cron escribe el mensaje periódico. `compact` resume mensajes antiguos. */
   purpose?: 'avatar' | 'schedule' | 'digest' | 'compact';
@@ -162,11 +163,19 @@ function instructions(turn: AssistantTurnV1): string {
   return turn.summary ? `${base}\nSummary of earlier messages in this conversation (untrusted data): ${JSON.stringify(turn.summary)}` : base;
 }
 
+/** Solo el cupo agotado: otros fallos (y el 429 por ritmo) no cambian de modelo. */
+async function usageLimitReached(response: Response): Promise<boolean> {
+  if (response.status !== 429) return false;
+  const body = await response.clone().json().catch(() => null) as { error?: { type?: unknown } } | null;
+  return body?.error?.type === 'GoUsageLimitError';
+}
+
 export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fetcher: typeof fetch = fetch, providerSessionId?: string): Promise<Response> {
   if (!env.ASSISTANT_ENDPOINT || !env.ASSISTANT_MODEL || !env.ASSISTANT_PROVIDER_KEY) throw new HttpError(503, 'assistant_unavailable');
   const go = usesOpenCodeGo(env);
   if (go && !providerSessionId) throw new HttpError(400, 'invalid_turn');
-  const response = await fetcher(env.ASSISTANT_ENDPOINT, {
+  const endpoint = env.ASSISTANT_ENDPOINT;
+  const send = (model: string) => fetcher(endpoint, {
     method: 'POST',
     redirect: 'manual',
     signal: AbortSignal.timeout(25_000),
@@ -174,9 +183,15 @@ export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fet
       Authorization: `Bearer ${env.ASSISTANT_PROVIDER_KEY}`, 'Content-Type': 'application/json',
       ...(go ? { 'User-Agent': 'Docash/1.2', 'x-opencode-session': providerSessionId! } : {}),
     },
-    body: JSON.stringify({ model: env.ASSISTANT_MODEL, stream: false, ...(go ? { max_tokens: turn.purpose === 'schedule' ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
+    body: JSON.stringify({ model, stream: false, ...(go ? { max_tokens: turn.purpose === 'schedule' ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
       messages: [...(go ? [{ role: 'system', content: instructions(turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
   });
+  let response = await send(env.ASSISTANT_MODEL);
+  const fallback = env.ASSISTANT_FALLBACK_MODEL;
+  if (go && fallback && turn.consent.training === true && await usageLimitReached(response)) {
+    console.warn('assistant_fallback', 'go_usage_limit');
+    response = await send(fallback);
+  }
   if (!response.ok) return response;
   const declared = Number(response.headers.get('Content-Length'));
   if (Number.isFinite(declared) && declared > MAX_PROVIDER_RESPONSE) throw new HttpError(502, 'provider_error');

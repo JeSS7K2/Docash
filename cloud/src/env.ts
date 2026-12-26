@@ -9,6 +9,8 @@ export interface Env {
   ASSISTANT_RECEIPTS_ENABLED?: string;
   ASSISTANT_PROVIDER_KEY?: string;
   ASSISTANT_MODEL?: string;
+  /** Modelo que responde el chat cuando se agota el cupo del principal. Vacío: sin respaldo. */
+  ASSISTANT_FALLBACK_MODEL?: string;
   ASSISTANT_PROVIDER_NAME?: string;
   ASSISTANT_ENDPOINT?: string;
   ASSISTANT_QUOTA: DurableObjectNamespace;
