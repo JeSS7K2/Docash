@@ -17,8 +17,25 @@ export function onRemindersChanged(listener: () => void): () => void {
 }
 
 /** Los recordatorios acordados con el agente, por cuenta. */
+const planKey = (profile: string) => 'reminderPlan:v2:' + profile;
+
+// Una escritura publica las dos mitades; las claves v1 se mantienen para poder volver atrás.
+function savedPlan(profile: string) {
+  const raw = storage.getString(planKey(profile));
+  return raw === undefined ? undefined : JSON.parse(raw) as { reminders: unknown; agentMessage: unknown };
+}
+
+export function saveReminderPlan(profile: string, reminders: Reminder[], agentMessage: StoredAgentMessage | null): void {
+  storage.set(planKey(profile), JSON.stringify({ reminders, agentMessage }));
+  storage.set(`reminders:v1:${profile}`, JSON.stringify(reminders));
+  storage.set(`agentMessage:v1:${profile}`, JSON.stringify(agentMessage));
+  emit();
+}
+
 export function readReminders(profile: string): Reminder[] {
   try {
+    const plan = savedPlan(profile);
+    if (plan) return validateReminders(plan.reminders);
     return validateReminders(JSON.parse(storage.getString(`reminders:v1:${profile}`) ?? '[]'));
   } catch {
     return [];
@@ -26,8 +43,7 @@ export function readReminders(profile: string): Reminder[] {
 }
 
 export function saveReminders(profile: string, reminders: Reminder[]): void {
-  storage.set(`reminders:v1:${profile}`, JSON.stringify(reminders));
-  emit();
+  saveReminderPlan(profile, reminders, readAgentMessage(profile));
 }
 
 export interface StoredAgentMessage {
@@ -38,7 +54,8 @@ export interface StoredAgentMessage {
 
 export function readAgentMessage(profile: string): StoredAgentMessage | null {
   try {
-    const saved = JSON.parse(storage.getString(`agentMessage:v1:${profile}`) ?? 'null') as { message?: unknown; dataPolicyVersion?: unknown } | null;
+    const plan = savedPlan(profile);
+    const saved = (plan ? plan.agentMessage : JSON.parse(storage.getString(`agentMessage:v1:${profile}`) ?? 'null')) as { message?: unknown; dataPolicyVersion?: unknown } | null;
     const message = validateAgentMessage(saved?.message);
     return message && typeof saved?.dataPolicyVersion === 'string' ? { message, dataPolicyVersion: saved.dataPolicyVersion } : null;
   } catch {
@@ -47,8 +64,7 @@ export function readAgentMessage(profile: string): StoredAgentMessage | null {
 }
 
 export function saveAgentMessage(profile: string, value: StoredAgentMessage | null): void {
-  storage.set(`agentMessage:v1:${profile}`, JSON.stringify(value));
-  emit();
+  saveReminderPlan(profile, readReminders(profile), value);
 }
 
 /** Si el servidor tiene un mensaje que habrá que borrar. */

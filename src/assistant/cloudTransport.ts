@@ -37,6 +37,12 @@ export interface AssistantTurnRequest {
   purpose?: 'avatar' | 'schedule' | 'compact';
   /** Resumen de lo anterior de esta conversación. */
   summary?: string;
+  /** JSON con cuentas, categorías y memoria: activa las acciones del agente. */
+  app?: string;
+  /** JSON con los resultados de la consulta que pidió el modelo. */
+  data?: string;
+  scheduleVersion?: 2;
+  scheduleRevision?: string;
   reminders?: unknown;
   agentMessage?: unknown;
   /** Idioma de la app. */

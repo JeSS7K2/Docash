@@ -16,6 +16,32 @@ const load = async file => {
 const { encryptPayload, sendPush } = await load('../src/webpush.ts');
 const { duePushes, parsePushReminders, sendDuePushes } = await load('../src/push.ts');
 
+const { upcomingNotifications } = await load('../../src/assistant/reminderPlan.ts');
+
+test('mobile and push skip spring gaps and use only the first occurrence of an autumn hour', () => {
+  const previous = process.env.TZ;
+  try {
+    for (const [zone, time, gap, first, second] of [
+      ['America/New_York', '01:30', '2026-03-08T07:00Z', '2026-11-01T05:30Z', '2026-11-01T06:30Z'],
+      ['Europe/Madrid', '02:30', '2026-03-29T01:00Z', '2026-10-25T00:30Z', '2026-10-25T01:30Z'],
+    ]) {
+      process.env.TZ = zone;
+      const plan = slot => parsePushReminders([{ label: 'Shift', days: [0], times: [slot], messages: ['One'] }]);
+      const gapPlan = plan('02:55');
+      assert.deepEqual(upcomingNotifications(gapPlan, Date.parse(gap) - 3600000, false, 1), []);
+      assert.deepEqual(duePushes(gapPlan, Date.parse(gap), zone, null, []), []);
+      const fall = plan(time);
+      const mobile = upcomingNotifications(fall, Date.parse(first) - 60000, false, 1);
+      assert.deepEqual(mobile.map(event => event.at), [Date.parse(first)]);
+      assert.equal(duePushes(fall, Date.parse(first), zone, null, []).length, 1);
+      assert.equal(duePushes(fall, Date.parse(second), zone, null, []).length, 0);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
+
 const browser = createECDH('prime256v1');
 browser.generateKeys();
 const auth = randomBytes(16);

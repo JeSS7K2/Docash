@@ -1,5 +1,11 @@
 # Docash — Release notes
 
+## 2026-12-26 · 1.6.0 (versionCode 13)
+
+- El asistente hace cambios en la app previa confirmación, recuerda lo que autorices y arma reportes exportables a PDF, Excel o CSV.
+- Actualiza para seguir sincronizando: las versiones anteriores no pueden con el nuevo formato de datos.
+- APK release de producto `com.docash`, arquitecturas `arm64-v8a` y `x86_64`, firmado con el `debug.keystore` del proyecto. Para instalación manual, no para Play Store.
+
 ## 2026-12-26 · 1.5.3 (versionCode 12)
 
 - Home y Análisis muestran el mismo saldo programado para la fecha final de previsión. Análisis conserva el escenario estimado en su desglose.

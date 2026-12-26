@@ -2,10 +2,18 @@ import { MMKV } from 'react-native-mmkv';
 import type { Emotion } from './persona';
 import type { EditableReceiptCandidate } from './receiptExtraction';
 import type { AgentMessage, Reminder } from './reminderPlan';
+import type { ResultCard } from './agentData';
 
-export type ChatMessage = { role: 'user' | 'assistant'; content: string; receipt?: EditableReceiptCandidate; emotion?: Emotion; reminders?: Reminder[]; agentMessage?: AgentMessage;
+export type ChatMessage = { id?: string; role: 'user' | 'assistant'; content: string; receipt?: EditableReceiptCandidate; emotion?: Emotion; reminders?: Reminder[]; agentMessage?: AgentMessage;
   /** Ya está dentro del resumen: se muestra, pero no se envía. */
-  folded?: boolean };
+  folded?: boolean;
+  /** Propuesta de acciones y en qué quedó. Solo se ejecuta con el botón de una tarjeta `pending`. */
+  actions?: { ops: Array<Record<string, unknown>>; lines: Array<{ text: string; danger?: boolean; final?: boolean }>; state: ActionState };
+  /** Resultado de una consulta, calculado en el dispositivo. */
+  result?: ResultCard };
+
+/** `running` se guarda antes de ejecutar: un corte a medias no permite repetirlo. */
+export type ActionState = 'pending' | 'running' | 'done' | 'cancelled' | 'undone' | 'error';
 
 export interface AssistantThread {
   id: string;
@@ -70,3 +78,17 @@ export function deleteAssistantThread(profile: string, id: string): AssistantThr
   storage.set(keyFor(profile), JSON.stringify(next));
   return next;
 }
+
+/** La base de datos manda una vez migrado: esto solo refresca la copia que lee la pantalla. */
+export function replaceAssistantThreads(profile: string, threads: AssistantThread[]): AssistantThread[] {
+  const next = threads.slice(0, MAX_THREADS).map(thread => ({ ...thread, messages: thread.messages.slice(-MAX_MESSAGES) }));
+  storage.set(keyFor(profile), JSON.stringify(next));
+  return next;
+}
+
+export const threadsMigrated = (profile: string): boolean => storage.getString(`migrated:v1:${profile}`) === '1';
+export const markThreadsMigrated = (profile: string): void => { storage.set(`migrated:v1:${profile}`, '1'); };
+
+/** La memoria empieza apagada: solo se guarda si la persona la enciende. */
+export const memoryEnabled = (profile: string): boolean => storage.getString(`memory:v1:${profile}`) === '1';
+export const setMemoryEnabled = (profile: string, on: boolean): void => { storage.set(`memory:v1:${profile}`, on ? '1' : '0'); };

@@ -49,7 +49,8 @@ async function reschedule(db: Database, profile: string): Promise<void> {
   const avatar = readAgentAvatar(profile);
   const alarm = await exactAlarmsAllowed() ? AlarmType.SET_EXACT_AND_ALLOW_WHILE_IDLE : AlarmType.SET_AND_ALLOW_WHILE_IDLE;
   const byId = new Map(reminders.map(item => [item.id, item]));
-  for (const planned of upcomingNotifications(reminders, Date.now(), spentToday)) {
+  // Retry failed slots once with the same ids. One failure must not drop the rest of the week.
+  const schedule = async (planned: ReturnType<typeof upcomingNotifications>[number]) => {
     const reminder = byId.get(planned.reminderId)!;
     await notifee.createTriggerNotification({
       id: `${PREFIX}${planned.id}`,
@@ -65,5 +66,15 @@ async function reschedule(db: Database, profile: string): Promise<void> {
       timestamp: planned.at,
       alarmManager: { type: alarm },
     });
+  };
+  const retry = [];
+  for (const planned of upcomingNotifications(reminders, Date.now(), spentToday)) {
+    try { await schedule(planned); } catch { retry.push(planned); }
   }
+  // Un fallo repetido no deja sin programar a los demás; se informa al final.
+  let failure: unknown;
+  for (const planned of retry) {
+    try { await schedule(planned); } catch (error) { failure ??= error; }
+  }
+  if (failure) throw failure;
 }

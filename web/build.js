@@ -35,7 +35,7 @@ async function main() {
   fs.writeFileSync(path.join(out, 'index.html'), html);
 
   const files = ['/', ...fs.readdirSync(out, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile() && !['index.html', '_headers', 'privacidad.html', 'privacy.html', 'about.html'].includes(entry.name))
+    .filter(entry => entry.isFile() && !['index.html', '_headers', 'privacidad.html', 'privacy.html', 'terminos.html', 'terms.html', 'about.html'].includes(entry.name))
     .map(entry => `/${path.relative(out, path.join(entry.parentPath ?? entry.path, entry.name)).split(path.sep).join('/')}`)
     .sort()];
   const contents = files.slice(1).map(file => fs.readFileSync(path.join(out, file)));

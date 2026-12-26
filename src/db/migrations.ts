@@ -360,5 +360,57 @@ export default schemaMigrations({
         ],
       })],
     },
+    {
+      // Aditiva: solo tablas nuevas; el historial anterior sigue además en MMKV.
+      toVersion: 17,
+      steps: [
+        createTable({
+          name: 'chat_threads',
+          columns: [
+            { name: 'profile', type: 'string', isIndexed: true },
+            { name: 'title', type: 'string' },
+            { name: 'purpose', type: 'string', isOptional: true },
+            { name: 'summary', type: 'string', isOptional: true },
+            { name: 'terms_version', type: 'string', isOptional: true },
+            { name: 'created_at', type: 'number' },
+            { name: 'updated_at', type: 'number' },
+          ],
+        }),
+        createTable({
+          name: 'chat_messages',
+          columns: [
+            { name: 'thread_id', type: 'string', isIndexed: true },
+            { name: 'position', type: 'number' },
+            { name: 'role', type: 'string' },
+            { name: 'content', type: 'string' },
+            { name: 'data_json', type: 'string', isOptional: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+        createTable({
+          name: 'agent_memories',
+          columns: [
+            { name: 'profile', type: 'string', isIndexed: true },
+            { name: 'text', type: 'string' },
+            { name: 'expires_at', type: 'number', isOptional: true },
+            { name: 'created_at', type: 'number' },
+            { name: 'updated_at', type: 'number' },
+          ],
+        }),
+        createTable({
+          name: 'agent_feedback',
+          columns: [
+            { name: 'profile', type: 'string', isIndexed: true },
+            { name: 'thread_id', type: 'string' },
+            { name: 'message_id', type: 'string', isIndexed: true },
+            { name: 'rating', type: 'string' },
+            { name: 'reason', type: 'string', isOptional: true },
+            { name: 'model', type: 'string', isOptional: true },
+            { name: 'terms_version', type: 'string', isOptional: true },
+            { name: 'created_at', type: 'number' },
+          ],
+        }),
+      ],
+    },
   ],
 });

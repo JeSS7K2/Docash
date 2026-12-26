@@ -16,7 +16,7 @@ jest.mock('../../src/ui/components/SheetScaffold', () => ({
   default: ({ children, footer, isOpen }: { children: React.ReactNode; footer?: React.ReactNode; isOpen: boolean }) => isOpen ? <>{children}{footer}</> : null,
 }));
 jest.mock('../../src/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('../../src/theme', () => ({ usePalette: () => ({ primary: '#00f', primarySoft: '#eef', ink: '#000', onAction: '#fff', outline: '#888', expense: '#f00' }), useThemedStyles: (fn: (c: object) => object) => fn({}) }));
+jest.mock('../../src/theme', () => ({ radius: {}, usePalette: () => ({ primary: '#00f', primarySoft: '#eef', ink: '#000', onAction: '#fff', outline: '#888', expense: '#f00' }), useThemedStyles: (fn: (c: object) => object) => fn({}) }));
 
 describe('AssistantSheet', () => {
   beforeEach(() => {
@@ -33,7 +33,9 @@ describe('AssistantSheet', () => {
   it('asks for a personality once and sends it with each turn', async () => {
     const send = jest.mocked(sendAssistantTurn);
     send.mockClear();
-    send.mockResolvedValueOnce({ version: 1, turnId: 'turn-0001', result: { text: '{"text":"Ojo con ese gasto","emotion":"worried"}' } });
+    send.mockImplementationOnce(async ({ turnId }) => ({ version: 1, turnId, result: { text: JSON.stringify({
+      text: 'Ojo con ese gasto', emotion: 'worried', schedule: { version: 2, kind: 'info', baseRevision: turnId },
+    }) } }));
     const first = render(<AssistantSheet {...personaProps} />);
     fireEvent.press(await first.findByText('assistant.consentAccept'));
     expect(first.queryByLabelText('assistant.input')).toBeNull();
@@ -52,12 +54,45 @@ describe('AssistantSheet', () => {
     reopened.unmount();
   });
 
+  it('never activates historical, invalid or superseded suggestions', async () => {
+    const profile = 'old-thread@example.test';
+    const storage = new MMKV({ id: 'docash-assistant' });
+    const reminder = { label: 'Tips', days: [1, 2, 5, 6, 0], times: ['00:40'], condition: 'always',
+      messages: ['Tips?', 'Record tips', 'Shift finished'] };
+    storage.set('persona:v1:' + profile, JSON.stringify({ id: 'friendly', name: 'Sol' }));
+    storage.set('threads:v1:' + profile, JSON.stringify([{ id: 'old', title: 'Old', purpose: 'schedule',
+      messages: [{ role: 'assistant', content: 'Old proposal', reminders: [reminder] }] }]));
+    const send = jest.mocked(sendAssistantTurn);
+    send.mockImplementationOnce(async ({ turnId }) => ({ version: 1, turnId, result: { text: JSON.stringify({
+      text: 'Five days', schedule: { version: 2, baseRevision: turnId, kind: 'propose',
+        add: [{ ...reminder, dayOffset: 1, delayMinutes: 0 }] },
+    }) } })).mockResolvedValueOnce({ version: 1, turnId: 'old', result: { text: '{"text":"Updated"}' } });
+    const view = render(<AssistantSheet {...personaProps} historyProfile={profile} />);
+    fireEvent.press(await view.findByText('assistant.consentAccept'));
+    expect(view.queryByText('assistant.remindersActivate')).toBeNull();
+    const submit = (text: string) => {
+      fireEvent.changeText(view.getByLabelText('assistant.input'), text);
+      fireEvent.press(view.getByLabelText('assistant.cloudSend'));
+    };
+    submit('Tips after my shift');
+    expect(await view.findByText('assistant.remindersActivate')).toBeTruthy();
+    submit('Five minutes later');
+    expect(view.queryByText('assistant.remindersActivate')).toBeNull();
+    expect(await view.findByText('assistant.scheduleRetry')).toBeTruthy();
+    expect(view.queryByText('assistant.remindersActivate')).toBeNull();
+    expect(readReminders(profile)).toEqual([]);
+    view.unmount();
+  });
+
   it('offers to set up reminders after choosing an assistant and saves them only on confirmation', async () => {
     const send = jest.mocked(sendAssistantTurn);
     send.mockClear();
-    send.mockResolvedValueOnce({ version: 1, turnId: 'turn-0001', result: { text: JSON.stringify({ text: 'Te propongo esto', reminders: [
-      { label: 'Noche', times: ['20:00'], days: [1, 2, 3, 4, 5], condition: 'no_expense', messages: ['Anota lo de hoy'] },
-    ], agentMessage: { time: '12:00', days: [1], topic: 'Un consejo de ahorro' } }) } });
+    send.mockImplementationOnce(async ({ turnId }) => ({ version: 1, turnId, result: { text: JSON.stringify({
+      text: 'Wrong time: 23:00', schedule: { version: 2, kind: 'propose', baseRevision: turnId, add: [
+        { label: 'Noche', times: ['20:00'], days: [1, 2, 3, 4, 5], dayOffset: 0, delayMinutes: 0,
+          condition: 'no_expense', messages: ['Anota lo de hoy', 'Anota tus gastos', '¿Algún gasto?'] },
+      ], agentMessage: { times: ['12:00'], days: [1], topic: 'Un consejo de ahorro' } },
+    }) } }));
     const view = render(<AssistantSheet {...personaProps} />);
     fireEvent.press(await view.findByText('assistant.consentAccept'));
     fireEvent.press(view.getByTestId('persona-zen'));
@@ -65,7 +100,8 @@ describe('AssistantSheet', () => {
     expect(view.getByText('assistant.reminderGreeting')).toBeTruthy();
     fireEvent.changeText(view.getByLabelText('assistant.input'), 'Llego a las 8, trabajo de lunes a viernes');
     fireEvent.press(view.getByLabelText('assistant.cloudSend'));
-    expect(await view.findByText('Te propongo esto')).toBeTruthy();
+    expect(await view.findByText(/^assistant\.scheduleReview/)).toBeTruthy();
+    expect(view.queryByText('Wrong time: 23:00')).toBeNull();
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'schedule', reminders: [] }), expect.anything(), true);
     expect(readReminders('persona@example.test')).toEqual([]);
     fireEvent.press(view.getByText('assistant.remindersActivate'));

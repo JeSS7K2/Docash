@@ -91,18 +91,32 @@ export async function removePush(request: Request, env: Env, session: Session): 
   return json({ ok: true });
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 export function localClock(now: number, timeZone: string) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+  // Una vez por zona: construir el formateador cuesta más que usarlo.
+  let format = formatters.get(timeZone);
+  if (!format) formatters.set(timeZone, format = new Intl.DateTimeFormat('en-US', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(now).map(part => [part.type, part.value]));
+  }));
+  const parts = Object.fromEntries(format.formatToParts(now).map(part => [part.type, part.value]));
   return { day: dayNumberOf(Number(parts.year), Number(parts.month), Number(parts.day)), minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 
 export const isoDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
+/** Desfase de la zona (ms, con signo) en un instante de minuto exacto. */
+const offsetAt = (instant: number, timeZone: string) => {
+  const clock = localClock(instant, timeZone);
+  return clock.day * 86_400_000 + clock.minutes * 60_000 - instant;
+};
+
 /** Avisos que tocan ahora. La clave evita repetirlos en la siguiente ejecución. */
 export function duePushes(reminders: PushReminder[], now: number, timeZone: string, lastExpenseDay: string | null, sent: string[]) {
   const clock = localClock(now, timeZone);
+  // Solo cerca de un cambio de horario hace falta comprobar si una hora existe ese día.
+  const before = offsetAt((clock.day - 2) * 86_400_000, timeZone);
+  const after = offsetAt((clock.day + 2) * 86_400_000, timeZone);
   const due: Array<{ key: string; title: string; body: string; agent: boolean }> = [];
   reminders.forEach((reminder, index) => {
     // Ayer también: un aviso de las 23:55 se envía pasada la medianoche.
@@ -112,9 +126,21 @@ export function duePushes(reminders: PushReminder[], now: number, timeZone: stri
       if (reminder.condition === 'no_expense' && lastExpenseDay === isoDay(day)) continue;
       for (const time of reminder.times) {
         const [hour, minute] = time.split(':').map(Number);
-        const late = (clock.day - day) * 1440 + clock.minutes - (hour * 60 + minute);
+        // Política de horas ambiguas (igual en el teléfono): la que ese día no existe por el cambio
+        // de horario no se envía y la que ocurre dos veces se envía la primera. No se retrasa a otra hora.
+        const minutes = hour * 60 + minute;
+        const late = (clock.day - day) * 1440 + clock.minutes - minutes;
+        if (late < 0 || late >= WINDOW_MINUTES) continue;
+        if (before !== after) {
+          const wall = day * 86_400_000 + minutes * 60_000;
+          const first = [wall - before, wall - after].find(at => {
+            const there = localClock(at, timeZone);
+            return there.day === day && there.minutes === minutes;
+          });
+          if (first === undefined || now < first || now - first >= WINDOW_MINUTES * 60_000) continue;
+        }
         const key = `${isoDay(day)} ${index} ${time}`;
-        if (late >= 0 && late < WINDOW_MINUTES && !sent.includes(key)) {
+        if (!sent.includes(key)) {
           due.push({ key, title: reminder.title, body: messageFor(reminder.messages, day), agent: reminder.agent });
         }
       }

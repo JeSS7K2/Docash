@@ -5,18 +5,29 @@ export const MAX_REMINDER_TIMES = 24;
 export const MAX_REMINDER_MESSAGES = 5;
 export const MAX_REMINDER_LABEL = 40;
 export const MAX_REMINDER_TEXT = 140;
+/** Minutos de demora aceptados tras el evento, como máximo medio día. */
+export const MAX_REMINDER_DELAY = 12 * 60;
 
 export interface Reminder {
   id: string;
   label: string;
   /** Horas locales "HH:MM". "Cada 3 horas" son varias horas. */
   times: string[];
-  /** 0 = domingo, como `Date.getDay()`. */
+  /** 0 = domingo, como `Date.getDay()`. Son los días de aviso, no los del evento. */
   days: number[];
   /** `no_expense`: solo si ese día no hay ningún gasto. */
   condition: 'always' | 'no_expense';
   /** Variantes que se van alternando. */
   messages: string[];
+  /** El evento antes de desplazarlo, para corregir la demora sin sumarla dos veces. */
+  event?: ReminderEvent;
+}
+
+export interface ReminderEvent {
+  days: number[];
+  times: string[];
+  dayOffset: 0 | 1;
+  delayMinutes: number;
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -39,6 +50,7 @@ export function validateReminders(value: unknown): Reminder[] {
       ? input.messages.map(text => clean(text, MAX_REMINDER_TEXT)).filter(Boolean).slice(0, MAX_REMINDER_MESSAGES)
       : [];
     if (!times.length || !days.length || !messages.length) continue;
+    const event = validEvent(input.event);
     result.push({
       id: `r${result.length}`,
       label: clean(input.label, MAX_REMINDER_LABEL) || times.join(', '),
@@ -46,9 +58,36 @@ export function validateReminders(value: unknown): Reminder[] {
       days,
       condition: input.condition === 'no_expense' ? 'no_expense' : 'always',
       messages,
+      ...(event ? { event } : {}),
     });
   }
   return result;
+}
+
+function validEvent(value: unknown): ReminderEvent | null {
+  if (!value || typeof value !== 'object') return null;
+  const { days, times, dayOffset, delayMinutes } = value as Record<string, unknown>;
+  return Array.isArray(days) && days.length > 0 && days.every(day => Number.isInteger(day) && day >= 0 && day <= 6) &&
+    Array.isArray(times) && times.length > 0 && times.length <= MAX_REMINDER_TIMES && times.every(time => typeof time === 'string' && TIME.test(time)) &&
+    (dayOffset === 0 || dayOffset === 1) && Number.isInteger(delayMinutes) && (delayMinutes as number) >= 0 && (delayMinutes as number) <= MAX_REMINDER_DELAY
+    ? { days, times, dayOffset, delayMinutes: delayMinutes as number }
+    : null;
+}
+
+/**
+ * Días y horas de aviso a partir de los del evento: `dayOffset` días después en el
+ * calendario local y `delayMinutes` minutos más tarde en hora local. El formato junta
+ * todos los días con todas las horas, así que las que pasan de medianoche van en otro grupo.
+ */
+export function shiftedSchedule(days: number[], times: string[], dayOffset: number, delayMinutes: number): Array<{ days: number[]; times: string[] }> {
+  const shifted: string[][] = [[], []];
+  for (const time of times) {
+    const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + delayMinutes;
+    shifted[minutes >= 1440 ? 1 : 0].push(`${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
+  }
+  return shifted.flatMap((group, spill) => group.length
+    ? [{ days: [...new Set(days.map(day => (day + dayOffset + spill) % 7))].sort(), times: group.sort() }]
+    : []);
 }
 
 /** Variante del texto para un día concreto: cambia cada día. */
@@ -79,7 +118,11 @@ export function upcomingNotifications(reminders: Reminder[], now: number, spentT
       if (offset === 0 && spentToday && reminder.condition === 'no_expense') continue;
       for (const time of reminder.times) {
         const [hour, minute] = time.split(':').map(Number);
-        const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute).getTime();
+        const local = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute);
+        // Política de horas ambiguas (igual en el servidor): la que ese día no existe por el cambio
+        // de horario no avisa y la que ocurre dos veces avisa la primera. No se retrasa a otra hora.
+        if (local.getHours() !== hour || local.getMinutes() !== minute || dayNumberOf(local.getFullYear(), local.getMonth() + 1, local.getDate()) !== dayNumber) continue;
+        const at = local.getTime();
         if (at <= now) continue;
         planned.push({ id: `${reminder.id}-${dayNumber}-${time.replace(':', '')}`, at, reminderId: reminder.id, body: messageFor(reminder.messages, dayNumber) });
       }

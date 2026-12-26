@@ -383,3 +383,11 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - En las pestañas, deslizar hacia atrás ya no hace nada (antes volvía a Inicio). En las pantallas abiertas sigue cerrando.
 - La web ya no deja una entrada de historial al cerrar con la X, y el orden de pantallas apiladas no cambia al redibujar.
 - Verificado: TypeScript, Jest 92 suites y 610 pruebas, e historial del navegador comprobado sin ventana. Sin probar en iPhone.
+
+## AI-06 a AI-09 · Implementación
+
+Integrados en feat/assistant-ai06-09 con 30 escenarios sintéticos. Jest completa 90 suites/679 pruebas; TypeScript, web y Android correctos. Cloud 43/43 en una ejecución previa y pruebas assistant 7/7. Dos ejecuciones posteriores fallaron por ECONNRESET en enrollment Android remoto. No verificados entrega física ni PWA autenticada. PR pendiente de publicar.
+## Agente con memoria y acciones · 2026-12-26
+
+- Rama `feat/agent` (worktree `Docash-plan`), sin commit ni publicación. Detalle por ficha en `ASSISTANT_INTELLIGENCE.md`.
+- Esquema 17 (conversaciones, mensajes, memoria, valoraciones) y migración D1 0005. Al publicar: Worker y PWA juntos; las apps con esquema anterior reciben 426 al sincronizar.

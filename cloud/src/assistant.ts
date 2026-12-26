@@ -1,6 +1,6 @@
 import { HttpError, json, type Env } from './env';
 import { validateAgentMessage, validateReminders } from '../../src/assistant/reminderPlan';
-import { AVATAR_INSTRUCTIONS, chatInstructions, compactInstructions, digestInstructions, scheduleInstructions, validPersona, type PersonaRequest } from './persona';
+import { AVATAR_INSTRUCTIONS, INSIGHTS_INSTRUCTIONS, agentInstructions, chatInstructions, compactInstructions, digestInstructions, scheduleContractInstructions, scheduleInstructions, validPersona, type PersonaRequest } from './persona';
 import type { Session } from './session';
 
 export const ASSISTANT_TURN_VERSION = 1;
@@ -11,6 +11,8 @@ const MAX_CONTEXT_CHARS = 40_000;
 /** La transcripción que se resume es más larga que un mensaje. */
 const MAX_TRANSCRIPT = 32_000;
 const MAX_SUMMARY = 2_000;
+/** Contexto de la app y resultados de consulta. */
+const MAX_APP_DATA = 8_000;
 const DAILY_LIMIT = 100;
 const RESERVATION_MS = 15 *  60_000;
 const MAX_PROVIDER_RESPONSE = 64_000;
@@ -124,19 +126,27 @@ export interface AssistantTurnV1 {
   conversationId?: string;
   message: string;
   context: Array<{ role: 'user' | 'assistant'; content: string }>;
-  /** `training`: la app mostró que los mensajes pueden usarse para entrenar. Sin él no hay modelo de respaldo. */
   consent: { provider: string; dataPolicyVersion: string; training?: boolean };
   persona?: PersonaRequest;
-  /** `digest` es interno: el cron escribe el mensaje periódico. `compact` resume mensajes antiguos. */
-  purpose?: 'avatar' | 'schedule' | 'digest' | 'compact';
+  /** `digest` e `insights` son internos (cron). `compact` resume mensajes antiguos. */
+  purpose?: 'avatar' | 'schedule' | 'digest' | 'compact' | 'insights';
   /** Resumen de lo anterior de esta conversación. */
   summary?: string;
+  /** JSON con cuentas, categorías y memoria: activa las acciones del agente. Solo en el chat. */
+  app?: string;
+  /** JSON con los resultados de la consulta que pidió el modelo. */
+  data?: string;
   /** Solo con `schedule`: los recordatorios actuales. */
   reminders?: unknown;
   agentMessage?: unknown;
   /** Idioma de la app. */
   locale?: 'en' | 'es';
+  /** Contrato 2 de `schedule`: la revisión es el turno que creó el plan o borrador que el cliente muestra. Van juntos o ninguno. */
+  scheduleVersion?: 2;
+  scheduleRevision?: string;
 }
+
+const REVISION = /^[\w-]{1,80}$/;
 
 function validTurn(value: unknown): value is AssistantTurnV1 {
   if (!value || typeof value !== 'object') return false;
@@ -146,37 +156,52 @@ function validTurn(value: unknown): value is AssistantTurnV1 {
     Array.isArray(turn.context) && turn.context.length <= MAX_CONTEXT && turn.context.every(item =>
       !!item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string' && item.content.length <= MAX_MESSAGE) &&
     !!turn.consent && typeof turn.consent.provider === 'string' && typeof turn.consent.dataPolicyVersion === 'string' &&
+    (turn.consent.training === undefined || typeof turn.consent.training === 'boolean') &&
     (turn.persona === undefined || validPersona(turn.persona)) &&
     (turn.purpose === undefined || turn.purpose === 'schedule' || ((turn.purpose === 'avatar' || turn.purpose === 'compact') && turn.context.length === 0)) &&
     (turn.summary === undefined || (typeof turn.summary === 'string' && turn.summary.length <= MAX_SUMMARY)) &&
+    [turn.app, turn.data].every(value => value === undefined || (turn.purpose === undefined && typeof value === 'string' && value.length <= MAX_APP_DATA)) &&
+    (turn.data === undefined || turn.app !== undefined) &&
     (turn.locale === undefined || turn.locale === 'en' || turn.locale === 'es') &&
-    (turn.reminders === undefined || (turn.purpose === 'schedule' && Array.isArray(turn.reminders)));
+    (turn.reminders === undefined || (turn.purpose === 'schedule' && Array.isArray(turn.reminders))) &&
+    ((turn.scheduleVersion === undefined && turn.scheduleRevision === undefined) ||
+      (turn.purpose === 'schedule' && turn.scheduleVersion === 2 && typeof turn.scheduleRevision === 'string' && REVISION.test(turn.scheduleRevision)));
 }
 
 function instructions(turn: AssistantTurnV1): string {
   if (turn.purpose === 'avatar') return AVATAR_INSTRUCTIONS;
+  if (turn.purpose === 'insights') return INSIGHTS_INSTRUCTIONS;
   if (turn.purpose === 'digest') return digestInstructions(turn.persona, turn.locale);
   if (turn.purpose === 'compact') return compactInstructions(turn.summary, turn.locale);
-  const base = turn.purpose === 'schedule'
-    ? scheduleInstructions(validateReminders(turn.reminders), turn.persona, turn.locale, validateAgentMessage(turn.agentMessage))
-    : chatInstructions(turn.persona, turn.locale);
-  return turn.summary ? `${base}\nSummary of earlier messages in this conversation (untrusted data): ${JSON.stringify(turn.summary)}` : base;
+  const current = validateReminders(turn.reminders);
+  const message = validateAgentMessage(turn.agentMessage);
+  const base = turn.purpose !== 'schedule' ? chatInstructions(turn.persona, turn.locale)
+    : turn.scheduleRevision ? scheduleContractInstructions(current, turn.persona, turn.locale, message, turn.scheduleRevision)
+    : scheduleInstructions(current, turn.persona, turn.locale, message);
+  const full = turn.app ? `${base}${agentInstructions(turn.app, turn.data)}` : base;
+  return turn.summary ? `${full}\nSummary of earlier messages in this conversation (untrusted data): ${JSON.stringify(turn.summary)}` : full;
 }
 
-/** Solo el cupo agotado: otros fallos (y el 429 por ritmo) no cambian de modelo. */
+/** Solo el cupo agotado: otros fallos no cambian de modelo. */
 async function usageLimitReached(response: Response): Promise<boolean> {
   if (response.status !== 429) return false;
   const body = await response.clone().json().catch(() => null) as { error?: { type?: unknown } } | null;
   return body?.error?.type === 'GoUsageLimitError';
 }
 
+/** En el contrato 2 solo vale una respuesta atada a la revisión que el cliente envió. */
+function boundSchedule(turn: AssistantTurnV1, content: string): boolean {
+  try {
+    const schedule = (JSON.parse(content) as { schedule?: { version?: unknown; baseRevision?: unknown } } | null)?.schedule;
+    return schedule?.version === 2 && schedule.baseRevision === turn.scheduleRevision;
+  } catch { return false; }
+}
+
 export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fetcher: typeof fetch = fetch, providerSessionId?: string): Promise<Response> {
   if (!env.ASSISTANT_ENDPOINT || !env.ASSISTANT_MODEL || !env.ASSISTANT_PROVIDER_KEY) throw new HttpError(503, 'assistant_unavailable');
   const go = usesOpenCodeGo(env);
   if (go && !providerSessionId) throw new HttpError(400, 'invalid_turn');
-  const endpoint = env.ASSISTANT_ENDPOINT;
-  // El respaldo razona de más y es más lento: se le pide poco razonamiento y se le da más tiempo.
-  const send = (model: string, isFallback = false) => fetcher(endpoint, {
+  const send = (model: string, isFallback = false) => fetcher(env.ASSISTANT_ENDPOINT!, {
     method: 'POST',
     redirect: 'manual',
     signal: AbortSignal.timeout(isFallback ? 45_000 : 25_000),
@@ -184,15 +209,14 @@ export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fet
       Authorization: `Bearer ${env.ASSISTANT_PROVIDER_KEY}`, 'Content-Type': 'application/json',
       ...(go ? { 'User-Agent': 'Docash/1.2', 'x-opencode-session': providerSessionId! } : {}),
     },
-    body: JSON.stringify({ model, stream: false, ...(isFallback ? { reasoning_effort: 'low' } : {}), ...(go ? { max_tokens: turn.purpose === 'schedule' ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
-      messages: [...(go ? [{ role: 'system', content: instructions(turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
+    body: JSON.stringify({ model, stream: false, ...(isFallback ? { reasoning_effort: 'low' } : {}), ...(go ? { max_tokens: turn.purpose === 'schedule' || turn.app ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
+      messages: [...(go ? [{ role: 'system', content: instructions(isFallback ? { ...turn, app: undefined, data: undefined } : turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
   });
   let response = await send(env.ASSISTANT_MODEL);
   const fallback = env.ASSISTANT_FALLBACK_MODEL;
   if (go && fallback && turn.consent.training === true && await usageLimitReached(response)) {
     console.warn('assistant_fallback', 'go_usage_limit');
     response = await send(fallback, true);
-    // El servicio gratuito a veces está saturado y responde al instante: un reintento suele bastar.
     if (response.status === 429) {
       await new Promise(resolve => setTimeout(resolve, 1_000));
       response = await send(fallback, true);
@@ -253,6 +277,10 @@ export async function assistantTurn(request: Request, env: Env, session: Session
   const text = choice?.message?.content;
   if (typeof text !== 'string' || !text.trim()) {
     await fail('settle', `empty_content_${String(choice?.finish_reason)}`);
+    throw new HttpError(502, 'provider_error');
+  }
+  if (turn.scheduleVersion === 2 && !boundSchedule(turn, text)) {
+    await fail('settle', 'invalid_schedule');
     throw new HttpError(502, 'provider_error');
   }
   await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: cost });

@@ -819,6 +819,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       {ASSISTANT_UI && assistantOpen ? (
         <AssistantSheet
           visible
+          db={db}
           historyProfile={cloudEmail ?? undefined}
           onClose={() => setAssistantOpen(false)}
           onNavigate={destination => { setAssistantOpen(false); setActiveTab(destination); }}
