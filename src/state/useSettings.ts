@@ -28,6 +28,8 @@ export interface SettingsState {
   /** Presentaciones ya vistas: la inicial y la de Docash Plus. */
   introSeen: boolean;
   plusIntroSeen: boolean;
+  /** Ya se preguntó el saldo inicial (o no hacía falta). */
+  openingBalanceSeen: boolean;
   securityEnabled: boolean;
   biometricEnabled: boolean;
   reminderEnabled: boolean;
@@ -48,6 +50,9 @@ export interface SettingsState {
   noteHistory: string[];
   /** Mostrar el saldo en el widget de Android. */
   widgetShowBalance: boolean;
+  /** Dónde dejó el usuario el botón del asistente. */
+  assistantButtonSide: 'left' | 'right';
+  assistantButtonLift: number;
   setLocale: (locale: Locale) => void;
   setTheme: (theme: ThemePreference) => void;
   setCurrency: (currency: Currency) => void;
@@ -100,6 +105,7 @@ export const useSettings = create<SettingsState>()(
       userName: '',
       introSeen: false,
       plusIntroSeen: false,
+      openingBalanceSeen: false,
       securityEnabled: false,
       biometricEnabled: false,
       // En Android el recordatorio básico viene activado; en la web hace falta un toque para dar permiso.
@@ -117,6 +123,8 @@ export const useSettings = create<SettingsState>()(
       soundKeypad: true,
       noteHistory: [],
       widgetShowBalance: true,
+      assistantButtonSide: 'left',
+      assistantButtonLift: 0,
       setLocale: locale => set({ locale }),
       setTheme: theme => set({ theme }),
       setCurrency: currency => set({ currency }),

@@ -1,37 +1,38 @@
 import { StyleSheet } from 'react-native';
-import { IOS, spacing, type, type Palette } from '../theme';
+import { IOS, type Palette } from '../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
     row: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingVertical: spacing.md,
-      paddingHorizontal: IOS ? spacing.xl : 0,
-      minHeight: 62,
+      gap: IOS ? 12 : 16,
+      paddingHorizontal: IOS ? 16 : 0,
+      minHeight: IOS ? 62 : 64,
       backgroundColor: IOS ? c.faint : c.paper,
     },
-    separator: { position: 'absolute', top: 0, left: 64, right: 0, height: 1, backgroundColor: c.border },
+    separator: { position: 'absolute', top: 0, left: 66, right: 0, height: 1, backgroundColor: c.border },
     iconWrap: {
-      width: 40,
-      height: 40,
+      width: IOS ? 38 : 40,
+      height: IOS ? 38 : 40,
       borderRadius: 20,
-      backgroundColor: c.primarySoft,
       alignItems: 'center',
       justifyContent: 'center',
-      marginRight: spacing.md,
     },
     iconIncome: { backgroundColor: c.incomeSoft },
     iconExpense: { backgroundColor: c.expenseSoft },
     iconTransfer: { backgroundColor: c.faint },
-    meta: { flex: 1, marginRight: spacing.md },
-    title: { fontSize: IOS ? 17 : 16, fontWeight: '400', color: c.ink },
-    subtitle: { fontSize: type.metaSize, color: c.muted, marginTop: spacing.xs },
-    amount: { fontSize: IOS ? 17 : 15, fontWeight: IOS ? '600' : '500' },
+    meta: { flex: 1, gap: 2 },
+    title: { fontSize: IOS ? 17 : 16, color: c.ink },
+    subtitle: { fontSize: 14, color: c.muted },
+    amount: { fontSize: IOS ? 17 : 16, fontWeight: IOS ? '600' : '500' },
     deleteAction: {
-      width: 72,
+      width: IOS ? 62 : 72,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.expense,
+      backgroundColor: IOS ? c.faint : c.expense,
     },
+    deleteCircle: IOS
+      ? { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: c.expense }
+      : {},
   });

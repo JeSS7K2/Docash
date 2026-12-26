@@ -1,31 +1,21 @@
 import { StyleSheet } from 'react-native';
-import { spacing, type, type Palette } from '../../theme';
+import { IOS, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
-    root: { alignItems: 'flex-start', paddingTop: spacing.xs },
-    heroRoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 0, minHeight: 84 },
-    heroContent: { flex: 1 },
-    iosRoot: { paddingHorizontal: spacing.sm },
-    iosAccount: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: spacing.sm, minHeight: 32 },
-    iosAccountName: { fontSize: 15, fontWeight: '600', color: c.primary },
-    iosBalance: { fontSize: type.balanceSize, lineHeight: 48, fontWeight: '700', letterSpacing: -0.8, color: c.ink },
-    label: { fontSize: 13, color: c.muted },
-    balance: {
-      fontSize: type.balanceSize,
-      fontWeight: type.balanceWeight,
-      color: c.ink,
-      marginTop: spacing.xs,
-    },
-    account: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-      marginTop: spacing.sm,
-    },
-    accountTouchable: { minHeight: 48, paddingVertical: spacing.sm },
-    heroAccount: { marginTop: 0, gap: spacing.md, maxWidth: '48%' },
-    accountName: { fontSize: 14, color: c.muted },
-    heroText: { color: c.onAction },
-    heroMuted: { color: c.onAction, opacity: 0.85 },
+    root: { gap: 4, paddingHorizontal: IOS ? 4 : 0 },
+    account: IOS
+      ? { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, minHeight: 28 }
+      : {
+        flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, minHeight: 32,
+        paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, borderColor: c.outline, marginBottom: 14,
+      },
+    accountName: { flexShrink: 1, fontSize: IOS ? 15 : 14, fontWeight: IOS ? '600' : '500', color: IOS ? c.primary : c.ink },
+    label: { fontSize: 14, color: c.muted },
+    balance: IOS
+      ? { fontSize: 42, lineHeight: 50, fontWeight: '700', letterSpacing: -1.4, color: c.ink }
+      : { fontSize: 45, lineHeight: 52, fontWeight: '500', letterSpacing: -0.5, color: c.ink },
+    totals: { flexDirection: 'row', flexWrap: 'wrap', gap: IOS ? 16 : 20, paddingTop: IOS ? 0 : 4 },
+    total: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    totalText: { fontSize: IOS ? 15 : 14, fontWeight: IOS ? '600' : '500' },
   });

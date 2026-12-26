@@ -13,7 +13,13 @@ interface NumpadProps {
   showDecimal?: boolean;
   /** Cómo se dibuja la tecla decimal según el idioma; siempre emite '.'. */
   decimalLabel?: string;
+  /** iPhone: teclado decimal del sistema, con bandeja y letras. */
+  tray?: boolean;
 }
+
+const LETTERS: Partial<Record<NumpadKey, string>> = {
+  '2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ',
+};
 
 const ROWS: NumpadKey[][] = [
   ['1', '2', '3'],
@@ -26,7 +32,7 @@ const ROWS: NumpadKey[][] = [
  * Teclado propietario: sin TextInput ni IME del OS (0ms de apertura).
  * Estado local al padre vía onKey; feedback háptico con Vibration (core).
  */
-export default function Numpad({ onKey, showDecimal = true, decimalLabel = '.' }: NumpadProps) {
+export default function Numpad({ onKey, showDecimal = true, decimalLabel = '.', tray = false }: NumpadProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t } = useTranslation();
@@ -36,9 +42,9 @@ export default function Numpad({ onKey, showDecimal = true, decimalLabel = '.' }
     onKey(key);
   };
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, tray && styles.tray]}>
       {ROWS.map((row, i) => (
-        <View key={i} style={styles.grid}>
+        <View key={i} style={[styles.grid, tray && styles.trayRow]}>
           {row.map(key => (
             !showDecimal && key === '.' ? <View key={key} style={styles.spacer} /> : (
               <Pressable
@@ -46,13 +52,15 @@ export default function Numpad({ onKey, showDecimal = true, decimalLabel = '.' }
                 testID={`num-${key}`}
                 accessibilityRole="button"
                 accessibilityLabel={key === 'back' ? t('entry.delete') : key}
-                style={[styles.key, key === 'back' && styles.keyBack]}
+                style={[styles.key, key === 'back' && styles.keyBack, tray && styles.trayKey,
+                  tray && (key === 'back' || key === '.') && styles.trayKeyPlain]}
                 onPress={press(key)}>
                 {key === 'back' ? (
                   <MaterialIcon name="backspace" color={palette.ink} size={24} />
                 ) : (
                   <Text style={styles.digit}>{key === '.' ? decimalLabel : key}</Text>
                 )}
+                {tray && LETTERS[key] ? <Text style={styles.letters}>{LETTERS[key]}</Text> : null}
               </Pressable>
             )
           ))}

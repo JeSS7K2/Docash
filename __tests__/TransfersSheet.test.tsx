@@ -17,7 +17,7 @@ describe('TransfersSheet', () => {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
     const db = createTestDatabase(); await seedDatabase(db); await createAccount(db, { name: 'Bank' });
     const view = render(<TransfersSheet db={db} visible onClose={() => {}} />);
-    await waitFor(() => expect(view.getByTestId('transfer-amount')).toBeTruthy());
+    fireEvent.press(view.getByTestId('transfer-new'));
     // La carga de cuentas es asíncrona: guardar antes de listarlas es un no-op.
     await waitFor(() => expect(view.getByTestId('transfer-from-Cash')).toBeTruthy());
     fireEvent.changeText(view.getByTestId('transfer-amount'), '12.50');
@@ -57,7 +57,7 @@ describe('TransfersSheet', () => {
     Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
     const db = createTestDatabase(); await seedDatabase(db); const bank = await createAccount(db, { name: 'Bank' });
     const view = render(<TransfersSheet db={db} visible onClose={() => {}} />);
-    await waitFor(() => expect(view.getByTestId('transfer-amount')).toBeTruthy());
+    fireEvent.press(view.getByTestId('transfer-new'));
     await waitFor(() => expect(view.getByTestId('transfer-from-Cash')).toBeTruthy());
     await setAccountArchived(db, bank.id, true);
     fireEvent.changeText(view.getByTestId('transfer-amount'), '10');
@@ -70,6 +70,7 @@ describe('TransfersSheet', () => {
     const db = createTestDatabase(); await seedDatabase(db);
     await createAccount(db, { name: 'Euro', currency: 'EUR' });
     const view = render(<TransfersSheet db={db} visible onClose={() => {}} />);
+    fireEvent.press(view.getByTestId('transfer-new'));
     await waitFor(() => expect(view.getByTestId('transfer-from-Cash')).toBeTruthy());
     // Selección USD → EUR abre el modo FX con campo de tasa.
     fireEvent.press(view.getByTestId('transfer-to-Euro'));

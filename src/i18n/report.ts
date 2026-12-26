@@ -5,7 +5,7 @@
  */
 export const reportDictionary = {
   en: {
-    'report.title': 'Export CSV',
+    'report.title': 'Report',
     'report.accounts': 'Accounts',
     'report.allAccounts': 'All accounts',
     'report.accountCount': '{{count}} accounts',
@@ -18,11 +18,11 @@ export const reportDictionary = {
     'report.exportCsv': 'Share CSV',
     'report.shared': 'File shared',
     'report.privacy':
-      'Generated on your device: date, type, account, currency, rate and cents. Never includes PIN or security settings.',
+      'Generated on your device: date, type, account, currency, rate and cents.',
     'report.error': 'Could not generate the file',
   },
   es: {
-    'report.title': 'Exportar CSV',
+    'report.title': 'Informe',
     'report.accounts': 'Cuentas',
     'report.allAccounts': 'Todas las cuentas',
     'report.accountCount': '{{count}} cuentas',
@@ -35,7 +35,7 @@ export const reportDictionary = {
     'report.exportCsv': 'Compartir CSV',
     'report.shared': 'Archivo compartido',
     'report.privacy':
-      'Se genera en tu dispositivo: fecha, tipo, cuenta, moneda, tasa y céntimos. Nunca incluye PIN ni ajustes de seguridad.',
+      'Se genera en tu dispositivo: fecha, tipo, cuenta, moneda, tasa y céntimos.',
     'report.error': 'No se pudo generar el archivo',
   },
 } as const;

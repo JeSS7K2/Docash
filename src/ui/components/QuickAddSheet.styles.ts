@@ -1,54 +1,20 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type, type Palette } from '../../theme';
+import { IOS, iosGroup, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
-    body: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
-    sectionLabel: {
-      color: c.muted,
-      fontSize: type.metaSize,
-      fontWeight: '700',
-      textTransform: 'uppercase',
-      marginTop: spacing.lg,
-      marginBottom: spacing.sm,
+    amountBlock: { alignItems: 'center', gap: 12, paddingVertical: 16 },
+    amountLabel: { color: c.muted, fontSize: 14 },
+    stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 24 },
+    stepper: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' },
+    amount: { fontSize: 45, fontWeight: '600' },
+    categoryRow: {
+      minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10,
+      ...(IOS ? { ...iosGroup(c), borderRadius: 20, paddingHorizontal: 14 } : {}),
     },
-    amountCard: {
-      backgroundColor: c.faint,
-      borderRadius: radius.action,
-      padding: spacing.lg,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      minHeight: 84,
-    },
-    amount: { color: c.ink, fontSize: 30, fontWeight: '800' },
-    stepperRow: { flexDirection: 'row', gap: spacing.sm },
-    stepper: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: c.primarySoft,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    navRow: {
-      backgroundColor: c.faint,
-      borderRadius: radius.action,
-      paddingHorizontal: spacing.sm,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      minHeight: 56,
-    },
-    navButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-    navValue: { flex: 1, textAlign: 'center', color: c.ink, fontSize: type.bodySize, fontWeight: '600' },
-    confirmButton: {
-      borderRadius: radius.action,
-      minHeight: 50,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.xl,
-    },
-    confirmText: { color: c.onAction, fontSize: type.actionSize, fontWeight: '700' },
-    disabled: { opacity: 0.5 },
+    leading: { width: 40, height: 40, borderRadius: IOS ? 10 : 20, alignItems: 'center', justifyContent: 'center' },
+    categoryName: { flex: 1, color: c.ink, fontSize: 16, fontWeight: '500' },
+    notes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    noteChip: { minHeight: 40, maxWidth: 220, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: c.outline, justifyContent: 'center' },
+    noteChipText: { color: c.ink, fontSize: 13, fontWeight: '500' },
   });

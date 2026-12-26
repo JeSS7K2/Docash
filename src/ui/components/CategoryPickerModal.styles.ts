@@ -1,17 +1,27 @@
 import { StyleSheet } from 'react-native';
-import { IOS, type Palette } from '../../theme';
+import { IOS, iosGlass, safeBottom, type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
-    header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4, minHeight: 56 },
-    title: { flex: 1, color: c.ink, fontSize: IOS ? 22 : 24, lineHeight: 32, fontWeight: IOS ? '700' : '400' },
+    header: IOS
+      ? { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 56, gap: 8 }
+      : { flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4, minHeight: 56 },
+    title: IOS
+      ? { flex: 1, color: c.ink, fontSize: 17, lineHeight: 22, fontWeight: '600', textAlign: 'center' }
+      : { flex: 1, color: c.ink, fontSize: 24, lineHeight: 32, fontWeight: '400' },
+    side: { width: 84, alignItems: 'flex-start' },
+    sideEnd: { alignItems: 'flex-end' },
+    round: { ...(IOS ? iosGlass(c) : {}), width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    roundFilled: { backgroundColor: c.primary },
+    pill: { ...(IOS ? iosGlass(c) : {}), height: 44, minWidth: 76, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    pillText: { color: c.ink, fontSize: 17 },
     headerButton: { minHeight: 48, minWidth: 48, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-    headerButtonText: { color: c.primary, fontSize: IOS ? 17 : 14, fontWeight: '500' },
-    search: {
-      height: IOS ? 44 : 56, borderRadius: 28, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 16,
-      flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: c.raised,
-    },
-    searchInput: { flex: 1, height: IOS ? 44 : 56, padding: 0, color: c.ink, fontSize: 16 },
+    headerButtonText: { color: c.primary, fontSize: 14, fontWeight: '500' },
+    search: IOS
+      ? { ...iosGlass(c), flex: 1, height: 46, borderRadius: 23, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }
+      : { height: 56, borderRadius: 28, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: c.raised },
+    searchInput: { flex: 1, height: IOS ? 44 : 56, padding: 0, color: c.ink, fontSize: IOS ? 17 : 16 },
+    bottomBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20, paddingTop: 8, paddingBottom: safeBottom(0) },
     hint: { color: c.muted, fontSize: 14, lineHeight: 20, paddingHorizontal: 16, paddingBottom: 8 },
     body: { paddingHorizontal: 16, paddingBottom: 24 },
     section: { color: c.muted, fontSize: 14, fontWeight: '500', marginTop: 12, marginBottom: 4 },
@@ -21,15 +31,10 @@ export const makeStyles = (c: Palette) =>
     removed: { borderTopWidth: 1, borderTopColor: c.outline, marginTop: 12, paddingTop: 12 },
     removedTitle: { color: c.ink, fontSize: 14, fontWeight: '500' },
     removedHint: { color: c.muted, fontSize: 14, marginBottom: 8 },
-    input: {
-      minHeight: 56, borderWidth: 1, borderColor: c.outline, borderRadius: IOS ? 16 : 4,
-      paddingHorizontal: 16, fontSize: 16, color: c.ink,
-    },
-    iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
-    iconButton: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised },
-    primary: { minHeight: 56, borderRadius: 28, marginTop: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary },
-    primaryText: { color: c.onAction, fontSize: 16, fontWeight: '500' },
-    disabled: { opacity: 0.38 },
+    iconGrid: { gap: 14 },
+    iconRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    iconButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: c.raised },
+    iconSpacer: { width: 52 },
     snackbar: {
       flexDirection: 'row', alignItems: 'center', minHeight: 48, borderRadius: 4,
       marginHorizontal: 16, marginTop: 8, paddingLeft: 16, paddingRight: 4, backgroundColor: c.ink,

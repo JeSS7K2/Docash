@@ -13,6 +13,7 @@ describe('AccountsSheet', () => {
     const db = createTestDatabase();
     await seedDatabase(db);
     const screen = render(<AccountsSheet db={db} />);
+    fireEvent.press(screen.getByTestId('account-add'));
     fireEvent.changeText(screen.getByLabelText('Account name'), 'Savings pot');
     fireEvent.press(screen.getByLabelText('Savings'));
     fireEvent.press(screen.getByTestId('account-save'));
@@ -27,6 +28,7 @@ describe('AccountsSheet', () => {
     const db = createTestDatabase();
     await seedDatabase(db);
     const screen = render(<AccountsSheet db={db} />);
+    fireEvent.press(screen.getByTestId('account-add'));
     fireEvent.changeText(screen.getByLabelText('Account name'), 'Yen wallet');
     fireEvent.press(screen.getByTestId('account-currency'));
     fireEvent.press(screen.getByTestId('fx-currency-option-JPY'));

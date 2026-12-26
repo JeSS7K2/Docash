@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, TextInput, View } from 'react-native';
-import { Text } from '@gluestack-ui/themed';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import type { Database } from '@nozbe/watermelondb';
 import type Subscription from '../../db/models/Subscription';
 import type SubscriptionCharge from '../../db/models/SubscriptionCharge';
@@ -26,12 +25,16 @@ import { displayEquivalent, rateAgeLabel } from '../../utils/budgetDisplay';
 import { formatCents, sumSafeCents } from '../../utils/currency';
 import { useSettings } from '../../state/useSettings';
 import { useTranslation } from '../../i18n';
-import { usePalette, useThemedStyles } from '../../theme';
+import { planT, type PlanKey } from '../../i18n/screens/plan';
+import { IOS, usePalette, useThemedStyles } from '../../theme';
+import { formatPlainCents } from '../../utils/budgetDisplay';
+import { CategoryIcon, MaterialIcon } from '../icons';
+import { Button, Chips, Field, Footer, Row, SectionLabel, Stat } from './kit';
+import { IconBadge } from './BudgetsSheet.parts';
 import { syncSubscriptionReminders } from '../../notifications/subscriptions';
 import SheetScaffold from './SheetScaffold';
 import Toggle from './Toggle';
 import CurrencyPicker from './CurrencyPicker';
-import { makeSheetUi } from './sheetUi.styles';
 import { makeStyles } from './SubscriptionsSheet.styles';
 import { useToast } from '../Toast';
 
@@ -48,10 +51,10 @@ type Phase = 'list' | 'form' | 'history';
 
 /** Pantalla de suscripciones (P7). Contrato de integración: props db/visible/onClose; Astra la monta en Home tras SUBSCRIPTIONS_UI. */
 export default function SubscriptionsSheet({ db, visible, onClose }: SubscriptionsSheetProps) {
-  const ui = useThemedStyles(makeSheetUi);
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { t, intl } = useTranslation();
+  const { t, intl, locale } = useTranslation();
+  const p = (key: PlanKey) => planT(locale, key);
   const { showError } = useToast();
   const displayCurrency = useSettings(s => s.currency);
   const notifySubscriptions = useSettings(s => s.notifySubscriptions);
@@ -274,8 +277,6 @@ export default function SubscriptionsSheet({ db, visible, onClose }: Subscriptio
   const fmtDate = (ms: number) =>
     new Date(ms).toLocaleDateString(intl, { day: 'numeric', month: 'short', year: 'numeric' });
 
-  const statusLabel = (status: SubscriptionStatus) =>
-    status === 'active' ? t('subs.statusActive') : status === 'paused' ? t('subs.statusPaused') : t('subs.statusCancelled');
   const freqLabel = (f: SubscriptionFrequency) =>
     t(`recurring.${f}` as 'recurring.monthly');
 
@@ -311,126 +312,113 @@ export default function SubscriptionsSheet({ db, visible, onClose }: Subscriptio
     }
   };
 
+  const plain = (cents: number, code: string) => formatPlainCents(cents, intl, currencyScale(code));
+  const shortDate = (ms: number) => new Date(ms).toLocaleDateString(intl, { day: 'numeric', month: 'short' });
+  const chevron = <MaterialIcon name="chevron_right" color={palette.muted} size={18} />;
+  const badge = (sub: Subscription) => (
+    <IconBadge name={sub.categoryId ? undefined : 'subscriptions'}>
+      {sub.categoryId ? <CategoryIcon id={sub.categoryId} color={palette.ink} size={20} /> : null}
+    </IconBadge>
+  );
+  const link = (label: string, testID: string, onPress: () => void, danger = false) => (
+    <Pressable testID={testID} style={styles.action} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}>
+      <Text style={[styles.actionText, danger && styles.danger]}>{label}</Text>
+    </Pressable>
+  );
+
   if (phase === 'form') {
     const needsDay = frequency === 'weekly' || frequency === 'monthly';
+    const cancel = () => {
+      resetForm();
+      setPhase('list');
+    };
     return (
-      <SheetScaffold
-        isOpen={visible}
-        onClose={onClose}
-        title={editingId ? t('subs.title') : t('subs.add')}
-        accent={palette.recurring}
-        accentSoft={palette.recurringSoft}
-        closeTestID="subs-form-close"
-        scrollTestID="subs-form-scroll">
-        <View style={styles.formBody}>
-          <Text style={ui.section}>{t('subs.name')}</Text>
-          <TextInput
-            testID="subs-name"
-            style={ui.input}
-            value={name}
-            onChangeText={setName}
-            accessibilityLabel={t('subs.name')}
-          />
-          <Text style={ui.section}>{t('subs.amount')}</Text>
-          <TextInput
-            testID="subs-amount"
-            style={ui.input}
-            keyboardType="decimal-pad"
-            value={amountText}
-            onChangeText={setAmountText}
-            accessibilityLabel={`${t('subs.amount')} · ${currency}`}
-          />
-          <Text style={ui.section}>{t('subs.frequency')}</Text>
-          <View style={styles.rowChips}>
-            {FREQUENCIES.map(f => (
-              <Pressable
-                key={f}
-                testID={`subs-freq-${f}`}
-                style={[ui.chip, frequency === f && ui.chipActive]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: frequency === f }}
-                accessibilityLabel={freqLabel(f)}
-                onPress={() => {
-                  setFrequency(f);
-                  if ((f === 'weekly' || f === 'monthly') && !dayText) {
-                    setDayText(String(new Date().getDate()));
-                  }
-                }}>
-                <Text style={[ui.chipText, frequency === f && ui.chipTextActive]}>{freqLabel(f)}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {needsDay ? (
-            <>
-              <Text style={ui.section}>{frequency === 'weekly' ? t('subs.weekday') : t('subs.day')}</Text>
-              <TextInput
+      <>
+        <SheetScaffold
+          isOpen={visible}
+          onClose={cancel}
+          title={editingId ? p('edit') : t('subs.add')}
+          accent={palette.recurring}
+          accentSoft={palette.recurringSoft}
+          presentation="page"
+          pageHeaderMode="close"
+          closeTestID="subs-form-close"
+          scrollTestID="subs-form-scroll"
+          footer={(
+            <Footer>
+              <Button label={t('common.save')} testID="subs-save" onPress={save} />
+              <Button label={t('common.cancel')} kind="text" testID="subs-form-cancel" onPress={cancel} />
+            </Footer>
+          )}>
+          <View style={styles.form}>
+            <Field label={t('subs.name')} testID="subs-name" value={name} onChangeText={setName} />
+            <Field
+              label={t('subs.amount')}
+              testID="subs-amount"
+              keyboardType="decimal-pad"
+              value={amountText}
+              onChangeText={setAmountText}
+              accessibilityLabel={`${t('subs.amount')} · ${currency}`}
+            />
+            <View style={styles.group}>
+              <Row
+                testID="subs-currency"
+                title={p('currency')}
+                leading={<IconBadge name="attach_money" />}
+                trailing={<View style={styles.days}><Text style={styles.meta}>{currency}</Text>{chevron}</View>}
+                onPress={() => setCurrencyPickerOpen(true)}
+              />
+            </View>
+            <SectionLabel>{t('subs.frequency')}</SectionLabel>
+            <Chips
+              testIDPrefix="subs-freq"
+              value={frequency}
+              options={FREQUENCIES.map(id => ({ id, label: freqLabel(id) }))}
+              onChange={next => {
+                setFrequency(next);
+                if ((next === 'weekly' || next === 'monthly') && !dayText) {
+                  setDayText(String(new Date().getDate()));
+                }
+              }}
+            />
+            {needsDay ? (
+              <Field
+                label={frequency === 'weekly' ? t('subs.weekday') : t('subs.day')}
                 testID="subs-day"
-                style={ui.input}
                 keyboardType="number-pad"
                 value={dayText}
                 onChangeText={setDayText}
-                accessibilityLabel={frequency === 'weekly' ? t('subs.weekday') : t('subs.day')}
               />
-            </>
-          ) : null}
-          {frequency === 'custom' ? (
-            <>
-              <Text style={ui.section}>{t('subs.every')}</Text>
-              <TextInput
-                testID="subs-interval-count"
-                style={ui.input}
-                keyboardType="number-pad"
-                value={intervalCountText}
-                onChangeText={setIntervalCountText}
-                accessibilityLabel={t('subs.every')}
-              />
-              <View style={styles.rowChips}>
-                {INTERVAL_UNITS.map(unit => (
-                  <Pressable
-                    key={unit}
-                    testID={`subs-interval-${unit}`}
-                    style={[ui.chip, intervalUnit === unit && ui.chipActive]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: intervalUnit === unit }}
-                    onPress={() => setIntervalUnit(unit)}>
-                    <Text style={[ui.chipText, intervalUnit === unit && ui.chipTextActive]}>{unit}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          ) : null}
-          <Pressable
-            testID="subs-currency"
-            style={ui.chip}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('subs.amount')}: ${currency}`}
-            onPress={() => setCurrencyPickerOpen(true)}>
-            <Text style={ui.chipText}>{currency}</Text>
-          </Pressable>
-          <CurrencyPicker
-            selected={currency}
-            onSelect={code => {
-              setCurrency(code);
-              setAmountText('');
-            }}
-            visible={currencyPickerOpen}
-            onClose={() => setCurrencyPickerOpen(false)}
-          />
-          <Pressable testID="subs-save" style={ui.actionButton} accessibilityRole="button" onPress={save}>
-            <Text style={ui.actionButtonText}>{t('common.save')}</Text>
-          </Pressable>
-          <Pressable
-            testID="subs-form-cancel"
-            style={ui.actionButton}
-            accessibilityRole="button"
-            onPress={() => {
-              resetForm();
-              setPhase('list');
-            }}>
-            <Text style={ui.actionButtonText}>{t('common.cancel')}</Text>
-          </Pressable>
-        </View>
-      </SheetScaffold>
+            ) : null}
+            {frequency === 'custom' ? (
+              <>
+                <Field
+                  label={t('subs.every')}
+                  testID="subs-interval-count"
+                  keyboardType="number-pad"
+                  value={intervalCountText}
+                  onChangeText={setIntervalCountText}
+                />
+                <Chips
+                  testIDPrefix="subs-interval"
+                  value={intervalUnit}
+                  onChange={setIntervalUnit}
+                  options={INTERVAL_UNITS.map(id => ({ id, label: t(`period.${id}` as 'period.day') }))}
+                />
+              </>
+            ) : null}
+          </View>
+        </SheetScaffold>
+        <CurrencyPicker
+          selected={currency}
+          onSelect={code => {
+            setCurrency(code);
+            setAmountText('');
+          }}
+          visible={currencyPickerOpen}
+          onClose={() => setCurrencyPickerOpen(false)}
+        />
+      </>
     );
   }
 
@@ -438,27 +426,34 @@ export default function SubscriptionsSheet({ db, visible, onClose }: Subscriptio
     return (
       <SheetScaffold
         isOpen={visible}
-        onClose={onClose}
+        onClose={() => setPhase('list')}
         title={historySub.name}
         accent={palette.recurring}
         accentSoft={palette.recurringSoft}
+        presentation="page"
+        pageHeaderMode="back"
         closeTestID="subs-history-close"
         scrollTestID="subs-history-scroll">
-        <Text style={styles.section}>{t('subs.history')}</Text>
-        {charges.map(c => (
-          <View key={c.id} style={styles.historyRow} testID={`subs-charge-${c.occurredOn}`}>
-            <Text style={styles.historyDate}>{fmtDate(c.occurredOn)}</Text>
-            <Text style={styles.amount}>{fmt(c.amountCents, c.currencyCode)}</Text>
+        <View style={styles.content}>
+          <View style={styles.stats}>
+            <Stat value={fmt(historySub.amountCents, historySub.currencyCode)} label={freqLabel(historySub.frequency)} />
+            <Stat value={historySub.status === 'active' ? shortDate(historySub.nextCharge) : '—'} label={p('nextCharge')} />
           </View>
-        ))}
-        {charges.length === 0 ? <Text style={styles.empty}>{t('subs.historyEmpty')}</Text> : null}
-        <Pressable
-          testID="subs-history-back"
-          style={[ui.actionButton, styles.addButton]}
-          accessibilityRole="button"
-          onPress={() => setPhase('list')}>
-          <Text style={ui.actionButtonText}>{t('common.back')}</Text>
-        </Pressable>
+          <SectionLabel>{t('subs.history')}</SectionLabel>
+          {charges.length > 0 ? (
+            <View style={styles.group}>
+              {charges.map((c, index) => (
+                <Row
+                  key={c.id}
+                  testID={`subs-charge-${c.occurredOn}`}
+                  divider={IOS && index > 0}
+                  title={fmtDate(c.occurredOn)}
+                  trailing={<Text style={styles.amount}>{fmt(c.amountCents, c.currencyCode)}</Text>}
+                />
+              ))}
+            </View>
+          ) : <Text style={styles.empty}>{t('subs.historyEmpty')}</Text>}
+        </View>
       </SheetScaffold>
     );
   }
@@ -473,167 +468,111 @@ export default function SubscriptionsSheet({ db, visible, onClose }: Subscriptio
       presentation="page"
       pageHeaderMode="back"
       closeTestID="subs-close"
-      scrollTestID="subs-scroll"
-      fixedContent={
-        <Pressable
-          testID="subs-add"
-          style={[ui.actionButton, styles.addButton]}
-          accessibilityRole="button"
-          accessibilityLabel={t('subs.add')}
-          onPress={startCreate}>
-          <Text style={ui.actionButtonText}>{t('subs.add')}</Text>
-        </Pressable>
-      }>
-      <Text style={styles.section}>{t('subs.totalsMonthly')}</Text>
-      {totalsList.map(group => {
-        const equivalent = displayEquivalent(group.monthly, group.code, displayCurrency);
-        const age = equivalent ? rateAgeLabel(equivalent.ageMs) : null;
-        return (
-          <View key={group.code} style={styles.totals} testID={`subs-totals-${group.code}`}>
-            <View style={styles.totalsRow}>
-              <Text style={styles.totalsLabel}>{t('subs.totalsMonthly')}</Text>
-              <Text style={styles.totalsValue}>{fmt(group.monthly, group.code)}</Text>
+      scrollTestID="subs-scroll">
+      <View style={styles.content}>
+        {totalsList.map(group => {
+          const equivalent = displayEquivalent(group.monthly, group.code, displayCurrency);
+          const age = equivalent ? rateAgeLabel(equivalent.ageMs) : null;
+          return (
+            <View key={group.code} testID={`subs-totals-${group.code}`}>
+              <View style={styles.stats}>
+                <Stat value={fmt(group.monthly, group.code)} label={t('subs.totalsMonthly')} />
+                <Stat value={fmt(group.annual, group.code)} label={t('subs.totalsAnnual')} />
+              </View>
+              {equivalent && age ? (
+                <Text style={styles.meta}>
+                  {`≈ ${fmt(equivalent.cents, equivalent.currency)} · ${t('subs.convertedAt', { value: `${age.value} ${age.unit}` })}`}
+                </Text>
+              ) : group.code !== displayCurrency ? (
+                <Text style={styles.meta}>{t('subs.noRate', { code: group.code })}</Text>
+              ) : null}
             </View>
-            <View style={styles.totalsRow}>
-              <Text style={styles.totalsLabel}>{t('subs.totalsAnnual')}</Text>
-              <Text style={styles.totalsValue}>{fmt(group.annual, group.code)}</Text>
+          );
+        })}
+
+        {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{t('subs.errorLoad')}</Text> : null}
+        {(subs ?? []).map(sub => {
+          const title = sub.status === 'active' ? sub.name
+            : `${sub.name} · ${sub.status === 'paused' ? t('subs.statusPaused') : p('cancelled')}`;
+          return (
+            <View key={sub.id} style={styles.card} testID={`subs-item-${sub.id}`}>
+              <Row
+                testID={`subs-open-history-${sub.id}`}
+                leading={badge(sub)}
+                title={title}
+                detail={`${freqLabel(sub.frequency)} · ${t('subs.nextCharge')}: ${sub.status === 'active' ? shortDate(sub.nextCharge) : '—'}`}
+                trailing={<Text style={styles.amount}>{plain(sub.amountCents, sub.currencyCode)}</Text>}
+                onPress={() => openHistory(sub)}
+              />
+              <View style={styles.actions}>
+                {sub.status === 'active' ? link(t('subs.markCharged'), `subs-charge-${sub.id}`, () => charge(sub)) : null}
+                {sub.status === 'active' ? link(t('subs.pause'), `subs-pause-${sub.id}`, () => changeStatus(sub, 'paused')) : null}
+                {sub.status === 'paused' ? link(t('subs.resume'), `subs-resume-${sub.id}`, () => changeStatus(sub, 'active')) : null}
+                {link(p('edit'), `subs-edit-${sub.id}`, () => startEdit(sub))}
+                {sub.status !== 'cancelled' ? link(t('subs.cancelSub'), `subs-cancel-${sub.id}`, () =>
+                  confirmAnd(t('subs.cancelConfirm'), async () => {
+                    await setSubscriptionStatus(db, sub.id, 'cancelled');
+                  })) : null}
+                {link(t('subs.delete'), `subs-delete-${sub.id}`, () =>
+                  confirmAnd(t('subs.deleteConfirm'), async () => {
+                    await deleteSubscription(db, sub.id);
+                  }), true)}
+              </View>
             </View>
-            {equivalent && age ? (
-              <Text style={styles.totalsMeta} accessibilityLabel={t('subs.convertedAt', { value: `${age.value} ${age.unit}` })}>
-                {`≈ ${fmt(equivalent.cents, equivalent.currency)} · ${t('subs.convertedAt', { value: `${age.value} ${age.unit}` })}`}
-              </Text>
-            ) : group.code !== displayCurrency ? (
-              <Text style={styles.totalsMeta}>{t('subs.noRate', { code: group.code })}</Text>
-            ) : null}
-          </View>
-        );
-      })}
+          );
+        })}
+        {subs !== null && subs.length === 0 && !error ? <Text style={styles.empty}>{t('subs.empty')}</Text> : null}
 
-      <Text style={styles.section}>{t('subs.notifTitle')}</Text>
-      <View style={[ui.toggleRow, styles.paddedRow]}>
-        <Text style={ui.toggleLabel}>{t('subs.notifToggle')}</Text>
-        <Toggle testID="subs-notify-toggle" value={notifySubscriptions} onValueChange={onToggleNotifications} />
+        {duplicates.length > 0 || ruleSuggestions.length > 0 ? (
+          <>
+            <SectionLabel>{t('subs.suggestionsTitle')}</SectionLabel>
+            <View style={styles.group}>
+              {duplicates.map(([a, b]) => (
+                <Row key={`dup-${a.id}-${b.id}`} testID={`subs-dup-${a.id}-${b.id}`}
+                  leading={badge(a)} title={t('subs.suggestionDuplicate')} detail={`${a.name} ↔ ${b.name}`} />
+              ))}
+              {ruleSuggestions.map(rule => (
+                <Row
+                  key={`rule-${rule.id}`}
+                  testID={`subs-suggest-${rule.id}`}
+                  leading={<IconBadge name="repeat" />}
+                  title={t('subs.suggestionFromRule')}
+                  detail={`${rule.name} · ${fmt(rule.amountCents, rule.currency)}`}
+                  trailing={(
+                    <Pressable testID={`subs-create-${rule.id}`} style={styles.link} accessibilityRole="button"
+                      accessibilityLabel={t('subs.suggestionCreate')} onPress={() => createFromRule(rule)}>
+                      <Text style={styles.linkText}>{p('create')}</Text>
+                    </Pressable>
+                  )}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        <SectionLabel>{p('reminders')}</SectionLabel>
+        <View style={styles.group}>
+          <View style={styles.reminder}>
+            <View style={styles.reminderCopy}>
+              <Text style={styles.reminderTitle}>{t('subs.notifToggle')}</Text>
+              <View style={styles.days}>
+                <TextInput
+                  testID="subs-days-before"
+                  style={styles.daysInput}
+                  keyboardType="number-pad"
+                  defaultValue={String(remindDaysBefore)}
+                  onEndEditing={event => onDaysBeforeChanged(event.nativeEvent.text)}
+                  accessibilityLabel={t('subs.notifDaysBefore')}
+                />
+                <Text style={styles.meta}>{p(remindDaysBefore === 1 ? 'dayBefore' : 'daysBefore')}</Text>
+              </View>
+            </View>
+            <Toggle testID="subs-notify-toggle" value={notifySubscriptions} onValueChange={onToggleNotifications} />
+          </View>
+        </View>
+
+        <Button label={t('subs.add')} testID="subs-add" onPress={startCreate} style={styles.add} />
       </View>
-      <View style={[ui.toggleRow, styles.paddedRow]}>
-        <Text style={ui.toggleLabel}>{t('subs.notifDaysBefore')}</Text>
-        <TextInput
-          testID="subs-days-before"
-          style={[ui.input, styles.daysInput]}
-          keyboardType="number-pad"
-          defaultValue={String(remindDaysBefore)}
-          onEndEditing={event => onDaysBeforeChanged(event.nativeEvent.text)}
-          accessibilityLabel={t('subs.notifDaysBefore')}
-        />
-      </View>
-
-      <Text style={styles.section}>{t('subs.title')}</Text>
-      {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{t('subs.errorLoad')}</Text> : null}
-      {(subs ?? []).map(sub => (
-        <View key={sub.id} style={styles.subRow} testID={`subs-item-${sub.id}`}>
-          <View style={styles.subTop}>
-            <Pressable
-              onPress={() => openHistory(sub)}
-              accessibilityRole="button"
-              accessibilityLabel={`${sub.name}: ${t('subs.history')}`}
-              style={styles.subName}
-              testID={`subs-open-history-${sub.id}`}>
-              <Text style={styles.subName} numberOfLines={1}>{sub.name}</Text>
-            </Pressable>
-            {sub.status !== 'active' ? (
-              <Text style={[styles.badge, sub.status === 'cancelled' && styles.badgeCancelled]}>{statusLabel(sub.status)}</Text>
-            ) : null}
-            <Text style={styles.amount}>{fmt(sub.amountCents, sub.currencyCode)}</Text>
-          </View>
-          <Text style={styles.subMeta}>
-            {`${freqLabel(sub.frequency)} · ${t('subs.nextCharge')}: ${fmtDate(sub.nextCharge)}`}
-          </Text>
-          <View style={styles.actions}>
-            {sub.status !== 'cancelled' ? (
-              <Pressable
-                testID={`subs-charge-${sub.id}`}
-                style={styles.miniButton}
-                accessibilityRole="button"
-                accessibilityLabel={t('subs.markCharged')}
-                onPress={() => charge(sub)}>
-                <Text style={styles.miniButtonText}>{t('subs.markCharged')}</Text>
-              </Pressable>
-            ) : null}
-            {sub.status === 'active' ? (
-              <Pressable
-                testID={`subs-pause-${sub.id}`}
-                style={styles.miniButton}
-                accessibilityRole="button"
-                onPress={() => changeStatus(sub, 'paused')}>
-                <Text style={styles.miniButtonText}>{t('subs.pause')}</Text>
-              </Pressable>
-            ) : sub.status === 'paused' ? (
-              <Pressable
-                testID={`subs-resume-${sub.id}`}
-                style={styles.miniButton}
-                accessibilityRole="button"
-                onPress={() => changeStatus(sub, 'active')}>
-                <Text style={styles.miniButtonText}>{t('subs.resume')}</Text>
-              </Pressable>
-            ) : null}
-            {sub.status !== 'cancelled' ? (
-              <Pressable
-                testID={`subs-cancel-${sub.id}`}
-                style={styles.miniButton}
-                accessibilityRole="button"
-                onPress={() => confirmAnd(t('subs.cancelConfirm'), async () => {
-                  await setSubscriptionStatus(db, sub.id, 'cancelled');
-                })}>
-                <Text style={styles.miniButtonText}>{t('subs.cancelSub')}</Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              testID={`subs-edit-${sub.id}`}
-              style={styles.miniButton}
-              accessibilityRole="button"
-              onPress={() => startEdit(sub)}>
-              <Text style={styles.miniButtonText}>{t('common.save')}</Text>
-            </Pressable>
-            <Pressable
-              testID={`subs-delete-${sub.id}`}
-              style={styles.miniButton}
-              accessibilityRole="button"
-              onPress={() => confirmAnd(t('subs.deleteConfirm'), async () => {
-                await deleteSubscription(db, sub.id);
-              })}>
-              <Text style={[styles.miniButtonText, styles.miniButtonDanger]}>{t('subs.delete')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      ))}
-      {(subs ?? []).length === 0 && !error ? <Text style={styles.empty}>{t('subs.empty')}</Text> : null}
-
-      {duplicates.length > 0 || ruleSuggestions.length > 0 ? (
-        <Text style={styles.section}>{t('subs.suggestionsTitle')}</Text>
-      ) : null}
-      {duplicates.map(([a, b]) => (
-        <View key={`dup-${a.id}-${b.id}`} style={styles.suggestion} testID={`subs-dup-${a.id}-${b.id}`}>
-          <View style={styles.suggestionText}>
-            <Text style={styles.suggestionText}>{t('subs.suggestionDuplicate')}</Text>
-            <Text style={styles.suggestionMeta}>{`${a.name} ↔ ${b.name}`}</Text>
-          </View>
-        </View>
-      ))}
-      {ruleSuggestions.map(rule => (
-        <View key={`rule-${rule.id}`} style={styles.suggestion} testID={`subs-suggest-${rule.id}`}>
-          <View style={styles.suggestionText}>
-            <Text style={styles.suggestionText}>{t('subs.suggestionFromRule')}</Text>
-            <Text style={styles.suggestionMeta}>{`${rule.name} · ${fmt(rule.amountCents, rule.currency)}`}</Text>
-          </View>
-          <Pressable
-            testID={`subs-create-${rule.id}`}
-            style={styles.miniButton}
-            accessibilityRole="button"
-            accessibilityLabel={t('subs.suggestionCreate')}
-            onPress={() => createFromRule(rule)}>
-            <Text style={styles.miniButtonText}>{t('subs.suggestionCreate')}</Text>
-          </Pressable>
-        </View>
-      ))}
     </SheetScaffold>
   );
 }

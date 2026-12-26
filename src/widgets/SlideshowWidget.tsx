@@ -43,9 +43,9 @@ export function SlideshowWidget({
 
   let card: React.JSX.Element = <BalanceCard snapshot={snapshot} p={p} />;
   if (key === 'budgets') {
-    card = <BudgetsCard snapshot={snapshot} width={width} p={p} />;
+    card = <BudgetsCard snapshot={snapshot} p={p} />;
   } else if (key === 'goals') {
-    card = <GoalsCard snapshot={snapshot} width={width} p={p} />;
+    card = <GoalsCard snapshot={snapshot} p={p} />;
   } else if (key === 'streak') {
     card = <StreakMiniCard snapshot={snapshot} p={p} />;
   } else if (key === 'flow') {
@@ -57,9 +57,9 @@ export function SlideshowWidget({
       style={{
         height: 'match_parent',
         width: 'match_parent',
-        backgroundColor: p.paper,
-        borderRadius: 16,
-        padding: 12,
+        backgroundColor: p.surface,
+        borderRadius: 28,
+        padding: 18,
         flexDirection: 'column',
       }}>
       <FlexWidget style={{ flex: 1, width: 'match_parent' }}>{card}</FlexWidget>

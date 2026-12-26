@@ -19,6 +19,13 @@ appId: com.docash.e2e
     visible: '^(Accounts|Cuentas)$'
     timeout: 10000
 - tapOn: '^(Accounts|Cuentas)$'
+- scrollUntilVisible:
+    element:
+      id: account-add
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: account-add
 - extendedWaitUntil:
     visible:
       id: account-name
@@ -60,6 +67,13 @@ appId: com.docash.e2e
     visible: '^(Accounts|Cuentas)$'
     timeout: 5000
 - tapOn: '^(Accounts|Cuentas)$'
+- scrollUntilVisible:
+    element:
+      id: account-add
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: account-add
 - extendedWaitUntil:
     visible:
       id: account-name
@@ -289,10 +303,11 @@ appId: com.docash.e2e
     visible: '^(Accounts|Cuentas)$'
     timeout: 10000
 - tapOn: '^(Accounts|Cuentas)$'
-- extendedWaitUntil:
-    visible:
-      id: account-name
-    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: account-add
+    direction: DOWN
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: account-delete-${output.savings}

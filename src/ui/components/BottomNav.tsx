@@ -63,7 +63,7 @@ export function FloatingNav({ active, onChange, onAdd }: {
               accessibilityState={{ selected }}
               style={[styles.floatingTab, selected && styles.floatingTabActive]}
               onPress={() => onChange(tab.id)}>
-              <Icon name={tab.line} color={selected ? palette.primary : palette.ink} size={23} />
+              <Icon name={tab.line} color={selected ? palette.primary : palette.ink} size={26} />
               <Text style={[styles.floatingLabel, selected && { color: palette.primary }]} numberOfLines={1}>{t(tab.label)}</Text>
             </Pressable>
           );
@@ -101,7 +101,7 @@ export function AddFab({ onPress }: { onPress: () => void }) {
 
 const makeStyles = (c: Palette) =>
   StyleSheet.create({
-    bar: { flexDirection: 'row', minHeight: 80, backgroundColor: c.surface, paddingTop: 12, paddingBottom: 16 },
+    bar: { flexDirection: 'row', gap: 8, minHeight: 80, backgroundColor: c.surface, paddingTop: 12, paddingBottom: 16, paddingHorizontal: 8 },
     tab: { flex: 1, minHeight: 48, alignItems: 'center', gap: 4 },
     pill: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
     pillActive: { backgroundColor: c.primarySoft },
@@ -113,14 +113,14 @@ const makeStyles = (c: Palette) =>
       backgroundColor: c.primary, elevation: 6,
       shadowColor: '#000000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 },
     },
-    floating: { position: 'absolute', left: 16, right: 16, bottom: IOS ? safeBottom(8) : 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
-    floatingBar: { ...iosGlass(c), flex: 1, height: 62, borderRadius: 31, padding: 3, flexDirection: 'row' },
-    floatingTab: { flex: 1, minWidth: 0, borderRadius: 28, alignItems: 'center', justifyContent: 'center', gap: 3 },
+    floating: { position: 'absolute', left: 21, right: 21, bottom: IOS ? safeBottom(8) : 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    floatingBar: { ...iosGlass(c), flex: 1, height: 62, borderRadius: 31, padding: 4, flexDirection: 'row' },
+    floatingTab: { flex: 1, minWidth: 0, borderRadius: 28, alignItems: 'center', justifyContent: 'center', gap: 2 },
     floatingTabActive: { backgroundColor: `${c.muted}26` },
     floatingLabel: { fontSize: 10, lineHeight: 12, fontWeight: '600', color: c.ink },
     floatingAdd: {
       width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary,
       shadowColor: '#000000', shadowOpacity: 0.18, shadowRadius: 14, shadowOffset: { width: 0, height: 4 },
     },
-    fabText: { color: c.onAction, fontSize: 14, fontWeight: '500' },
+    fabText: { color: c.onAction, fontSize: 16, fontWeight: '500' },
   });

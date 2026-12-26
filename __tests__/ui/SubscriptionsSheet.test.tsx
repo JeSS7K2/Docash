@@ -54,7 +54,8 @@ describe('SubscriptionsSheet', () => {
       nextCharge: FUTURE,
     });
     const screen = render(<SubscriptionsSheet db={db} visible onClose={jest.fn<() => void>()} />);
-    await waitFor(() => expect(screen.getAllByText('$30.00').length).toBeGreaterThan(1)); // fila + mensual
+    await waitFor(() => expect(screen.getByText('$30.00')).toBeTruthy()); // mensual
+    expect(screen.getByText('30.00')).toBeTruthy(); // fila, sin símbolo
     expect(screen.getByText('$360.00')).toBeTruthy(); // anual = 3000 × 12
   });
 
@@ -122,7 +123,7 @@ describe('SubscriptionsSheet', () => {
     const screen = render(<SubscriptionsSheet db={db} visible onClose={jest.fn<() => void>()} />);
     await waitFor(() => expect(screen.getByTestId(`subs-pause-${sub.id}`)).toBeTruthy());
     fireEvent.press(screen.getByTestId(`subs-pause-${sub.id}`));
-    await waitFor(() => expect(screen.getByText('Paused')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Spotify · Paused')).toBeTruthy());
   });
 
   it('renders the opt-in reminder toggle and days-before input', async () => {

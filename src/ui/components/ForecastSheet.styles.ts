@@ -1,132 +1,72 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type, type Palette } from '../../theme';
+import { IOS, iosGroup, iosSegment, type, type Palette } from '../../theme';
 
-export const makeStyles = (c: Palette) =>
-  StyleSheet.create({
-    horizons: {
+// Medidas de "12 Previsión" (docash-ux.pen) y "16 Previsión" (docash-ios.pen).
+export const makeStyles = (c: Palette) => {
+  const segment = iosSegment(c);
+  const cardColor = IOS ? c.faint : c.surface;
+  return StyleSheet.create({
+    body: { paddingHorizontal: 16, gap: 18, paddingTop: IOS ? 0 : 4 },
+    projected: { gap: IOS ? 3 : 2, paddingHorizontal: IOS ? 4 : 0 },
+    projectedLabel: { fontSize: IOS ? 15 : 14, color: c.muted },
+    projectedAmount: {
+      fontSize: IOS ? 40 : 45,
+      fontWeight: IOS ? '700' : '500',
+      letterSpacing: IOS ? -1.3 : -0.5,
+      color: c.ink,
+    },
+    negative: { color: c.expense },
+    horizons: IOS ? segment.track : { flexDirection: 'row', gap: 2 },
+    horizon: IOS
+      ? segment.option
+      : { flex: 1, height: 48, borderRadius: 8, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
+    horizonFirst: IOS ? {} : { borderTopLeftRadius: 24, borderBottomLeftRadius: 24 },
+    horizonLast: IOS ? {} : { borderTopRightRadius: 24, borderBottomRightRadius: 24 },
+    horizonSelected: IOS ? segment.selected : { backgroundColor: c.primary, borderRadius: 24 },
+    horizonText: IOS ? { ...segment.text, fontSize: 14 } : { fontSize: 14, fontWeight: '500', color: c.ink },
+    horizonTextSelected: IOS ? segment.selectedText : { color: c.onAction },
+    breakdown: IOS ? { ...iosGroup(c), borderRadius: 26 } : {},
+    breakdownRow: {
       flexDirection: 'row',
-      paddingHorizontal: spacing.xl,
-      gap: spacing.xs,
-      marginBottom: spacing.md,
+      alignItems: 'stretch',
+      ...(IOS ? { paddingLeft: 16 } : {}),
     },
-    chip: {
+    breakdownBody: {
       flex: 1,
-      minHeight: 48,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderRadius: radius.action,
-      borderWidth: 1,
-      borderColor: c.border,
-    },
-    chipSelected: { backgroundColor: c.primarySoft, borderColor: c.primary },
-    chipText: {
-      fontSize: type.metaSize,
-      color: c.ink,
-    },
-    chipTextSelected: { color: c.primary, fontWeight: type.titleWeight },
-    card: {
-      marginHorizontal: spacing.xl,
-      marginBottom: spacing.md,
-      padding: spacing.lg,
-      borderRadius: radius.action,
-      backgroundColor: c.faint,
-    },
-    label: {
-      fontSize: type.metaSize,
-      color: c.muted,
-      marginBottom: spacing.xs,
-    },
-    big: {
-      fontSize: type.balanceSize,
-      fontWeight: type.balanceWeight,
-      color: c.ink,
-    },
-    bigNegative: { color: c.expense },
-    gridHeader: {
-      flexDirection: 'row',
-      marginBottom: spacing.xs,
-    },
-    gridCell: {
-      flex: 1,
-      fontSize: type.metaSize,
-      color: c.muted,
-      textAlign: 'right',
-    },
-    gridCellFirst: { textAlign: 'left', flex: 1.4 },
-    gridRow: {
-      flexDirection: 'row',
-      paddingVertical: spacing.xs,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.border,
-    },
-    gridRowLabel: {
-      flex: 1.4,
-      fontSize: type.bodySize,
-      color: c.ink,
-    },
-    gridRowCell: {
-      flex: 1,
-      fontSize: type.bodySize,
-      color: c.ink,
-      textAlign: 'right',
-    },
-    assumption: {
-      fontSize: type.bodySize,
-      color: c.ink,
-      marginBottom: spacing.sm,
-    },
-    disclaimer: {
-      fontSize: type.metaSize,
-      color: c.muted,
-      marginTop: spacing.xs,
-    },
-    section: {
-      fontSize: type.metaSize,
-      color: c.muted,
-      paddingHorizontal: spacing.xl,
-      marginTop: spacing.sm,
-      marginBottom: spacing.sm,
-    },
-    row: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.md,
-      minHeight: 48,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.border,
+      gap: IOS ? 10 : 12,
+      minHeight: IOS ? 46 : 44,
+      paddingRight: IOS ? 16 : 0,
     },
-    rowTitle: {
-      flex: 1,
-      fontSize: type.bodySize,
-      color: c.ink,
+    divider: {
+      borderTopWidth: IOS ? StyleSheet.hairlineWidth : 1,
+      borderTopColor: IOS ? c.border : c.outline,
     },
-    rowValue: {
-      fontSize: type.bodySize,
-      fontWeight: type.titleWeight,
-      color: c.ink,
-      marginLeft: spacing.md,
-      textAlign: 'right',
+    breakdownLabel: { flex: 1, fontSize: IOS ? 17 : 14, color: c.ink },
+    breakdownValue: { fontSize: IOS ? 17 : 14, fontWeight: IOS ? '400' : '500', color: c.ink },
+    total: { fontSize: IOS ? 17 : 16, fontWeight: IOS ? '600' : '500' },
+    runway: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: IOS ? 12 : 16,
+      padding: 16,
+      borderRadius: IOS ? 26 : 12,
+      backgroundColor: cardColor,
     },
-    rowValueGood: { color: c.income },
-    rowValueBad: { color: c.expense },
-    mutedValue: {
-      fontSize: type.bodySize,
-      color: c.muted,
-      marginLeft: spacing.md,
-      textAlign: 'right',
-    },
-    empty: {
-      fontSize: type.bodySize,
-      color: c.muted,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.xl,
-      textAlign: 'center',
-    },
-    error: {
-      fontSize: type.bodySize,
-      color: c.expense,
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.md,
-    },
+    runwayText: { flex: 1, fontSize: IOS ? 15 : 14, lineHeight: 20, color: c.ink },
+    card: { gap: 10, padding: 16, borderRadius: IOS ? 20 : 12, backgroundColor: cardColor },
+    cardHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 },
+    cardTitle: { fontSize: 16, fontWeight: '700', color: c.ink },
+    score: { fontSize: 14, fontWeight: '700', color: c.ink },
+    line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+    lineLabel: { flexShrink: 1, fontSize: 14, color: c.muted },
+    lineValue: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: c.ink, textAlign: 'right' },
+    good: { color: c.income },
+    bad: { color: c.expense },
+    muted: { fontWeight: '400', color: c.muted },
+    recommendation: { fontSize: 14, color: c.ink },
+    meta: { fontSize: 12, color: c.muted },
+    error: { fontSize: type.bodySize, color: c.expense },
   });
+};

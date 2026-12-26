@@ -1,61 +1,106 @@
-import React from 'react';
-import { View } from 'react-native';
-import { Canvas, Path, Skia, Line, vec } from '@shopify/react-native-skia';
-import type { FlowPoint } from '../../utils/flow';
-import { usePalette } from '../../theme';
+import React, { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { IOS, usePalette, useThemedStyles, type Palette } from '../../theme';
+
+export interface ChartPoint {
+  date: number;
+  cents: number;
+}
+
+export interface ChartEvent {
+  /** Índice en `future`. */
+  index: number;
+  netCents: number;
+  /** Solo en los movimientos destacados, p. ej. «Salario +440». */
+  label?: string;
+}
 
 interface FlowChartProps {
-  points: FlowPoint[];
-  width: number;
-  height?: number;
+  /** Saldo al cierre de cada día, hasta hoy. */
+  past: ChartPoint[];
+  /** Saldo previsto desde hoy. Vacío: sin parte futura. */
+  future: ChartPoint[];
+  events?: ChartEvent[];
+  startLabel: string;
+  todayLabel: string;
+  endLabel: string;
+  accessibilityLabel: string;
+  initialWidth: number;
 }
 
-/** Curvas suaves de ingresos/gastos por día (Skia). */
-export default function FlowChart({ points, width, height = 130 }: FlowChartProps) {
+const PLOT = IOS ? 140 : 136;
+const TOP = 24;
+const BOTTOM = PLOT - 14;
+// Hoy cae donde en el diseño: el resto es la previsión.
+const TODAY_AT = 0.444;
+const LABEL_WIDTH = 110;
+
+/** Saldo pasado (área) y previsto (línea discontinua), en escalones. */
+export default function FlowChart({ past, future, events = [], startLabel, todayLabel, endLabel, accessibilityLabel, initialWidth }: FlowChartProps) {
   const palette = usePalette();
-  if (points.length < 2) {
-    return <View style={{ width, height }} />;
-  }
-  const padX = 4;
-  const padTop = 10;
-  const padBottom = 6;
-  const innerW = width - padX * 2;
-  const innerH = height - padTop - padBottom;
-  const max = Math.max(1, ...points.map(p => Math.max(p.incomeCents, p.expenseCents)));
-  const n = points.length;
-  const xFor = (i: number) => padX + (i / (n - 1)) * innerW;
-  const yFor = (v: number) => padTop + innerH - (v / max) * innerH;
-
-  const buildPath = (key: 'incomeCents' | 'expenseCents') => {
-    const path = Skia.Path.Make();
-    for (let i = 0; i < n; i++) {
-      const x = xFor(i);
-      const y = yFor(points[i][key]);
-      if (i === 0) {
-        path.moveTo(x, y);
-      } else {
-        const px = xFor(i - 1);
-        const py = yFor(points[i - 1][key]);
-        const cx = (px + x) / 2;
-        path.cubicTo(cx, py, cx, y, x, y);
-      }
-    }
-    return path;
-  };
-
-  const gridColor = palette.track;
-  const rows = 4;
+  const styles = useThemedStyles(makeStyles);
+  const [width, setWidth] = useState(initialWidth);
+  const todayX = future.length ? width * TODAY_AT : width - 8;
+  const values = [...past, ...future].map(point => point.cents);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const y = (cents: number) => (max === min ? (TOP + BOTTOM) / 2 : BOTTOM - ((cents - min) / (max - min)) * (BOTTOM - TOP));
+  const xPast = (i: number) => (past.length < 2 ? 0 : (i / (past.length - 1)) * todayX);
+  const xFuture = (i: number) => (future.length < 2 ? todayX : todayX + (i / (future.length - 1)) * (width - todayX - 4));
+  const steps = (points: ChartPoint[], x: (i: number) => number) =>
+    points.map((point, i) => (i ? `H${x(i)}V${y(point.cents)}` : `M${x(0)} ${y(point.cents)}`)).join('');
+  const pastPath = past.length ? steps(past, xPast) : '';
+  const now = past.length ? past[past.length - 1].cents : 0;
+  const futurePath = future.length ? `M${todayX} ${y(now)}V${y(future[0].cents)}${steps(future, xFuture).replace(/^M[^HV]*/, '')}` : '';
 
   return (
-    <Canvas style={{ width, height }} testID="flow-chart">
-      {Array.from({ length: rows + 1 }, (_, i) => {
-        const y = padTop + (i / rows) * innerH;
-        return (
-          <Line key={`g${i}`} p1={vec(padX, y)} p2={vec(width - padX, y)} color={gridColor} strokeWidth={1} />
-        );
-      })}
-      <Path path={buildPath('incomeCents')} style="stroke" strokeWidth={2.5} color={palette.income} strokeCap="round" strokeJoin="round" />
-      <Path path={buildPath('expenseCents')} style="stroke" strokeWidth={2.5} color={palette.expense} strokeCap="round" strokeJoin="round" />
-    </Canvas>
+    <View
+      testID="flow-chart"
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={accessibilityLabel}
+      style={styles.root}
+      onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      <Svg width={width} height={PLOT}>
+        {pastPath ? <Path d={`${pastPath}V${PLOT}H0Z`} fill={palette.primarySoft} /> : null}
+        {pastPath ? <Path d={pastPath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" /> : null}
+        {futurePath ? <Path d={futurePath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeDasharray="5 4" /> : null}
+        <Line x1={todayX} y1={IOS ? 0 : 8} x2={todayX} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
+        {events.map(event => (
+          <Circle key={event.index} cx={xFuture(event.index)} cy={y(future[event.index].cents)} r={4}
+            fill={event.netCents < 0 ? palette.expense : palette.income} />
+        ))}
+        <Circle cx={todayX} cy={y(now)} r={7} fill={palette.primary} stroke={palette.paper} strokeWidth={3} />
+      </Svg>
+      {events.filter(event => event.label).map(event => (
+        <Text
+          key={event.index}
+          numberOfLines={1}
+          style={[styles.event, {
+            color: event.netCents < 0 ? palette.expense : palette.income,
+            left: Math.max(0, Math.min(width - LABEL_WIDTH, xFuture(event.index) - LABEL_WIDTH / 2)),
+            top: event.netCents < 0
+              ? Math.min(PLOT - 16, y(future[event.index].cents) + 8)
+              : Math.max(0, y(future[event.index].cents) - 22),
+          }]}>
+          {event.label}
+        </Text>
+      ))}
+      <View style={styles.axis}>
+        <Text style={styles.axisText}>{startLabel}</Text>
+        <Text style={[styles.axisToday, { left: Math.max(0, Math.min(width - 60, todayX - 30)) }]}>{todayLabel}</Text>
+        <Text style={styles.axisText}>{future.length ? endLabel : ''}</Text>
+      </View>
+    </View>
   );
 }
+
+const makeStyles = (c: Palette) =>
+  StyleSheet.create({
+    root: { alignSelf: 'stretch', overflow: 'hidden' },
+    event: { position: 'absolute', width: LABEL_WIDTH, textAlign: 'center', fontSize: 12, fontWeight: IOS ? '600' : '500' },
+    axis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, minHeight: 16 },
+    axisText: { fontSize: 12, color: c.muted },
+    axisToday: { position: 'absolute', width: 60, textAlign: 'center', fontSize: 12, fontWeight: IOS ? '600' : '700', color: c.ink },
+  });

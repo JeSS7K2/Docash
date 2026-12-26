@@ -1,25 +1,16 @@
 import { StyleSheet } from 'react-native';
-import { radius, spacing, type, type Palette } from '../../theme';
+import { type Palette } from '../../theme';
 
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
-    body: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
-    summaryGrid: { flexDirection: 'row', gap: spacing.sm },
-    summaryCard: { flex: 1, minHeight: 72, borderRadius: radius.action, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center', padding: spacing.sm },
-    summaryValue: { color: c.primary, fontSize: 22, fontWeight: '800' },
-    summaryLabel: { color: c.muted, fontSize: 12, fontWeight: '700', textAlign: 'center', marginTop: spacing.xs },
-    section: { color: c.ink, fontSize: type.actionSize, fontWeight: '800', marginTop: spacing.xl, marginBottom: spacing.md },
-    week: { flexDirection: 'row', justifyContent: 'space-between' },
-    day: { alignItems: 'center', gap: spacing.xs, flex: 1 },
-    dayDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: c.faint, alignItems: 'center', justifyContent: 'center' },
-    confirmed: { backgroundColor: c.primary },
-    rest: { backgroundColor: c.track },
-    missed: { backgroundColor: c.expenseSoft },
-    dayLabel: { color: c.ink, fontSize: 12, fontWeight: '800' },
-    dayStatus: { color: c.muted, fontSize: 10, textAlign: 'center' },
-    helper: { color: c.muted, fontSize: type.metaSize, lineHeight: 20, marginTop: spacing.md },
-    milestone: { minHeight: 44, borderBottomWidth: 1, borderBottomColor: c.border, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    milestoneText: { color: c.ink, fontSize: type.bodySize, fontWeight: '700' },
-    settingsButton: { minHeight: 44, marginTop: spacing.lg, borderWidth: 1, borderColor: c.primary, borderRadius: radius.action, alignItems: 'center', justifyContent: 'center' },
-    settingsText: { color: c.primary, fontSize: type.bodySize, fontWeight: '800' },
+    body: { gap: 10 },
+    stats: { flexDirection: 'row', gap: 8 },
+    week: { flexDirection: 'row' },
+    day: { flex: 1, alignItems: 'center', gap: 4 },
+    dot: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: c.outline, alignItems: 'center', justifyContent: 'center' },
+    confirmed: { backgroundColor: c.primary, borderColor: c.primary },
+    rest: { backgroundColor: c.primarySoft, borderColor: c.primarySoft },
+    missed: { backgroundColor: c.expenseSoft, borderColor: c.expenseSoft },
+    dayLabel: { color: c.muted, fontSize: 11 },
+    helper: { color: c.muted, fontSize: 12, lineHeight: 17 },
   });

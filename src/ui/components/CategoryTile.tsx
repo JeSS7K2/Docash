@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { usePalette, useThemedStyles, type Palette } from '../../theme';
+import { IOS, usePalette, useThemedStyles, type Palette } from '../../theme';
 import { MaterialIcon, type MaterialIconName } from '../icons';
 
 interface CategoryTileProps {
@@ -46,7 +46,12 @@ export default function CategoryTile({
           <MaterialIcon name={icon} color={color} size={24} />
         </View>
         {badge ? (
-          <View style={[styles.badge, { backgroundColor: badge === 'remove' ? palette.expense : palette.primary }]}>
+          <View style={[styles.badge, {
+            // iPhone: quitar en gris y recuperar en verde, arriba a la izquierda.
+            backgroundColor: badge === 'remove'
+              ? IOS ? palette.muted : palette.expense
+              : IOS ? palette.income : palette.primary,
+          }]}>
             <MaterialIcon name={badge} color={palette.onAction} size={16} />
           </View>
         ) : null}
@@ -65,7 +70,7 @@ const makeStyles = (c: Palette) =>
     tile: { alignItems: 'center', gap: 6, paddingVertical: 4, minWidth: 0 },
     circle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
     badge: {
-      position: 'absolute', top: -4, right: -4, width: 22, height: 22, borderRadius: 11,
+      position: 'absolute', top: -4, ...(IOS ? { left: -4 } : { right: -4 }), width: 22, height: 22, borderRadius: 11,
       alignItems: 'center', justifyContent: 'center',
     },
     label: { color: c.ink, fontSize: 12, lineHeight: 16, fontWeight: '500', textAlign: 'center' },
