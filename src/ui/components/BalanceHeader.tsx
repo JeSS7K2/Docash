@@ -1,68 +1,67 @@
 import React from 'react';
-import { Box, Pressable, Text } from '@gluestack-ui/themed';
+import { Pressable, Text, View } from 'react-native';
 import { useMoney } from '../../state/useMoney';
 import { useTranslation } from '../../i18n';
 import { IOS, usePalette, useThemedStyles } from '../../theme';
-import { AccountIcon } from '../icons';
-import { ChevronDown, ChevronRight } from 'react-native-feather';
+import { Icon, MaterialIcon } from '../icons';
 import { makeStyles } from './BalanceHeader.styles';
+
+interface MonthTotal {
+  /** Texto visible. */
+  text: string;
+  /** Nombre accesible completo. */
+  label: string;
+}
 
 interface BalanceHeaderProps {
   balanceCents: number;
   accountName: string;
-  accountId?: string;
-  accountIcon?: string;
   onPressAccount?: () => void;
-  variant?: 'default' | 'hero';
+  income: MonthTotal;
+  expense: MonthTotal;
 }
 
-/** Gana la jerarquía: es lo único en 34/800 de la pantalla. */
-export default function BalanceHeader({ balanceCents, accountName, accountId, accountIcon, onPressAccount, variant = 'default' }: BalanceHeaderProps) {
+/** Cuenta, saldo total y entradas/salidas del mes. */
+export default function BalanceHeader({ balanceCents, accountName, onPressAccount, income, expense }: BalanceHeaderProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const money = useMoney();
   const { t } = useTranslation();
-  if (IOS && variant === 'hero') {
+  const total = (item: MonthTotal, up: boolean) => {
+    const color = up ? palette.income : palette.expense;
     return (
-      <Box style={styles.iosRoot}>
-        <Pressable
-          disabled={!onPressAccount}
-          testID={onPressAccount ? 'account-selector' : undefined}
-          accessibilityRole={onPressAccount ? 'button' : undefined}
-          accessibilityLabel={onPressAccount ? t('accounts.select.named', { name: accountName }) : undefined}
-          style={styles.iosAccount}
-          onPress={onPressAccount}>
-          <Text style={[styles.iosAccountName, !onPressAccount && { color: palette.muted }]} testID="account-name" numberOfLines={1}>{accountName}</Text>
-          {onPressAccount ? <ChevronDown width={18} height={18} color={palette.primary} strokeWidth={2} /> : null}
-        </Pressable>
-        <Text style={styles.iosBalance} testID="balance-total" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
-          {money(balanceCents)}
-        </Text>
-      </Box>
+      <View style={styles.total} accessible accessibilityLabel={item.label}>
+        {IOS
+          ? <Icon name={up ? 'ArrowUp' : 'ArrowDown'} color={color} size={14} strokeWidth={3} />
+          : <MaterialIcon name={up ? 'arrow_upward' : 'arrow_downward'} color={color} size={18} />}
+        <Text style={[styles.totalText, { color }]} numberOfLines={1}>{item.text}</Text>
+      </View>
     );
-  }
+  };
   return (
-      <Box style={[styles.root, variant === 'hero' && styles.heroRoot]}>
-      <Box style={variant === 'hero' ? styles.heroContent : undefined}>
-        <Text style={[styles.label, variant === 'hero' && styles.heroText]}>
-          {variant === 'hero' ? t('home.currentBalance') : t('balance.total')}
-        </Text>
-        <Text
-          style={[styles.balance, variant === 'hero' && styles.heroText]}
-          testID="balance-total"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.6}>
-          {money(balanceCents)}
-        </Text>
-      </Box>
-      <Pressable disabled={!onPressAccount} testID={onPressAccount ? 'account-selector' : undefined} accessibilityRole={onPressAccount ? 'button' : undefined} accessibilityLabel={onPressAccount ? t('accounts.select.named', { name: accountName }) : undefined} style={[styles.account, variant === 'hero' && styles.heroAccount, onPressAccount && styles.accountTouchable]} onPress={onPressAccount}>
-        <AccountIcon id={accountId} icon={accountIcon} color={variant === 'hero' ? palette.onAction : palette.muted} size={variant === 'hero' ? 28 : 16} />
-        <Text style={[styles.accountName, variant === 'hero' && styles.heroMuted]} testID="account-name" numberOfLines={1}>
-          {accountName}
-        </Text>
-        {variant === 'hero' ? <ChevronRight width={22} height={22} color={palette.onAction} strokeWidth={2} /> : null}
+    <View style={styles.root}>
+      <Pressable
+        disabled={!onPressAccount}
+        hitSlop={8}
+        testID={onPressAccount ? 'account-selector' : undefined}
+        accessibilityRole={onPressAccount ? 'button' : undefined}
+        accessibilityLabel={onPressAccount ? t('accounts.select.named', { name: accountName }) : undefined}
+        style={styles.account}
+        onPress={onPressAccount}>
+        {IOS ? null : <MaterialIcon name="account_balance_wallet" color={palette.primary} size={18} />}
+        <Text style={styles.accountName} testID="account-name" numberOfLines={1}>{accountName}</Text>
+        {!onPressAccount ? null : IOS
+          ? <Icon name="ChevronDown" color={palette.primary} size={13} strokeWidth={3} />
+          : <MaterialIcon name="arrow_drop_down" color={palette.muted} size={18} />}
       </Pressable>
-    </Box>
+      {IOS ? null : <Text style={styles.label}>{t('home.currentBalance')}</Text>}
+      <Text style={styles.balance} testID="balance-total" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {money(balanceCents)}
+      </Text>
+      <View style={styles.totals}>
+        {total(income, true)}
+        {total(expense, false)}
+      </View>
+    </View>
   );
 }

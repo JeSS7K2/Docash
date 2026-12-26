@@ -283,3 +283,81 @@ export function forecastAtHorizon(
 ): ForecastResult {
   return buildForecast({ ...raw, horizonDays });
 }
+
+export interface ForecastEvent {
+  /** Índice en `days`. */
+  index: number;
+  incomeCents: number;
+  expenseCents: number;
+}
+
+export interface ForecastSummary {
+  /** Programado más lo ya registrado con fecha posterior a hoy. */
+  upcomingIncomeCents: number;
+  upcomingExpenseCents: number;
+  /** Neto de transferencias futuras que entran o salen del alcance. */
+  transferNetCents: number;
+  /** Ingreso menos gasto estimado por el historial. */
+  estimatedNetCents: number;
+  /** Saldo final solo con lo registrado y programado, sin estimado. */
+  scheduledEndBalanceCents: number;
+  /** Saldo por día sin estimado; misma longitud que `days`. */
+  scheduledSeries: number[];
+  lowest: { index: number; date: number; balanceCents: number };
+  events: ForecastEvent[];
+}
+
+/** Reparte el pronóstico en "con lo programado" y "lo que estima el historial". */
+export function summarizeForecast(forecast: ForecastResult): ForecastSummary {
+  const { days, real, scheduled, estimated } = forecast;
+  const upcomingIncomeCents = sumSafeCents([scheduled.incomeCents, real.incomeCents, -days[0].real.incomeCents]);
+  const upcomingExpenseCents = sumSafeCents([scheduled.expenseCents, real.expenseCents, -days[0].real.expenseCents]);
+  const estimatedNetCents = sumSafeCents([estimated.incomeCents, -estimated.expenseCents]);
+  const scheduledEndBalanceCents = sumSafeCents([forecast.endBalanceCents, -estimatedNetCents]);
+  const transferNetCents = sumSafeCents([
+    scheduledEndBalanceCents, -forecast.currentBalanceCents, -upcomingIncomeCents, upcomingExpenseCents,
+  ]);
+
+  let estimatedSoFar = 0;
+  const events: ForecastEvent[] = [];
+  const scheduledSeries = days.map((day, index) => {
+    estimatedSoFar = sumSafeCents([estimatedSoFar, day.estimated.incomeCents, -day.estimated.expenseCents]);
+    const incomeCents = sumSafeCents([day.scheduled.incomeCents, index > 0 ? day.real.incomeCents : 0]);
+    const expenseCents = sumSafeCents([day.scheduled.expenseCents, index > 0 ? day.real.expenseCents : 0]);
+    if (incomeCents > 0 || expenseCents > 0) {
+      events.push({ index, incomeCents, expenseCents });
+    }
+    return sumSafeCents([day.balanceCents, -estimatedSoFar]);
+  });
+  const low = scheduledSeries.reduce((best, value, index) => (value < scheduledSeries[best] ? index : best), 0);
+
+  return {
+    upcomingIncomeCents,
+    upcomingExpenseCents,
+    transferNetCents,
+    estimatedNetCents,
+    scheduledEndBalanceCents,
+    scheduledSeries,
+    lowest: { index: low, date: days[low].date, balanceCents: scheduledSeries[low] },
+    events,
+  };
+}
+
+/**
+ * Días que el saldo cubre los gastos previstos si no entrara nada más.
+ * null = aguanta todo el horizonte.
+ */
+export function daysCoveredWithoutIncome(forecast: ForecastResult): number | null {
+  let balance = forecast.currentBalanceCents;
+  for (let index = 0; index < forecast.days.length; index += 1) {
+    const day = forecast.days[index];
+    balance = sumSafeCents([
+      balance, -day.scheduled.expenseCents, -day.estimated.expenseCents,
+      index > 0 ? -day.real.expenseCents : 0,
+    ]);
+    if (balance < 0) {
+      return index;
+    }
+  }
+  return null;
+}

@@ -25,6 +25,11 @@ export const makeStyles = (c: Palette) =>
       justifyContent: 'center',
     },
     navButtonHidden: { opacity: 0 },
+    spread: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginHorizontal: -10 },
+    spreadLabel: { flexShrink: 1, fontSize: 16, fontWeight: IOS ? '600' : '500', color: c.ink },
+    titleMenu: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, flexShrink: 1, paddingHorizontal: 14 },
+    titleLabel: { flexShrink: 1, fontSize: 20, fontWeight: '600', color: c.ink },
+    titleArrows: { flexDirection: 'row' },
     label: { fontSize: type.titleSize, fontWeight: type.titleWeight, color: c.ink },
     ...(IOS ? iosChips(c) : {
       chips: { flexDirection: 'row' as const, gap: spacing.sm, justifyContent: 'center' as const },

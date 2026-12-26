@@ -8,7 +8,6 @@ import { seedDatabase } from '../src/db/seed';
 import { createTestDatabase } from '../src/db/testDb';
 import { reportDictionary } from '../src/i18n/report';
 import { useSettings } from '../src/state/useSettings';
-import { darkPalette, lightPalette } from '../src/theme';
 
 const mockExport = {
   exportCsv: jest.fn(async () => '/tmp/docash-exports/report.csv'),
@@ -68,7 +67,7 @@ describe('ReportSheet (P8-02)', () => {
     const db = await seedOneExpense();
     const { screen } = renderSheet(db);
 
-    await waitFor(() => expect(screen.getByText('Compartir CSV')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('report-stats-USD')).toBeTruthy());
     expect(screen.getByText('Compartir PDF')).toBeTruthy();
     expect(screen.getByText('Todas las cuentas')).toBeTruthy();
 
@@ -87,7 +86,7 @@ describe('ReportSheet (P8-02)', () => {
     const db = await seedOneExpense();
     const { screen } = renderSheet(db);
 
-    await waitFor(() => expect(screen.getByText('Compartir PDF')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('report-stats-USD')).toBeTruthy());
     fireEvent.press(screen.getByTestId('report-export-pdf'));
     await waitFor(() => expect(mockExport.exportPdf).toHaveBeenCalled());
     const [lines, filename] = mockExport.exportPdf.mock.calls[0] as unknown as [string[], string];
@@ -101,7 +100,7 @@ describe('ReportSheet (P8-02)', () => {
     const db = await seedOneExpense();
     mockExport.exportCsv.mockRejectedValueOnce(new Error('boom'));
     const { screen } = renderSheet(db);
-    await waitFor(() => expect(screen.getByText('Compartir CSV')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('report-stats-USD')).toBeTruthy());
     fireEvent.press(screen.getByTestId('report-export-csv'));
     await waitFor(() =>
       expect(mockShowToast).toHaveBeenCalledWith('No se pudo generar el archivo'),
@@ -130,15 +129,14 @@ describe('ReportSheet (P8-02)', () => {
     await waitFor(() => expect(screen.getByText('No hay movimientos en esta selección')).toBeTruthy());
   });
 
-  it('adapts to dark theme (accent color from dark palette)', async () => {
+  it('is a full page that closes from its header', async () => {
     const db = await seedOneExpense();
-    useSettings.setState({ theme: 'dark' });
-    const { screen } = renderSheet(db);
-    await waitFor(() => expect(screen.getByText('Exportar CSV')).toBeTruthy());
-    const title = screen.getByText('Exportar CSV');
-    const color = (title.props.style as { color?: string }[]).find(s => s?.color)?.color;
-    expect(color).toBe(darkPalette.primary);
-    expect(color).not.toBe(lightPalette.primary);
+    const { screen, onClose } = renderSheet(db);
+    await waitFor(() => expect(screen.getByTestId('report-stats-USD')).toBeTruthy());
+    expect(screen.getByText('Informe')).toBeTruthy();
+    expect(screen.getByText('Diciembre de 2026')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('report-close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('report dictionary keeps en/es parity', () => {

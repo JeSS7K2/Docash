@@ -39,7 +39,9 @@ export function formatCents(
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
-    currencyDisplay: 'narrowSymbol',
+    currencyDisplay: 'symbol',
+    // es-ES no separa los millares de cuatro cifras si no se pide.
+    useGrouping: true,
     minimumFractionDigits: scale,
     maximumFractionDigits: scale,
   }).format(cents / div);

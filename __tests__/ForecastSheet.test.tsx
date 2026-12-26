@@ -89,22 +89,24 @@ describe('ForecastSheet', () => {
     const screen = render(<ForecastSheet db={db} visible onClose={jest.fn<() => void>()} accountIds={['acc_cash']} />);
 
     await waitFor(() => expect(screen.getByTestId('forecast-summary')).toBeTruthy());
-    // Saldo real con lo de hoy: +45000 − 22500 − 500 = 22000 → $220.00.
-    // El ingreso posfechado (+700) solo cuenta en la proyección.
-    expect(screen.getByText('$220.00')).toBeTruthy();
-    // Proyección 30d: 22500 + 700 − 500 − 8700 + 30000 − 6300 = 37700
-    expect(screen.getByTestId('forecast-projected').props.children).toBe('$377.00');
+    const line = (id: string) => screen.getByTestId(`forecast-line-${id}`).props.accessibilityLabel;
+    // Saldo real con lo de hoy: +45000 − 22500 − 500 = 22000.
+    expect(line('today')).toBe("Today's balance: 220.00");
+    // El ingreso posfechado (+700) cuenta junto a lo programado: 29 × 300.
+    expect(line('income')).toBe('Scheduled income: +7.00');
+    expect(line('expense')).toBe('Scheduled payments: −87.00');
+    expect(line('scheduled')).toBe('With what is scheduled: 140.00');
+    // Estimado: +30000 − 6300 = 23700; en total 37700.
+    expect(line('estimated')).toBe('If you carry on as in the last 45 days: +237.00');
+    expect(line('likely')).toBe('Most likely: 377.00');
+    expect(screen.getByTestId('forecast-projected').props.children).toBe('$140.00');
+    expect(screen.getByTestId('forecast-chart')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Gym −3')).toBeTruthy());
     // Supuestos visibles.
     expect(screen.getByText('Historical average over 45 days: +$10.00 / -$5.00 per day')).toBeTruthy();
     expect(screen.getByText('29 scheduled rules in the horizon: +$0.00 / -$2.90 per day on average')).toBeTruthy();
     expect(screen.getByText('Estimated = historical average minus scheduled average (never below 0)')).toBeTruthy();
     expect(screen.getByText('Forecasts are projections: they are never recorded as movements')).toBeTruthy();
-    // Desglose por capas: real +700/−500, programado −8700, estimado +30000/−6000.
-    expect(screen.getByTestId('forecast-real-incomeCents').props.children).toBe('$7.00');
-    expect(screen.getByTestId('forecast-real-expenseCents').props.children).toBe('$5.00');
-    expect(screen.getByTestId('forecast-scheduled-expenseCents').props.children).toBe('$87.00');
-    expect(screen.getByTestId('forecast-estimated-incomeCents').props.children).toBe('$300.00');
-    expect(screen.getByTestId('forecast-estimated-expenseCents').props.children).toBe('$63.00');
   });
 
   it('renders the explainable versioned health report with uncertainty and recommendations', async () => {
@@ -118,8 +120,8 @@ describe('ForecastSheet', () => {
     expect(screen.getByText('Uncertainty: Medium')).toBeTruthy();
     expect(screen.getByTestId('forecast-health-runway').props.children[1].props.children).toBe('44 days of expenses covered');
     expect(screen.getByTestId('forecast-health-savingsRate').props.children[1].props.children).toBe('50% of income');
-    // Todo dentro de umbral: sin recomendaciones, y así se dice (nada inventado).
-    expect(screen.getByText('No recommendations: nothing out of threshold')).toBeTruthy();
+    // Todo dentro de umbral: ni recomendaciones ni su rótulo.
+    expect(screen.queryByText('Recommendations')).toBeNull();
   });
 
   it('recomputes the projection when the horizon changes, without new queries', async () => {
@@ -127,16 +129,16 @@ describe('ForecastSheet', () => {
     const screen = render(<ForecastSheet db={db} visible onClose={jest.fn<() => void>()} accountIds={['acc_cash']} />);
     await waitFor(() => expect(screen.getByTestId('forecast-projected')).toBeTruthy());
 
+    const likely = () => screen.getByTestId('forecast-line-likely').props.accessibilityLabel;
     fireEvent.press(screen.getByTestId('forecast-horizon-7'));
     // 7 días: 6 ocurrencias ×300 = 1800 (257/día); estimado (500−257)×7 = 1701.
     // 22500 + 700 − 500 − 1800 + 7000 − 1701 = 26199
-    expect(screen.getByTestId('forecast-projected').props.children).toBe('$261.99');
+    expect(likely()).toBe('Most likely: 261.99');
 
     fireEvent.press(screen.getByTestId('forecast-horizon-365'));
     // 365 días: toda la regla diaria (364×300) más el estimado anual.
-    const projected365 = screen.getByTestId('forecast-projected').props.children;
-    expect(projected365).not.toBe('$377.00');
-    expect(projected365).not.toBe('$261.99');
+    expect(likely()).not.toBe('Most likely: 377.00');
+    expect(likely()).not.toBe('Most likely: 261.99');
   });
 
   it('localizes to Spanish with the locale setting', async () => {
@@ -144,8 +146,8 @@ describe('ForecastSheet', () => {
     useSettings.getState().setLocale('es');
     const screen = render(<ForecastSheet db={db} visible onClose={jest.fn<() => void>()} accountIds={['acc_cash']} />);
 
-    await waitFor(() => expect(screen.getByText('Saldo actual (real)')).toBeTruthy());
-    expect(screen.getByText('Supuestos')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Saldo de hoy')).toBeTruthy());
+    expect(screen.getByText('Con lo programado')).toBeTruthy();
     expect(screen.getByText('Salud financiera')).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByTestId('forecast-health-score').props.children).toBe('Puntuación 83/100'),

@@ -345,3 +345,14 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Páginas, pestañas, subpáginas de Ajustes y avatar usan la animación de React Native; el cierre de página usa `exiting` de Reanimated.
 - Reproducido y verificado en emulador (cuatro combinaciones de scroll y movimiento del dedo). Jest 581/581. Sin probar en teléfono físico ni en build de release.
 
+## Botón del asistente arrastrable (2026-12-26)
+
+- El botón se arrastra y recuerda su sitio; muestra la cara del asistente elegido.
+- Comprobado en la web con un navegador sin ventana. Sin comprobar en Android.
+
+## Interfaz según el diseño (2026-12-26)
+
+- Implementadas las pantallas de `design/` en Android y en el estilo iPhone: Inicio sin carrusel, Movimientos, Plan, Análisis, registro, categorías, cuentas, transferencias, Ajustes, seguridad, datos, rachas y widgets. Piezas comunes en `src/ui/components/kit.tsx`.
+- Importes: separador de millares siempre y símbolo de divisa completo (`US$` en español).
+- Verificado: TypeScript sin errores, ESLint sin errores, Jest 92 suites y 610 pruebas, y recorrido visual de la web en los dos estilos con datos de ejemplo.
+- Sin probar en teléfono físico. La verificación nativa en emulador se anota aparte.

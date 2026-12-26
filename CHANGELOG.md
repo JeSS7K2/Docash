@@ -6,6 +6,16 @@ Detalle por versión en [`changelogs/`](./changelogs).
 
 ## [Sin publicar]
 
+## [1.5.0] - 2026-12-26
+
+### Cambiado
+- Toda la interfaz sigue el diseño nuevo, en Android y en el estilo iPhone.
+- Inicio ya no tiene carrusel: saldo, gráfico con previsión, lo que queda para gastar, revisión diaria y últimos movimientos.
+
+### Añadido
+- El botón del asistente se puede arrastrar y muestra la cara de tu asistente.
+- Primer uso con saldo inicial, nombre en Ajustes y páginas completas para filtros, búsqueda, cuentas, transferencias y categorías.
+
 ## [1.3.1] - 2026-12-25
 
 ### Corregido

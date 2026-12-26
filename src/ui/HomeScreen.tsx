@@ -10,28 +10,29 @@ import {
   SafeAreaView,
   ScrollView,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { requestWidgetUpdate } from 'react-native-android-widget';
-import type { Database } from '@nozbe/watermelondb';
+import { Q, type Database } from '@nozbe/watermelondb';
 import { database, ensurePerformanceSetup } from '../db/database';
 import {
   fetchRecentTransactions,
-  getDailyFlowTransactions,
   getPeriodTotals,
   getAccountBalance,
   getEarliestTransactionDate,
 } from '../db/queries';
+import { fetchForecastRaw } from '../db/forecast';
+import { budgetScopeOf, getBudgetProgressCents, getBudgets } from '../db/budgets';
+import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
+import { forecastAtHorizon } from '../utils/forecast';
 import { ensureSystemCategories, seedDatabase } from '../db/seed';
 import { seedMockData } from '../db/mock';
 import { ACCOUNTS_UI, ASSISTANT_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
 import { deleteTransaction, type EntryKind } from '../db/operations';
 import { runDueRecurring } from '../db/recurring';
-import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
 import { runNotificationChecks, syncScheduledNotifications } from '../notifications/engine';
-import { onRemindersChanged } from '../notifications/agentReminders';
+import { isPlusActive, onRemindersChanged } from '../notifications/agentReminders';
 import { syncReminders } from '../notifications/reminderSync';
 import { syncAgentMessage } from '../notifications/agentMessage';
 import OnboardingGate from './components/OnboardingGate';
@@ -42,8 +43,9 @@ import { SlideshowWidget } from '../widgets/SlideshowWidget';
 import { QuickAddWidget } from '../widgets/QuickAddWidget';
 import { sumSafeCents } from '../utils/currency';
 import { formatCents } from '../utils/currency';
-import { labelForPeriod, rangeForPeriod, shiftAnchor, type EpochRange, type PeriodKind } from '../utils/dateRange';
-import { buildDailyFlow, FLOW_RANGES, type FlowRange } from '../utils/flow';
+import { rangeForPeriod, shiftAnchor, type EpochRange, type PeriodKind } from '../utils/dateRange';
+import { budgetLeft, buildBalanceSeries, FLOW_RANGES, type BudgetLeft, type FlowRange } from '../utils/flow';
+import { homeT } from '../i18n/screens/home';
 import { useEntry } from '../state/useEntry';
 import { useQuickAdd } from '../state/useQuickAdd';
 import { useFilters } from '../state/useFilters';
@@ -54,7 +56,7 @@ import { isAllAccountsSelection, resolveAccountScope } from '../state/accountSel
 import { useSettings } from '../state/useSettings';
 import { useTranslation, type TranslationKey } from '../i18n';
 import { useMoney } from '../state/useMoney';
-import { IOS, usePalette, useThemedStyles, useThemeName, spacing } from '../theme';
+import { IOS, usePalette, useThemedStyles, useThemeName } from '../theme';
 import BalanceHeader from './components/BalanceHeader';
 import EntrySheet from './components/EntrySheet';
 import QuickAddSheet from './components/QuickAddSheet';
@@ -71,6 +73,8 @@ import PlanScreen, { type PlanTab } from './PlanScreen';
 import SubscriptionsSheet from './components/SubscriptionsSheet';
 import ReportSheet from './components/ReportSheet';
 import AssistantSheet from './components/AssistantSheet';
+import AssistantButton from './components/AssistantButton';
+import { avatarOf, readPersona } from '../assistant/persona';
 import AssistantExpenseReview from './components/AssistantExpenseReview';
 import SheetScaffold from './components/SheetScaffold';
 import type { ExpenseMovementProposal } from '../assistant/movementProposal';
@@ -79,26 +83,98 @@ import { commitMovement } from '../assistant/commitMovement';
 import { commitMovementEdit, prepareMovementEditConfirmation, type MovementEditProposal } from '../assistant/commitMovementEdit';
 import { findRecord } from '../db/records';
 import randomId from '@nozbe/watermelondb/utils/common/randomId';
-import StreakCard from './components/StreakCard';
-import FlowChart from './components/FlowChart';
-import HomeCarousel, { type CarouselSlide } from './components/HomeCarousel';
+import FlowChart, { type ChartEvent, type ChartPoint } from './components/FlowChart';
+import { DailyReviewRow, ForecastLink, LeftToSpend } from './components/HomeCards';
+import TransactionList from './components/TransactionList';
+import TransactionListFilters, { type MovementFilters } from './components/TransactionListFilters';
+import TransactionListSearch, { filterRows, type MovementKind } from './components/TransactionListSearch';
 import StreakProgressSheet from './components/StreakProgressSheet';
 import StreakReviewSheet from './components/StreakReviewSheet';
 import StreakSettingsSheet from './components/StreakSettingsSheet';
 import SettingsSheet from './components/SettingsSheet';
 import TopBar from './components/TopBar';
-import TxRow, { type TxRowData } from './TxRow';
-import { Icon, MaterialIcon } from './icons';
+import TxRow, { formatAmount, type TxRowData } from './TxRow';
+import { MaterialIcon } from './icons';
 import { makeStyles } from './HomeScreen.styles';
 import { startCloud, useCloud } from '../cloud/useCloud';
+import { useFullPage } from '../state/useFullPage';
 import { useToast } from './Toast';
 import type Account from '../db/models/Account';
 import type Category from '../db/models/Category';
-import type Budget from '../db/models/Budget';
+import type RecurringRule from '../db/models/RecurringRule';
 import type Transaction from '../db/models/Transaction';
 
 const CATEGORY_FALLBACK: TranslationKey = 'category.cat_other_exp';
-type MovementKind = 'all' | 'income' | 'expense';
+const RANGE_LABELS_ES: Record<FlowRange, string> = { '1W': '1S', '1M': '1M', '3M': '3M', '6M': '6M', '1Y': '1A' };
+
+/** Lo que Inicio dibuja además del saldo. */
+interface HomeAhead {
+  signed: { occurredOn: number; signedCents: number }[];
+  future: ChartPoint[];
+  events: ChartEvent[];
+  forecastEndCents: number | null;
+  left: BudgetLeft | null;
+}
+
+const EMPTY_AHEAD: HomeAhead = { signed: [], future: [], events: [], forecastEndCents: null, left: null };
+
+/** Previsión a 30 días, historial para la gráfica y presupuesto del mes. */
+async function loadAhead(
+  db: Database,
+  accounts: Account[],
+  isConsolidated: boolean,
+  categoryName: (id: string) => string,
+  amount: (cents: number) => string,
+): Promise<HomeAhead> {
+  const ids = accounts.map(item => item.id);
+  const now = Date.now();
+  const since = new Date(now);
+  since.setFullYear(since.getFullYear() - 1, since.getMonth(), since.getDate() - 1);
+  const [raw, forecast, rules, budgets] = await Promise.all([
+    db.get<Transaction>('transactions')
+      .query(Q.where('account_id', Q.oneOf(ids)), Q.where('occurred_on', Q.gte(since.getTime())))
+      .unsafeFetchRaw() as Promise<{ occurred_on: number; amount_signed: number }[]>,
+    fetchForecastRaw(db, ids, now),
+    db.get<RecurringRule>('recurring_rules').query().fetch(),
+    getBudgets(db),
+  ]);
+  const projected = forecastAtHorizon(forecast, 30);
+  const names = new Map(rules.map(rule => [rule.id, rule.note || categoryName(rule.categoryId)]));
+  const events: ChartEvent[] = projected.days.flatMap((day, index) => {
+    // Lo ya anotado hoy está en el saldo actual.
+    const real = index ? day.real.incomeCents - day.real.expenseCents : 0;
+    const netCents = real + day.scheduled.incomeCents - day.scheduled.expenseCents;
+    return netCents ? [{ index, netCents }] : [];
+  });
+  // Solo el mayor ingreso y el mayor gasto programados llevan nombre.
+  for (const kind of ['income', 'expense'] as const) {
+    const biggest = forecast.scheduled
+      .filter(flow => flow.kind === kind && flow.at <= projected.days[projected.days.length - 1].date + 86_399_999)
+      .sort((a, b) => b.amountCents - a.amountCents)[0];
+    if (!biggest) continue;
+    const day = new Date(biggest.at).toDateString();
+    const event = events.find(item => new Date(projected.days[item.index].date).toDateString() === day);
+    const name = names.get(biggest.occurrenceKey?.split(':')[0] ?? '');
+    if (event && name && !event.label) {
+      event.label = `${name} ${kind === 'income' ? '+' : '−'}${amount(biggest.amountCents)}`;
+    }
+  }
+  const currency = accounts[0].currency;
+  const monthly = budgets.filter(budget => (budget.period ?? 'monthly') === 'monthly' && budgetScopeOf(budget).currency === currency);
+  const own = isConsolidated ? [] : monthly.filter(budget => budget.accountId === ids[0]);
+  const scoped = own.length ? own : monthly.filter(budget => !budget.accountId);
+  const spent = await Promise.all(scoped.map(async budget => ({
+    amountCents: budget.amountCents,
+    spentCents: await getBudgetProgressCents(db, budget),
+  })));
+  return {
+    signed: raw.map(row => ({ occurredOn: row.occurred_on, signedCents: row.amount_signed })),
+    future: projected.days.map(day => ({ date: day.date, cents: day.balanceCents })),
+    events,
+    forecastEndCents: projected.endBalanceCents,
+    left: budgetLeft(spent),
+  };
+}
 
 /** Actualiza el widget si está instalado; no requiere que exista en el launcher. */
 function requestWidgetUpdateAdapter(snapshot: WidgetSnapshot): void {
@@ -117,7 +193,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const palette = usePalette();
   const themeName = useThemeName();
   const money = useMoney();
-  const { t, locale } = useTranslation();
+  const { t, locale, intl } = useTranslation();
   const { showError } = useToast();
   const widgetVisible = useSettings(s => s.widgetShowBalance && !s.securityEnabled);
   const installedAt = useSettings(s => s.installedAt);
@@ -126,6 +202,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [planTab, setPlanTab] = useState<PlanTab>('budgets');
   const [analysisInitialTab, setAnalysisInitialTab] = useState<'summary' | 'forecast'>('summary');
+  const fullPage = useFullPage(s => s.count > 0);
   const [agenda, setAgenda] = useState<Account | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -139,7 +216,6 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     amountText?: string;
   } | null>(null);
   const [accountName, setAccountName] = useState('');
-  const [accountIcon, setAccountIcon] = useState('');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountPickerOpen, setAccountPickerOpen] = useState(false);
   const [transfersOpen, setTransfersOpen] = useState(false);
@@ -147,10 +223,13 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const [balance, setBalance] = useState(0);
   const [incomeTotal, setIncomeTotal] = useState(0);
   const [expenseTotal, setExpenseTotal] = useState(0);
-  const [hasBudget, setHasBudget] = useState(false);
   const [earliestTransactionDate, setEarliestTransactionDate] = useState<number | null>(null);
   const [rows, setRows] = useState<TxRowData[]>([]);
-  const [allTxs, setAllTxs] = useState<{ occurredOn: number; amountCents: number; kind: string }[]>([]);
+  const [recentRows, setRecentRows] = useState<TxRowData[]>([]);
+  const [ahead, setAhead] = useState<HomeAhead>(EMPTY_AHEAD);
+  const [movementsView, setMovementsView] = useState<'filters' | 'search' | null>(null);
+  const [kind, setKind] = useState<MovementKind>('all');
+  const [search, setSearch] = useState('');
   const [flowRange, setFlowRange] = useState<FlowRange>('1M');
   const { width: windowWidth } = useWindowDimensions();
   // Animación de React Native: una vista de Reanimated alrededor de la lista
@@ -177,6 +256,15 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const setSelectedAccountId = useFilters(s => s.setAccountId);
   const entryOpen = useEntry(s => s.open);
   const cloudEmail = useCloud(s => s.email);
+  const [plusVersion, setPlusVersion] = useState(0);
+  useEffect(() => onRemindersChanged(() => setPlusVersion(value => value + 1)), []);
+  // El asistente se elige dentro del chat: al cerrarlo se vuelve a leer su cara.
+  const agentAvatar = useMemo(() => {
+    const profile = cloudEmail ?? 'local';
+    const persona = isPlusActive(profile) ? readPersona(profile) : null;
+    return persona ? avatarOf(persona) : undefined;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudEmail, assistantOpen, plusVersion]);
   const expenseScope = JSON.stringify([cloudEmail, analyticsScopeKey]);
   const [assistedScope, setAssistedScope] = useState<string | null>(null);
   const assistedScopeRef = useRef(assistedScope);
@@ -214,9 +302,9 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const openSheet = useEntry(s => s.openSheet);
   const openEdit = useEntry(s => s.openEdit);
   const currentRange = useMemo(() => rangeForPeriod(period, anchorMs), [period, anchorMs]);
-  const flowPoints = useMemo(
-    () => buildDailyFlow(flowRange, allTxs, locale, Date.now()),
-    [flowRange, allTxs, locale],
+  const past = useMemo(
+    () => buildBalanceSeries(flowRange, balance, ahead.signed),
+    [flowRange, balance, ahead.signed],
   );
 
   useEffect(() => {
@@ -229,7 +317,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     let cancelled = false;
     let refreshVersion = 0;
     const range = rangeForPeriod(period, anchorMs);
-    const subscription = db.withChangesForTables(['transactions', 'accounts']).subscribe(() => {
+    const subscription = db.withChangesForTables(['transactions', 'accounts', 'budgets', 'recurring_rules']).subscribe(() => {
       refresh(range).catch(error => showError(error, 'errors.refresh'));
     });
 
@@ -251,23 +339,23 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         setReady(true);
         return;
       }
-      const [balances, txs, categories, earliestDate, dailyFlow, totals] = await Promise.all([
+      const ids = scopedAccounts.map(item => item.id);
+      const month = rangeForPeriod('month', Date.now());
+      const [balances, txs, categories, earliestDate, totals, latest] = await Promise.all([
         Promise.all(scopedAccounts.map(item => getAccountBalance(db, item))),
         fetchRecentTransactions(db, activeRange, scopedAccounts.map(item => item.id)),
         db.get<Category>('categories').query().fetch(),
         getEarliestTransactionDate(db, scopedAccounts.map(item => item.id)),
-        getDailyFlowTransactions(db, '1Y', Date.now(), scopedAccounts.map(item => item.id)),
-        getPeriodTotals(db, activeRange, scopedAccounts.map(item => item.id)),
+        getPeriodTotals(db, month, ids),
+        fetchRecentTransactions(db, null, ids),
       ]);
       if (!isCurrent()) {
         return;
       }
       setAccountId(account.id);
       setAccountName(scope.isConsolidated ? t('accounts.consolidated', { currency: account.currency }) : account.name);
-      setAccountIcon(account.icon);
       setBalance(sumSafeCents(balances));
       setEarliestTransactionDate(earliestDate);
-      setAllTxs(dailyFlow);
       setIncomeTotal(totals.income);
       setExpenseTotal(totals.expense);
       buildWidgetSnapshot(db, themeName === 'dark', ACCOUNTS_UI ? selectedAccountId : null)
@@ -279,8 +367,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         })
         .catch(error => showError(error, 'errors.generic'));
       const byId = new Map(categories.map(category => [category.id, category]));
-      setRows(
-        txs.map(tx => {
+      const toRow = (tx: Transaction): TxRowData => {
           const cat = tx.categoryId ? byId.get(tx.categoryId) : undefined;
           const key = `category.${cat?.id ?? ''}` as TranslationKey;
           const translated = cat ? t(key) : t(CATEGORY_FALLBACK);
@@ -299,8 +386,19 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
             originalCurrencyCode: tx.originalCurrencyCode,
             originalCurrencyScale: tx.originalCurrencyScale,
           };
-        }),
-      );
+      };
+      setRows(txs.map(toRow));
+      setRecentRows(latest.map(toRow));
+      const categoryName = (id: string) => {
+        const key = `category.${id}` as TranslationKey;
+        const translated = t(key);
+        return translated === key ? byId.get(id)?.name ?? t(CATEGORY_FALLBACK) : translated;
+      };
+      const amount = (cents: number) => formatAmount(cents, locale).replace(/[.,]00$/, '');
+      const nextAhead = await loadAhead(db, scopedAccounts, scope.isConsolidated, categoryName, amount)
+        .catch(error => { showError(error, 'errors.refresh'); return EMPTY_AHEAD; });
+      if (!isCurrent()) return;
+      setAhead(nextAhead);
       setReady(true);
     }
 
@@ -328,13 +426,6 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       subscription.unsubscribe();
     };
   }, [db, period, anchorMs, selectedAccountId, setSelectedAccountId, t, locale, showError, themeName, widgetVisible]);
-
-  useEffect(() => {
-    const subscription = db.get<Budget>('budgets').query().observe().subscribe(budgets => {
-      setHasBudget(budgets.length > 0);
-    });
-    return () => subscription.unsubscribe();
-  }, [db]);
 
   useEffect(() => {
     if (!hasRenderedTabs.current) {
@@ -373,15 +464,15 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
 
   const minDate = Math.min(installedAt || Infinity, earliestTransactionDate || Infinity);
   const canGoPrev = currentRange ? currentRange.from > minDate : true;
-  const periodLabel = period === 'all'
-    ? t('period.allTime')
-    : labelForPeriod(period, anchorMs, locale === 'es' ? 'es-ES' : 'en-US');
-  // Las hojas de racha son Actionsheets: Inicio debe permanecer visible debajo del backdrop.
+  const latestDate = recentRows[0]?.occurredOn ?? 0;
+  const canGoNext = currentRange ? currentRange.to <= Math.max(Date.now(), latestDate) : true;
   const assistantPageOpen = ASSISTANT_UI && assistantOpen;
-  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || assistantPageOpen;
+  const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || assistantPageOpen || movementsView !== null
+    || streakReviewOpen || streakProgressOpen || streakSettingsOpen;
   // En la web de iPhone el registro y el chat suben sobre Inicio: no se desmonta.
   const homeBehind = IOS && Platform.OS === 'web' && (entryOpen || assistantPageOpen)
-    && !(settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null);
+    && !(settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || movementsView !== null
+      || streakReviewOpen || streakProgressOpen || streakSettingsOpen);
 
   // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
   useEffect(() => {
@@ -436,8 +527,16 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     }
   };
 
+  // El diálogo y el editor sirven a Inicio (últimos) y a Movimientos (periodo).
+  const findRow = (id: string) => rows.find(item => item.id === id) ?? recentRows.find(item => item.id === id);
+
+  const changeTab = (tab: MainTab) => {
+    setAnalysisInitialTab('summary');
+    setActiveTab(tab);
+  };
+
   const editRow = (id: string) => {
-    const row = rows.find(item => item.id === id);
+    const row = findRow(id);
     if (row && row.kind !== 'transfer') {
       openEdit({
         id: row.id,
@@ -451,8 +550,8 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   };
 
   const confirmDelete = (id: string) => {
-    const transferRow = rows.find(item => item.id === id && item.kind === 'transfer');
-    if (transferRow?.transferGroupId) {
+    const transferRow = findRow(id);
+    if (transferRow?.kind === 'transfer' && transferRow.transferGroupId) {
       Alert.alert(t('transfer.deleteTitle'), t('transfer.deleteBody'), [
         { text: t('common.cancel'), style: 'cancel' },
         { text: t('transfer.delete'), style: 'destructive', onPress: () => deleteTransfer(db, transferRow.transferGroupId!).catch(error => showError(error, 'errors.transferDelete')) },
@@ -476,78 +575,15 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
     return <SafeAreaView style={styles.center}><AppLogo size={72} /><ActivityIndicator size="large" color={palette.primary} /></SafeAreaView>;
   }
 
-  const carouselWidth = Math.max(0, windowWidth - spacing.xl * 2);
-  const chartWidth = carouselWidth - spacing.lg * 2;
-  const carouselSlides: CarouselSlide[] = [
-    {
-      key: 'flow',
-      node: (
-        <View style={styles.flowCard}>
-          <View style={styles.flowHeader}>
-            <Text style={styles.flowTitle}>{t('home.flowTitle')}</Text>
-            <View style={styles.flowLegend}>
-              <View style={[styles.flowLegendDot, { backgroundColor: palette.income }]} />
-              <Text style={styles.flowLegendText}>{t('home.monthIncome')}</Text>
-              <View style={[styles.flowLegendDot, { backgroundColor: palette.expense, marginLeft: spacing.md }]} />
-              <Text style={styles.flowLegendText}>{t('home.monthExpense')}</Text>
-            </View>
-          </View>
-          <FlowChart points={flowPoints} width={chartWidth} height={64} />
-          <View style={styles.flowChips}>
-            {FLOW_RANGES.map(r => {
-              const active = flowRange === r;
-              return (
-                <Pressable
-                  key={r}
-                  testID={`flow-range-${r}`}
-                  style={[styles.flowChip, active && styles.flowChipActive]}
-                  onPress={() => setFlowRange(r)}>
-                  <Text style={[styles.flowChipText, active && styles.flowChipTextActive]}>{r}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ),
-    },
-    {
-      key: 'plan',
-      node: (
-        <View style={styles.slideCard}>
-          <Text style={styles.slideTitle}>{t('home.planPromptTitle')}</Text>
-          <Text style={styles.slideBody}>{t('home.planPromptBody', { amount: money(balance) })}</Text>
-          <Pressable style={styles.slideButton} onPress={() => openPlan('budgets')}>
-            <Text style={styles.slideButtonText}>{hasBudget ? t('nav.plan') : t('home.createBudget')}</Text>
-          </Pressable>
-        </View>
-      ),
-    },
-    {
-      key: 'recurring',
-      node: (
-        <View style={styles.slideCard}>
-          <Text style={styles.slideTitle}>{t('recurring.emptyTitle')}</Text>
-          <Text style={styles.slideBody}>{t('recurring.emptyBody')}</Text>
-          <Pressable style={styles.slideButton} onPress={() => openPlan('recurring')}>
-            <Text style={styles.slideButtonText}>{t('recurring.title')}</Text>
-          </Pressable>
-        </View>
-      ),
-    },
-  ];
-  if (streakState) {
-    carouselSlides.push({
-      key: 'streak',
-      node: (
-        <StreakCard
-          state={streakState}
-          onActivate={activateAndReview}
-          onReview={() => setStreakReviewOpen(true)}
-          onProgress={() => setStreakProgressOpen(true)}
-        />
-      ),
-    });
-  }
+  const monthName = new Date().toLocaleDateString(intl, { month: 'long' });
+  const shortDate = (ms: number) => new Date(ms).toLocaleDateString(intl, { day: 'numeric', month: 'short' });
+  const lastAhead = ahead.future[ahead.future.length - 1];
+  const forecastText = lastAhead && ahead.forecastEndCents !== null
+    ? homeT(locale, 'forecastLink', {
+      date: new Date(lastAhead.date).toLocaleDateString(intl, { day: 'numeric', month: 'long' }),
+      amount: money(ahead.forecastEndCents),
+    })
+    : null;
 
   return (
     <SafeAreaView style={styles.root}>
@@ -563,51 +599,72 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
             />
             <ScrollView contentContainerStyle={styles.homeContent}>
               <InstallHint dismissible />
-              <View style={styles.balanceCard}>
-                <BalanceHeader balanceCents={balance} accountName={accountName} accountId={accountId} accountIcon={accountIcon} onPressAccount={ACCOUNTS_UI && accounts.length > 1 ? () => setAccountPickerOpen(true) : undefined} variant="hero" />
-              </View>
-              {IOS ? (
-                <View style={styles.monthLine}>
-                  <Icon name="ArrowUp" color={palette.income} size={16} strokeWidth={2.5} />
-                  <Text style={[styles.monthLineText, styles.incomeAmount]} accessibilityLabel={`${t('home.monthIncome')}: ${money(incomeTotal)}`}>{money(incomeTotal)}</Text>
-                  <Icon name="ArrowDown" color={palette.expense} size={16} strokeWidth={2.5} />
-                  <Text style={[styles.monthLineText, styles.expenseAmount]} accessibilityLabel={`${t('home.monthExpense')}: ${money(expenseTotal)}`}>{money(expenseTotal)}</Text>
-                  <Text style={styles.monthLineLabel} numberOfLines={1}>{periodLabel}</Text>
+              <BalanceHeader
+                balanceCents={balance}
+                accountName={accountName}
+                onPressAccount={ACCOUNTS_UI && accounts.length > 1 ? () => setAccountPickerOpen(true) : undefined}
+                income={{
+                  text: homeT(locale, 'inMonth', { amount: formatAmount(incomeTotal, locale), month: monthName }),
+                  label: `${t('home.monthIncome')}: ${money(incomeTotal)}`,
+                }}
+                expense={{ text: formatAmount(expenseTotal, locale), label: `${t('home.monthExpense')}: ${money(expenseTotal)}` }}
+              />
+              <View style={styles.ahead}>
+                <FlowChart
+                  past={past}
+                  future={ahead.future}
+                  events={ahead.events}
+                  startLabel={past.length ? shortDate(past[0].date) : ''}
+                  todayLabel={homeT(locale, 'today')}
+                  endLabel={lastAhead ? shortDate(lastAhead.date) : ''}
+                  accessibilityLabel={homeT(locale, 'chart')}
+                  initialWidth={Math.max(0, windowWidth - (IOS ? 40 : 32))}
+                />
+                <View style={styles.ranges}>
+                  {FLOW_RANGES.map(range => {
+                    const active = flowRange === range;
+                    return (
+                      <Pressable
+                        key={range}
+                        testID={`flow-range-${range}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        hitSlop={{ top: 8, bottom: 8 }}
+                        style={[styles.range, active && styles.rangeActive]}
+                        onPress={() => setFlowRange(range)}>
+                        <Text style={[styles.rangeText, active && styles.rangeTextActive]}>{locale === 'es' ? RANGE_LABELS_ES[range] : range}</Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-              ) : <>
-              <Text style={styles.monthLabel}>{periodLabel}</Text>
-              <View style={styles.summaryRow}>
-                <View style={[styles.summaryCard, styles.incomeCard]}>
-                  <View style={styles.summaryIconIncome}><Icon name="ArrowUp" color={palette.income} size={22} strokeWidth={2.5} /></View>
-                  <View>
-                    <Text style={styles.summaryLabel}>{t('home.monthIncome')}</Text>
-                    <Text style={[styles.summaryAmount, styles.incomeAmount]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{money(incomeTotal)}</Text>
-                  </View>
+                {forecastText ? (
+                  <ForecastLink text={forecastText} onPress={() => { setAnalysisInitialTab('forecast'); setActiveTab('analysis'); }} />
+                ) : null}
+              </View>
+              {ahead.left ? <LeftToSpend left={ahead.left} onPress={() => openPlan('budgets')} /> : null}
+              {streakState ? (
+                <DailyReviewRow
+                  state={streakState}
+                  onActivate={activateAndReview}
+                  onReview={() => setStreakReviewOpen(true)}
+                  onProgress={() => setStreakProgressOpen(true)}
+                />
+              ) : null}
+              <View style={styles.recent}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>{t('home.recent')}</Text>
+                  <Pressable accessibilityRole="button" onPress={() => changeTab('movements')} style={styles.viewAllButton}>
+                    <Text style={styles.viewAllText}>{t('home.viewAll')}</Text>
+                  </Pressable>
                 </View>
-                <View style={[styles.summaryCard, styles.expenseCard]}>
-                  <View style={styles.summaryIconExpense}><Icon name="ArrowDown" color={palette.expense} size={22} strokeWidth={2.5} /></View>
-                  <View>
-                    <Text style={styles.summaryLabel}>{t('home.monthExpense')}</Text>
-                    <Text style={[styles.summaryAmount, styles.expenseAmount]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{money(expenseTotal)}</Text>
-                  </View>
-                </View>
+                {recentRows.length ? (
+                  <ListGroup>
+                    {recentRows.slice(0, 3).map(row => (
+                      <TxRow key={row.id} row={row} meta="home" onPress={editRow} onDelete={confirmDelete} />
+                    ))}
+                  </ListGroup>
+                ) : <Text style={styles.emptyText}>{t('list.empty')}</Text>}
               </View>
-              </>}
-              <View style={styles.carouselWrap}>
-                <HomeCarousel slides={carouselSlides} width={carouselWidth} height={172} />
-              </View>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>{t('home.recent')}</Text>
-                <Pressable onPress={() => setActiveTab('movements')} style={styles.viewAllButton}>
-                  <Text style={styles.viewAllText}>{t('home.viewAll')}</Text>
-                  <Icon name="ChevronRight" color={palette.primary} size={20} strokeWidth={2.5} />
-                </Pressable>
-              </View>
-              <ListGroup>
-                {rows.slice(0, 3).map(row => (
-                  <TxRow key={row.id} row={row} onPress={editRow} onDelete={confirmDelete} />
-                ))}
-              </ListGroup>
             </ScrollView>
             </Animated.View>
           ) : null}
@@ -615,14 +672,19 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
           {activeTab === 'movements' ? (
             <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}><MovementsPage
               rows={rows}
+              kind={kind}
+              onKind={setKind}
               period={period}
               anchorMs={anchorMs}
               canGoPrev={canGoPrev}
+              canGoNext={canGoNext}
+              onSearch={() => { setSearch(''); setMovementsView('search'); }}
+              onFilters={() => setMovementsView('filters')}
               onPeriodChange={setPeriod}
               onShift={direction => setAnchorMs(shiftAnchor(period, anchorMs, direction))}
               onEdit={editRow}
               onDelete={confirmDelete}
-              onSummary={() => setActiveTab('analysis')}
+              onSummary={() => changeTab('analysis')}
               onTransfers={() => setTransfersOpen(true)}
               transfersEnabled={TRANSFERS_UI}
             /></Animated.View>
@@ -645,18 +707,36 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
               initialTab={analysisInitialTab}
             /></Animated.View>
           ) : null}
-          {!IOS && (activeTab === 'home' || activeTab === 'movements') ? <AddFab onPress={() => openSheet('expense')} /> : null}
-          {ASSISTANT_UI ? <Pressable testID="open-assistant" accessibilityRole="button" accessibilityLabel={t('assistant.title')}
-            onPress={() => setAssistantOpen(true)} style={[styles.assistantButton, { backgroundColor: palette.primarySoft }]}>
-            <Icon name="MessageCircle" color={palette.ink} size={24} />
-          </Pressable> : null}
+          {!IOS && !fullPage && (activeTab === 'home' || activeTab === 'movements') ? <AddFab onPress={() => openSheet('expense')} /> : null}
+          {ASSISTANT_UI && !fullPage ? <AssistantButton label={t('assistant.title')} avatar={agentAvatar}
+            onPress={() => setAssistantOpen(true)} style={styles.assistantButton} /> : null}
           </View>
-          {IOS
-            ? <FloatingNav active={activeTab} onChange={setActiveTab} onAdd={() => openSheet('expense')} />
-            : <BottomNav active={activeTab} onChange={setActiveTab} />}
+          {fullPage ? null : IOS
+            ? <FloatingNav active={activeTab} onChange={changeTab} onAdd={() => openSheet('expense')} />
+            : <BottomNav active={activeTab} onChange={changeTab} />}
         </>
       ) : null}
 
+      {movementsView === 'search' && !entryOpen ? (
+        <TransactionListSearch rows={rows} search={search} onSearch={setSearch} kind={kind} onKind={setKind}
+          onSelect={editRow} onDelete={confirmDelete} onClose={() => { setSearch(''); setMovementsView(null); }} />
+      ) : null}
+      {movementsView === 'filters' ? (
+        <TransactionListFilters
+          db={db}
+          initial={{ period, anchorMs, kind, accountId: selectedAccountId ?? accountId ?? null }}
+          accounts={ACCOUNTS_UI ? accounts : undefined}
+          consolidatedCurrency={ACCOUNTS_UI && accounts.length > 1 ? accounts.find(item => item.id === (accountId ?? accounts[0]?.id))?.currency : undefined}
+          onApply={(filters: MovementFilters) => {
+            setPeriod(filters.period);
+            setAnchorMs(filters.anchorMs);
+            setKind(filters.kind);
+            if (ACCOUNTS_UI) setSelectedAccountId(filters.accountId);
+            setMovementsView(null);
+          }}
+          onClose={() => setMovementsView(null)}
+        />
+      ) : null}
       <EntrySheet
         db={db}
         presentation="page"
@@ -798,45 +878,36 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
         onAddMovement={() => { setStreakReviewOpen(false); openSheet('expense'); }}
         onEditMovement={id => { setStreakReviewOpen(false); editRow(id); }}
         onChanged={refreshStreak}
-        presentation="sheet"
+        presentation="page"
       />
       <StreakProgressSheet
         db={db}
         isOpen={streakProgressOpen}
         onClose={() => setStreakProgressOpen(false)}
         onOpenSettings={() => { setStreakProgressOpen(false); setStreakSettingsOpen(true); }}
-        presentation="sheet"
+        presentation="page"
       />
       <StreakSettingsSheet
         db={db}
         isOpen={streakSettingsOpen}
         onClose={() => setStreakSettingsOpen(false)}
         onChanged={refreshStreak}
-        presentation="sheet"
+        presentation="page"
       />
     </SafeAreaView>
   );
 }
 
-/** Movimientos seguidos del mismo día, en el orden recibido. */
-function groupByDay(rows: TxRowData[]): TxRowData[][] {
-  const groups: TxRowData[][] = [];
-  rows.forEach(row => {
-    const last = groups[groups.length - 1];
-    if (last && new Date(last[0].occurredOn).toDateString() === new Date(row.occurredOn).toDateString()) {
-      last.push(row);
-    } else {
-      groups.push([row]);
-    }
-  });
-  return groups;
-}
-
 function MovementsPage({
   rows,
+  kind,
+  onKind,
   period,
   anchorMs,
   canGoPrev,
+  canGoNext,
+  onSearch,
+  onFilters,
   onPeriodChange,
   onShift,
   onEdit,
@@ -846,9 +917,14 @@ function MovementsPage({
   transfersEnabled,
 }: {
   rows: TxRowData[];
+  kind: MovementKind;
+  onKind: (kind: MovementKind) => void;
   period: PeriodKind;
   anchorMs: number;
   canGoPrev: boolean;
+  canGoNext: boolean;
+  onSearch: () => void;
+  onFilters: () => void;
   onPeriodChange: (period: PeriodKind) => void;
   onShift: (direction: 1 | -1) => void;
   onEdit: (id: string) => void;
@@ -860,74 +936,49 @@ function MovementsPage({
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
   const { t, locale } = useTranslation();
-  const money = useMoney();
-  const [kind, setKind] = useState<MovementKind>('all');
-  const [search, setSearch] = useState('');
-  const filtered = rows.filter(row =>
-    (kind === 'all' || row.kind === kind) &&
-    `${row.title} ${row.note}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-  );
+  const filtered = filterRows(rows, kind, '');
   const filters: { value: MovementKind; label: string }[] = [
     { value: 'all', label: t('movement.all') },
-    { value: 'income', label: t('movement.incomes') },
     { value: 'expense', label: t('movement.expenses') },
+    { value: 'income', label: t('movement.incomes') },
   ];
 
   return (
     <View style={styles.page}>
-      <TopBar title={t('nav.movements')} />
-      <PeriodFilter
-        period={period}
-        anchorMs={anchorMs}
-        onPeriodChange={onPeriodChange}
-        onShift={onShift}
-        canGoPrev={canGoPrev}
-      />
-      <TextInput
-        testID="movement-search"
-        value={search}
-        onChangeText={setSearch}
-        placeholder={`${t('movement.search')} · ${t('movement.searchPlaceholder')}`}
-        placeholderTextColor={palette.muted}
-        style={styles.searchInput}
-      />
-      <View style={styles.filterRow}>
-        {filters.map(filter => {
-          const active = kind === filter.value;
-          return (
-            <Pressable
-              key={filter.value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              hitSlop={8}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-              onPress={() => setKind(filter.value)}>
-              {active && !IOS ? <MaterialIcon name="check" color={palette.ink} size={18} /> : null}
-              <Text style={[styles.filterText, active && styles.filterTextActive]}>{filter.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <TopBar title={t('nav.movements')} actions={[
+        { icon: 'search', feather: IOS ? 'Search' : undefined, label: homeT(locale, 'search'), testID: 'open-search', onPress: onSearch },
+        { icon: 'settings', feather: IOS ? 'Filter' : 'Sliders', label: homeT(locale, 'filtersTitle'), testID: 'open-filters', onPress: onFilters },
+      ]} />
       <ScrollView contentContainerStyle={styles.movementList}>
-        {!IOS ? filtered.map(row => <TxRow key={row.id} row={row} onPress={onEdit} onDelete={onDelete} />) : null}
-        {IOS ? groupByDay(filtered).map(day => {
-          // Las transferencias entre cuentas propias no son gasto ni ingreso.
-          const net = sumSafeCents(day.map(row => row.kind === 'income' ? row.amountCents : row.kind === 'expense' ? -row.amountCents : 0));
-          return (
-            <View key={day[0].id}>
-              <View style={styles.dayHeader}>
-                <Text style={styles.dayTitle}>
-                  {new Date(day[0].occurredOn).toLocaleDateString(locale === 'es' ? 'es-ES' : 'en-US', { weekday: 'long', day: 'numeric', month: 'short' })
-                    .replace(/^./, letter => letter.toUpperCase())}
-                </Text>
-                {net ? <Text style={[styles.dayNet, net > 0 && styles.incomeAmount]}>{`${net > 0 ? '+' : '−'}${money(Math.abs(net))}`}</Text> : null}
-              </View>
-              <ListGroup>
-                {day.map(row => <TxRow key={row.id} row={row} onPress={onEdit} onDelete={onDelete} />)}
-              </ListGroup>
-            </View>
-          );
-        }) : null}
+        <PeriodFilter
+          variant={IOS ? 'title' : 'spread'}
+          period={period}
+          anchorMs={anchorMs}
+          onPeriodChange={onPeriodChange}
+          onShift={onShift}
+          canGoPrev={canGoPrev}
+          canGoNext={canGoNext}
+          onPressLabel={onFilters}
+        />
+        <View style={styles.filterRow}>
+          {filters.map(filter => {
+            const active = kind === filter.value;
+            return (
+              <Pressable
+                key={filter.value}
+                testID={`movement-kind-${filter.value}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                hitSlop={8}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+                onPress={() => onKind(filter.value)}>
+                {active && !IOS ? <MaterialIcon name="check" color={palette.ink} size={18} /> : null}
+                <Text style={[styles.filterText, active && styles.filterTextActive]}>{filter.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <TransactionList rows={filtered} onSelect={onEdit} onDelete={onDelete} />
         {!filtered.length ? <Text style={styles.emptyText}>{t('list.empty')}</Text> : null}
         {transfersEnabled ? <Pressable testID="open-transfers" style={styles.secondaryButton} accessibilityRole="button" onPress={onTransfers}><Text style={styles.secondaryButtonText}>{t('transfer.title')}</Text></Pressable> : null}
         <Pressable testID="open-category-summary" style={styles.secondaryButton} accessibilityRole="button" onPress={onSummary}>

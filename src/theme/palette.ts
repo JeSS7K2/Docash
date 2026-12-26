@@ -19,6 +19,9 @@ export interface Palette {
   /** Tintes suaves por tipo, para cabeceras/acentos de los sheets. */
   expenseSoft: string;
   incomeSoft: string;
+  /** Avisos que piden atención sin ser error (límite casi agotado, racha). */
+  warn: string;
+  warnSoft: string;
   /** Acento por modal (identidad visual de cada sheet). */
   primary: string;
   primarySoft: string;
@@ -51,6 +54,8 @@ const materialLight: Palette = {
   transfer: '#546E7A',
   expenseSoft: '#FCE3E3',
   incomeSoft: '#DDF3E2',
+  warn: '#8A5000',
+  warnSoft: '#FFE8C7',
   primary: '#0D62D0',
   primarySoft: '#D6E6FF',
   budget: '#0D62D0',
@@ -77,6 +82,8 @@ const materialDark: Palette = {
   transfer: '#94A3B8',
   expenseSoft: '#3D1C1F',
   incomeSoft: '#12301D',
+  warn: '#FFB951',
+  warnSoft: '#3B2A0E',
   primary: '#4D9CFF',
   primarySoft: '#183A61',
   budget: '#4D9CFF',

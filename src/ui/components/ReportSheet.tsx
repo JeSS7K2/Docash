@@ -9,14 +9,18 @@ import {
   exportReportCsvFile,
   exportReportPdfFile,
 } from '../../export/reportExport';
-import { useTranslation } from '../../i18n';
+import { useTranslation, intlLocale } from '../../i18n';
 import { reportT } from '../../i18n/report';
-import { formatCents, sumSafeCents } from '../../utils/currency';
+import { sumSafeCents } from '../../utils/currency';
+import { formatAmount } from '../../utils/analytics';
 import { usePalette, useThemedStyles } from '../../theme';
+import { Icon } from '../icons';
 import { useToast } from '../Toast';
-import PeriodFilter from './PeriodFilter';
+import { Body, Button, Footer, Segmented, SectionLabel, Stat } from './kit';
 import SheetScaffold from './SheetScaffold';
 import { makeStyles } from './ReportSheet.styles';
+
+const PERIODS = ['day', 'week', 'month', 'year', 'all'] as const;
 
 interface ReportSheetProps {
   db: Database;
@@ -34,7 +38,7 @@ interface ReportSheetProps {
 export default function ReportSheet({ db, visible, onClose, accountIds }: ReportSheetProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
-  const { locale } = useTranslation();
+  const { t, locale } = useTranslation();
   const { showToast } = useToast();
   const [period, setPeriod] = useState<PeriodKind>('month');
   const [anchorMs, setAnchorMs] = useState(() => Date.now());
@@ -89,71 +93,96 @@ export default function ReportSheet({ db, visible, onClose, accountIds }: Report
       .finally(() => setBusy(null));
   }, [db, period, anchorMs, accountIds, stamp, locale, periodLabel, showToast]);
 
-  const money = (amount: number) => formatCents(amount, rows?.[0]?.currency, locale, rows?.[0]?.scale);
-  const incomeCents = sumSafeCents((rows ?? []).filter(r => r.kind === 'income').map(r => r.amountCents));
-  const expenseCents = sumSafeCents((rows ?? []).filter(r => r.kind === 'expense').map(r => r.amountCents));
+  // Una fila de totales por divisa: nunca se suman importes de divisas distintas.
+  const currencies = [...new Set((rows ?? []).map(r => r.currency))].sort();
+  const totals = currencies.map(currency => {
+    const group = (rows ?? []).filter(r => r.currency === currency);
+    const sum = (kind: ReportRow['kind']) => formatAmount(
+      sumSafeCents(group.filter(r => r.kind === kind).map(r => r.amountCents)), intlLocale(locale), group[0].scale,
+    );
+    return { currency, income: sum('income'), expense: sum('expense'), count: group.length };
+  });
   const accountsLabel = accountIds.length > 0
     ? reportT(locale, 'report.accountCount', { count: accountIds.length })
     : reportT(locale, 'report.allAccounts');
+  const fullLabel = period === 'all' ? t('period.allTime') : labelForPeriod(period, anchorMs, intlLocale(locale));
+  const shownLabel = fullLabel.charAt(0).toUpperCase() + fullLabel.slice(1);
+  const nothingToExport = busy !== null || rows === null || rows.length === 0;
+
+  const arrow = (direction: 1 | -1) => (
+    <Pressable
+      testID={direction === 1 ? 'period-next' : 'period-prev'}
+      accessibilityRole="button"
+      accessibilityLabel={t(direction === 1 ? 'period.next' : 'period.prev')}
+      disabled={period === 'all'}
+      style={[styles.navButton, period === 'all' && styles.hidden]}
+      onPress={() => setAnchorMs(shiftAnchor(period, anchorMs, direction))}>
+      <Icon name={direction === 1 ? 'ChevronRight' : 'ChevronLeft'} color={direction === 1 ? palette.muted : palette.ink} size={24} />
+    </Pressable>
+  );
+
+  if (!visible) {
+    return null;
+  }
 
   return (
-    <SheetScaffold
-      isOpen={visible}
-      onClose={onClose}
-      title={reportT(locale, 'report.title')}
-      accent={palette.primary}
-      accentSoft={palette.primarySoft}>
-      <View style={styles.body}>
-        <PeriodFilter
-          period={period}
-          anchorMs={anchorMs}
-          onPeriodChange={setPeriod}
-          onShift={direction => setAnchorMs(shiftAnchor(period, anchorMs, direction))}
-        />
-        <Text style={styles.section}>{reportT(locale, 'report.accounts')}</Text>
-        <Text style={styles.meta}>{accountsLabel}</Text>
-        {rows === null ? null : rows.length === 0 ? (
-          <Text style={styles.empty}>{reportT(locale, 'report.empty')}</Text>
-        ) : (
-          <>
-            <View style={styles.stats}>
-              <View style={[styles.stat, styles.statIncome]}>
-                <Text style={[styles.statValue, { color: palette.income }]}>{money(incomeCents)}</Text>
-                <Text style={styles.statLabel}>{reportT(locale, 'report.income')}</Text>
-              </View>
-              <View style={[styles.stat, styles.statExpense]}>
-                <Text style={[styles.statValue, { color: palette.expense }]}>{money(expenseCents)}</Text>
-                <Text style={styles.statLabel}>{reportT(locale, 'report.expense')}</Text>
-              </View>
-              <View style={styles.stat}>
-                <Text style={styles.statValue}>{rows.length}</Text>
-                <Text style={styles.statLabel}>{reportT(locale, 'report.movements')}</Text>
-              </View>
-            </View>
-            <Pressable
+    <View style={styles.layer} accessibilityViewIsModal>
+      <SheetScaffold
+        isOpen
+        onClose={onClose}
+        title={reportT(locale, 'report.title')}
+        accent={palette.primary}
+        accentSoft={palette.primarySoft}
+        presentation="page"
+        pageHeaderMode="close"
+        closeTestID="report-close"
+        footer={(
+          <Footer>
+            <Text style={styles.privacy}>{reportT(locale, 'report.privacy')}</Text>
+            <Button
               testID="report-export-pdf"
-              accessibilityRole="button"
-              accessibilityLabel={reportT(locale, 'report.exportPdf')}
-              accessibilityState={{ busy: busy === 'pdf' }}
-              disabled={busy !== null}
-              style={styles.exportButton}
-              onPress={onExportPdf}>
-              <Text style={styles.exportText}>{reportT(locale, 'report.exportPdf')}</Text>
-            </Pressable>
-            <Pressable
+              label={reportT(locale, 'report.exportPdf')}
+              disabled={nothingToExport}
+              onPress={onExportPdf}
+            />
+            <Button
               testID="report-export-csv"
-              accessibilityRole="button"
-              accessibilityLabel={reportT(locale, 'report.exportCsv')}
-              accessibilityState={{ busy: busy === 'csv' }}
-              disabled={busy !== null}
-              style={[styles.exportButton, styles.exportSecondary]}
-              onPress={onExportCsv}>
-              <Text style={styles.exportText}>{reportT(locale, 'report.exportCsv')}</Text>
-            </Pressable>
-          </>
-        )}
-        <Text style={styles.privacy}>{reportT(locale, 'report.privacy')}</Text>
-      </View>
-    </SheetScaffold>
+              kind="outline"
+              label={reportT(locale, 'report.exportCsv')}
+              disabled={nothingToExport}
+              onPress={onExportCsv}
+            />
+          </Footer>
+        )}>
+        <Body style={styles.body}>
+          <Segmented
+            testIDPrefix="period"
+            options={PERIODS.map(id => ({ id, label: t(`period.${id}`) }))}
+            value={period}
+            onChange={setPeriod}
+          />
+          <View style={styles.nav}>
+            {arrow(-1)}
+            <Text style={styles.periodLabel} testID="period-label" numberOfLines={1}>{shownLabel}</Text>
+            {arrow(1)}
+          </View>
+          <SectionLabel>{reportT(locale, 'report.accounts')}</SectionLabel>
+          <Text style={styles.accounts}>{accountsLabel}</Text>
+          {rows !== null && rows.length === 0 ? (
+            <Text style={styles.empty}>{reportT(locale, 'report.empty')}</Text>
+          ) : null}
+          {totals.map(total => (
+            <React.Fragment key={total.currency}>
+              {totals.length > 1 ? <Text style={styles.currency}>{total.currency}</Text> : null}
+              <View style={styles.stats} testID={`report-stats-${total.currency}`}>
+                <Stat value={total.income} label={reportT(locale, 'report.income')} color={palette.income} />
+                <Stat value={total.expense} label={reportT(locale, 'report.expense')} color={palette.expense} />
+                <Stat value={String(total.count)} label={reportT(locale, 'report.movements')} />
+              </View>
+            </React.Fragment>
+          ))}
+        </Body>
+      </SheetScaffold>
+    </View>
   );
 }

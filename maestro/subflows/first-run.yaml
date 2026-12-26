@@ -1,0 +1,19 @@
+appId: com.docash.e2e
+---
+# Tras clearState: saltar la bienvenida y la pregunta del saldo inicial.
+- extendedWaitUntil:
+    visible:
+      id: onboarding-welcome-skip
+    timeout: 60000
+- tapOn:
+    id: onboarding-welcome-skip
+- extendedWaitUntil:
+    visible:
+      id: opening-balance-zero
+    timeout: 15000
+- tapOn:
+    id: opening-balance-zero
+- extendedWaitUntil:
+    visible:
+      id: balance-total
+    timeout: 15000

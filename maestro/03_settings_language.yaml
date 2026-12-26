@@ -2,13 +2,14 @@ appId: com.docash.e2e
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible: 'Current balance'
-    timeout: 60000
+- runFlow: subflows/first-run.yaml
 - tapOn:
     id: 'open-settings'
 - assertVisible: 'Settings'
-- tapOn: 'Appearance'
+- tapOn:
+    id: 'settings-appearance'
 - assertVisible: 'Language'
-- tapOn: 'Español'
-- assertVisible: 'Apariencia'
+- tapOn:
+    id: 'locale-es'
+- assertVisible: '.*Apariencia.*'
+- assertVisible: 'Idioma'

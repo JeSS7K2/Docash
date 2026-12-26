@@ -2,10 +2,7 @@ appId: com.docash.e2e
 ---
 - launchApp:
     clearState: true
-- extendedWaitUntil:
-    visible:
-      id: balance-total
-    timeout: 60000
+- runFlow: subflows/first-run.yaml
 - tapOn:
     id: fab-expense
 - tapOn:

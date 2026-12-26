@@ -186,3 +186,18 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 
 Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que envuelve una lista, o dentro de ella, cancela toques tras hacer scroll. Usar `Animated` de React Native en esos sitios. Revisar al actualizar React Native o Reanimated.
 
+## Arrastre del botón del asistente (2026-12-26)
+
+- `PanResponder` y `Animated` de React Native: sin dependencias nuevas y sin Reanimated (ver el fallo de toques en Android).
+- La posición se guarda en los ajustes del dispositivo, como lado y altura; se recorta al área visible al pintarla.
+
+## Inicio sin carrusel (2026-12-26)
+
+- Decidido por el propietario: Inicio sigue el diseño y se retira el carrusel (flujo, plan, recurrentes y racha). Pendiente de implementar.
+
+## Implementación del diseño (2026-12-26)
+
+- Donde la app tiene una función que el diseño no muestra (alcance y divisa de presupuestos, nota y repetición en otra divisa, categorías extra, avisos de recordatorios), se conserva.
+- No se muestran los ajustes de tipo de cambio automático del diseño: la app no convierte importes con ellos.
+- Las páginas completas abiertas desde Plan ocultan la navegación mediante `useFullPage`.
+- El widget de anotar rápido ya no muestra el saldo y el de racha ya no muestra los puntos de la semana, como en el diseño.
