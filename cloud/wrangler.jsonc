@@ -13,7 +13,7 @@
     // Responde el chat cuando se agota el cupo de Go. Entrena con lo que recibe; vacío lo desactiva.
     "ASSISTANT_FALLBACK_MODEL": "iceman-contributor-free",
     "ASSISTANT_PROVIDER_NAME": "external AI",
-    "ASSISTANT_DATA_POLICY_VERSION": "chat-training-v4",
+    "ASSISTANT_DATA_POLICY_VERSION": "chat-training-v5",
     "ASSISTANT_TURN_CREDITS": "10",
     "ASSISTANT_GLOBAL_DAILY_TURNS": "40",
     // "off": sin cuota diaria (los topes de arriba quedan para volver a activarlos).

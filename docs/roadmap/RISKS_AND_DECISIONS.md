@@ -233,3 +233,10 @@ El merge de main incorpora respaldo gratuito sujeto a consentimiento de entrenam
 - Decidido: PDF y XLSX se escriben con código propio, sin dependencias. El puente nativo `ReportExport` pasa de `exportPdf(lines)` a `exportFile(base64)`: requiere APK e IPA nuevos.
 - Límite: el PDF usa Helvetica (WinAnsi); un carácter fuera de ese juego, como un emoji en una nota, sale como «?». En Excel sale bien.
 - Riesgo: el código iOS de exportación no se ha compilado.
+
+## 2026-12-26: el modelo de respaldo recibe el mismo contexto (decidido por el propietario)
+
+- Sustituye la decisión anterior. Con el cupo de Go agotado, el respaldo recibe las mismas instrucciones, cuentas, resultados de consulta y memoria que el principal, para que el agente siga actuando.
+- Ese modelo entrena con lo que recibe y no tiene retención cero: los datos financieros de los usuarios pueden acabar en su entrenamiento.
+- `ASSISTANT_DATA_POLICY_VERSION` pasa a `chat-training-v5`: la app vuelve a pedir permiso antes de enviar nada. Avisos y política de privacidad actualizados.
+- Pendiente: revisión legal y de la declaración de datos de Google Play (AI-18).

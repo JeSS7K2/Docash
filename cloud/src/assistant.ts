@@ -210,7 +210,7 @@ export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fet
       ...(go ? { 'User-Agent': 'Docash/1.2', 'x-opencode-session': providerSessionId! } : {}),
     },
     body: JSON.stringify({ model, stream: false, ...(isFallback ? { reasoning_effort: 'low' } : {}), ...(go ? { max_tokens: turn.purpose === 'schedule' || turn.app ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
-      messages: [...(go ? [{ role: 'system', content: instructions(isFallback ? { ...turn, app: undefined, data: undefined } : turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
+      messages: [...(go ? [{ role: 'system', content: instructions(turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
   });
   let response = await send(env.ASSISTANT_MODEL);
   const fallback = env.ASSISTANT_FALLBACK_MODEL;
