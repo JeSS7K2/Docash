@@ -217,4 +217,16 @@ test('el modelo de respaldo solo entra con el cupo agotado y el aviso de entrena
   assert.deepEqual(await run(false, 'GoUsageLimitError'), { models: ['main'], status: 429 });
   assert.deepEqual(await run(true, 'RateLimitError'), { models: ['main'], status: 429 });
   assert.deepEqual(await run(true, 'GoUsageLimitError', { ASSISTANT_FALLBACK_MODEL: '' }), { models: ['main'], status: 429 });
+
+  // Respaldo saturado: se reintenta una vez, con poco razonamiento solo en el respaldo.
+  const sent = [];
+  const retried = await callAssistantProvider({ version: 1, turnId: 'turn-0002', message: 'hola', context: [],
+    consent: { provider: 'main', dataPolicyVersion: 'p', training: true } }, env, async (_url, init) => {
+    const { model, reasoning_effort: effort } = JSON.parse(init.body);
+    sent.push([model, effort]);
+    if (model === 'main') return Response.json({ error: { type: 'GoUsageLimitError' } }, { status: 429 });
+    return sent.length === 2 ? new Response('', { status: 429 }) : Response.json({ choices: [] });
+  }, 'session');
+  assert.equal(retried.status, 200);
+  assert.deepEqual(sent, [['main', undefined], ['free', 'low'], ['free', 'low']]);
 });

@@ -175,22 +175,28 @@ export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fet
   const go = usesOpenCodeGo(env);
   if (go && !providerSessionId) throw new HttpError(400, 'invalid_turn');
   const endpoint = env.ASSISTANT_ENDPOINT;
-  const send = (model: string) => fetcher(endpoint, {
+  // El respaldo razona de más y es más lento: se le pide poco razonamiento y se le da más tiempo.
+  const send = (model: string, isFallback = false) => fetcher(endpoint, {
     method: 'POST',
     redirect: 'manual',
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(isFallback ? 45_000 : 25_000),
     headers: {
       Authorization: `Bearer ${env.ASSISTANT_PROVIDER_KEY}`, 'Content-Type': 'application/json',
       ...(go ? { 'User-Agent': 'Docash/1.2', 'x-opencode-session': providerSessionId! } : {}),
     },
-    body: JSON.stringify({ model, stream: false, ...(go ? { max_tokens: turn.purpose === 'schedule' ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
+    body: JSON.stringify({ model, stream: false, ...(isFallback ? { reasoning_effort: 'low' } : {}), ...(go ? { max_tokens: turn.purpose === 'schedule' ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
       messages: [...(go ? [{ role: 'system', content: instructions(turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
   });
   let response = await send(env.ASSISTANT_MODEL);
   const fallback = env.ASSISTANT_FALLBACK_MODEL;
   if (go && fallback && turn.consent.training === true && await usageLimitReached(response)) {
     console.warn('assistant_fallback', 'go_usage_limit');
-    response = await send(fallback);
+    response = await send(fallback, true);
+    // El servicio gratuito a veces está saturado y responde al instante: un reintento suele bastar.
+    if (response.status === 429) {
+      await new Promise(resolve => setTimeout(resolve, 1_000));
+      response = await send(fallback, true);
+    }
   }
   if (!response.ok) return response;
   const declared = Number(response.headers.get('Content-Length'));
