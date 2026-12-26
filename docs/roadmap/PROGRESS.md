@@ -361,3 +361,10 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 
 - Rama `feat/assistant-fallback`. `ASSISTANT_FALLBACK_MODEL`, nuevo consentimiento (`chat-training-v4`) y políticas en español e inglés.
 - Sin desplegar. Sin probar el modelo de respaldo con las instrucciones reales del asistente.
+
+## Home: cursor y previsión coincidente con Análisis (2026-12-26)
+
+- Eliminada la guía fija de «Hoy» que se superponía a la guía del punto arrastrado. El cursor usa una sola línea y mueve el punto azul existente.
+- Home consume la serie `scheduledSeries` de `summarizeForecast` y su `scheduledEndBalanceCents`, que corresponden al saldo con movimientos reales y programados. Así el total del enlace y cada punto del gráfico coinciden con el titular de Análisis. La estimación histórica sigue visible dentro del desglose de Análisis.
+- Comprobación del CSV adjunto: 90 filas, una cuenta Cash/USD; ingresos $13,725, gastos $3,937 y saldo neto $9,788. El rango desde la primera fecha (2 oct) hasta el inicio del 26 dic da 85 días de cobertura. Con las ocurrencias mostradas (4 salarios × $440 y vivienda −$900), Análisis calcula $9,788 + $1,760 − $900 = $10,648. Home antes mostraba además +$2,594.40 de estimación histórica; por eso llegaba a $13,242.40. Los movimientos recurrentes no están en el CSV; se tomaron de las etiquetas visibles de las capturas.
+- Regresión añadida en `__tests__/App.test.tsx`: historial y regla recurrente; compara el total de Home con el importe titular de Análisis. Pendiente ejecutar la tanda final.

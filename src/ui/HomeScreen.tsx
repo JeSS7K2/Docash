@@ -25,7 +25,7 @@ import {
 import { fetchForecastRaw } from '../db/forecast';
 import { budgetScopeOf, getBudgetProgressCents, getBudgets } from '../db/budgets';
 import { activateStreaks, getStreakState, type StreakState } from '../db/streaks';
-import { forecastAtHorizon } from '../utils/forecast';
+import { forecastAtHorizon, summarizeForecast } from '../utils/forecast';
 import { ensureSystemCategories, seedDatabase } from '../db/seed';
 import { seedMockData } from '../db/mock';
 import { ACCOUNTS_UI, ASSISTANT_UI, MOCK_DATA, SUBSCRIPTIONS_UI, TRANSFERS_UI } from '../config/flags';
@@ -139,6 +139,7 @@ async function loadAhead(
     getBudgets(db),
   ]);
   const projected = forecastAtHorizon(forecast, 30);
+  const summary = summarizeForecast(projected);
   const names = new Map(rules.map(rule => [rule.id, rule.note || categoryName(rule.categoryId)]));
   const events: ChartEvent[] = projected.days.flatMap((day, index) => {
     // Lo ya anotado hoy está en el saldo actual.
@@ -169,9 +170,10 @@ async function loadAhead(
   })));
   return {
     signed: raw.map(row => ({ occurredOn: row.occurred_on, signedCents: row.amount_signed })),
-    future: projected.days.map(day => ({ date: day.date, cents: day.balanceCents })),
+    // Usar el saldo programado que Análisis muestra como titular.
+    future: projected.days.map((day, index) => ({ date: day.date, cents: summary.scheduledSeries[index] })),
     events,
-    forecastEndCents: projected.endBalanceCents,
+    forecastEndCents: summary.scheduledEndBalanceCents,
     left: budgetLeft(spent),
   };
 }

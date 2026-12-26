@@ -90,7 +90,6 @@ export default function FlowChart({ past, future, events = [], startLabel, today
         {pastPath ? <Path d={`${pastPath}V${PLOT}H0Z`} fill={palette.primarySoft} /> : null}
         {pastPath ? <Path d={pastPath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" /> : null}
         {futurePath ? <Path d={futurePath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeDasharray="5 4" /> : null}
-        <Line x1={todayX} y1={IOS ? 0 : 8} x2={todayX} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
         {events.map(event => (
           <Circle key={event.index} cx={xFuture(event.index)} cy={y(future[event.index].cents)} r={4}
             fill={event.netCents < 0 ? palette.expense : palette.income} />
