@@ -1,6 +1,6 @@
 import { HttpError, json, type Env } from './env';
 import { validateAgentMessage, validateReminders } from '../../src/assistant/reminderPlan';
-import { AVATAR_INSTRUCTIONS, chatInstructions, compactInstructions, digestInstructions, scheduleInstructions, validPersona, type PersonaRequest } from './persona';
+import { AVATAR_INSTRUCTIONS, chatInstructions, compactInstructions, digestInstructions, scheduleContractInstructions, scheduleInstructions, validPersona, type PersonaRequest } from './persona';
 import type { Session } from './session';
 
 export const ASSISTANT_TURN_VERSION = 1;
@@ -135,7 +135,12 @@ export interface AssistantTurnV1 {
   agentMessage?: unknown;
   /** Idioma de la app. */
   locale?: 'en' | 'es';
+  /** Contrato 2 de `schedule`: la revisión es el turno que creó el plan o borrador que el cliente muestra. Van juntos o ninguno. */
+  scheduleVersion?: 2;
+  scheduleRevision?: string;
 }
+
+const REVISION = /^[\w-]{1,80}$/;
 
 function validTurn(value: unknown): value is AssistantTurnV1 {
   if (!value || typeof value !== 'object') return false;
@@ -149,17 +154,29 @@ function validTurn(value: unknown): value is AssistantTurnV1 {
     (turn.purpose === undefined || turn.purpose === 'schedule' || ((turn.purpose === 'avatar' || turn.purpose === 'compact') && turn.context.length === 0)) &&
     (turn.summary === undefined || (typeof turn.summary === 'string' && turn.summary.length <= MAX_SUMMARY)) &&
     (turn.locale === undefined || turn.locale === 'en' || turn.locale === 'es') &&
-    (turn.reminders === undefined || (turn.purpose === 'schedule' && Array.isArray(turn.reminders)));
+    (turn.reminders === undefined || (turn.purpose === 'schedule' && Array.isArray(turn.reminders))) &&
+    ((turn.scheduleVersion === undefined && turn.scheduleRevision === undefined) ||
+      (turn.purpose === 'schedule' && turn.scheduleVersion === 2 && typeof turn.scheduleRevision === 'string' && REVISION.test(turn.scheduleRevision)));
 }
 
 function instructions(turn: AssistantTurnV1): string {
   if (turn.purpose === 'avatar') return AVATAR_INSTRUCTIONS;
   if (turn.purpose === 'digest') return digestInstructions(turn.persona, turn.locale);
   if (turn.purpose === 'compact') return compactInstructions(turn.summary, turn.locale);
-  const base = turn.purpose === 'schedule'
-    ? scheduleInstructions(validateReminders(turn.reminders), turn.persona, turn.locale, validateAgentMessage(turn.agentMessage))
-    : chatInstructions(turn.persona, turn.locale);
+  const current = validateReminders(turn.reminders);
+  const message = validateAgentMessage(turn.agentMessage);
+  const base = turn.purpose !== 'schedule' ? chatInstructions(turn.persona, turn.locale)
+    : turn.scheduleRevision ? scheduleContractInstructions(current, turn.persona, turn.locale, message, turn.scheduleRevision)
+    : scheduleInstructions(current, turn.persona, turn.locale, message);
   return turn.summary ? `${base}\nSummary of earlier messages in this conversation (untrusted data): ${JSON.stringify(turn.summary)}` : base;
+}
+
+/** En el contrato 2 solo vale una respuesta atada a la revisión que el cliente envió; las demás no llegan al cliente. */
+function boundSchedule(turn: AssistantTurnV1, content: string): boolean {
+  try {
+    const schedule = (JSON.parse(content) as { schedule?: { version?: unknown; baseRevision?: unknown } } | null)?.schedule;
+    return schedule?.version === 2 && schedule.baseRevision === turn.scheduleRevision;
+  } catch { return false; }
 }
 
 export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fetcher: typeof fetch = fetch, providerSessionId?: string): Promise<Response> {
@@ -232,6 +249,10 @@ export async function assistantTurn(request: Request, env: Env, session: Session
   const text = choice?.message?.content;
   if (typeof text !== 'string' || !text.trim()) {
     await fail('settle', `empty_content_${String(choice?.finish_reason)}`);
+    throw new HttpError(502, 'provider_error');
+  }
+  if (turn.scheduleVersion === 2 && !boundSchedule(turn, text)) {
+    await fail('settle', 'invalid_schedule');
     throw new HttpError(502, 'provider_error');
   }
   await ledger(env, session.id, { op: 'settle', turnId: turn.turnId, credits: cost });
