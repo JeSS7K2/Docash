@@ -330,3 +330,10 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - El campo de fecha ya no toma el foco al montarse en iOS (abría el calendario solo).
 - Al escribir la nota o la tasa se oculta el teclado numérico propio.
 - Verificado con Jest 581/581, tsc, eslint, build web y un iPhone simulado en Edge. Falta confirmarlo en un iPhone real.
+
+## PWA en iPhone: movimiento y blur (2026-12-26)
+
+- La app se encoge al enfocar un campo, antes de que iOS la empuje: sin rebote al abrir el teclado.
+- En la web de iPhone la entrada de páginas es CSS (GPU). El registro y el chat suben sobre Inicio, que sigue montado; el resto entra con desplazamiento corto y fundido.
+- La franja superior vuelve a cubrir 12 px más que el área segura y el contenido empieza debajo.
+- Jest 581/581, tsc, eslint, build web e iPhone simulado. Pendiente confirmar fluidez y blur en un iPhone real.

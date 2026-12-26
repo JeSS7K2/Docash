@@ -15,8 +15,9 @@ input, textarea { outline-color: #4D9CFF; }
 .docash-message { margin: auto; padding: 24px; text-align: center; color: light-dark(#0D1A33, #F2F4F7); color-scheme: light dark; }
 
 /* iPhone y iPad */
-/* Solo el área del reloj: más abajo taparía los botones de la cabecera. */
-.docash-top-edge { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); z-index: 1; pointer-events: none; }
+/* iOS difumina un poco por debajo del reloj: la franja lo cubre y el contenido empieza después. */
+.docash-top-edge { position: fixed; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 12px); z-index: 1; pointer-events: none; }
+.ios-standalone #root { box-sizing: border-box; padding-top: 12px; }
 .ios body { font-family: -apple-system, system-ui, sans-serif; -webkit-touch-callout: none; }
 .ios #root { -webkit-user-select: none; user-select: none; }
 .ios input, .ios textarea { -webkit-user-select: text; user-select: text; outline: none; }
@@ -31,3 +32,9 @@ input, textarea { outline-color: #4D9CFF; }
 .ios .docash-dialog div:has(> :nth-child(3)) { flex-direction: column-reverse; }
 .ios .docash-dialog button { flex: 1 0 auto; font-size: 17px; border-radius: 24px; padding: 0 10px; background: light-dark(#7878801F, #7878805C); color: light-dark(#000000, #FFFFFF); }
 .ios .docash-dialog button.destructive { color: light-dark(#C62828, #FF7B7B); }
+/* Entrada de pantallas en iPhone: solo transform y opacidad, que compone la GPU. */
+.ios [data-enter] { animation: docash-enter .3s cubic-bezier(.32, .72, 0, 1) backwards; }
+.ios [data-cover] { position: absolute; top: env(safe-area-inset-top, 0px); right: 0; bottom: 0; left: 0; z-index: 2; animation: docash-cover .42s cubic-bezier(.32, .72, 0, 1) backwards; }
+@keyframes docash-enter { from { opacity: 0; transform: translate3d(48px, 0, 0); } }
+@keyframes docash-cover { from { transform: translate3d(0, 100%, 0); } }
+@media (prefers-reduced-motion: reduce) { .ios [data-enter], .ios [data-cover] { animation: none; } }

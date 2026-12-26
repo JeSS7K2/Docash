@@ -42,6 +42,8 @@ interface SheetScaffoldProps {
   showSheetTitle?: boolean;
   /** Solo `page`: sigue el final del contenido, como en un chat. */
   stickToEnd?: boolean;
+  /** Solo `page` en la web de iPhone: sube desde abajo sobre Inicio, que sigue detrás. */
+  cover?: boolean;
   /** Solo `page`: capa sobre toda la página, p. ej. un panel lateral. */
   overlay?: React.ReactNode;
 }
@@ -67,6 +69,7 @@ export default function SheetScaffold({
   showSheetTitle = true,
   stickToEnd = false,
   overlay,
+  cover = false,
 }: SheetScaffoldProps) {
   const styles = useThemedStyles(makeStyles);
   const palette = usePalette();
@@ -87,6 +90,9 @@ export default function SheetScaffold({
     if (presentation === 'page' && isOpen) {
       pageProgress.value = 0;
       pageProgress.value = withTiming(1, { duration: 260 });
+    } else if (!isOpen) {
+      // Si no, al reabrir se ve un fotograma ya abierta antes de entrar.
+      pageProgress.value = 0;
     }
   }, [isOpen, pageProgress, presentation]);
 
@@ -105,6 +111,10 @@ export default function SheetScaffold({
 
   // iPhone: las páginas entran desde la derecha y las de cerrar, desde abajo.
   const fromRight = IOS && pageHeaderMode === 'back';
+  // En la web de iPhone anima el CSS (web/public/app.css): va en la GPU y no pierde
+  // cuadros mientras se monta la pantalla.
+  const cssMotion = IOS && Platform.OS === 'web';
+  const cssProps = { dataSet: cover ? { cover: 'true' } : { enter: 'true' } } as object;
   const pageAnim = useAnimatedStyle(() => {
     const left = 1 - pageProgress.value;
     return {
@@ -133,9 +143,11 @@ export default function SheetScaffold({
   }
 
   if (presentation === 'page') {
+    const PageView = cssMotion ? View : Animated.View;
     return (
-      <Animated.View
-        style={[styles.page, pageAnim, { backgroundColor: palette.paper }]}
+      <PageView
+        {...(cssMotion ? cssProps : {})}
+        style={[styles.page, cssMotion ? null : pageAnim, { backgroundColor: palette.paper }]}
       >
         <TopBar
           title={title}
@@ -160,7 +172,7 @@ export default function SheetScaffold({
         </ScrollView>
         {footer}
         {overlay}
-      </Animated.View>
+      </PageView>
     );
   }
 

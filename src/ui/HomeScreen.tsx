@@ -4,6 +4,7 @@ import {
   AppState,
   Alert,
   BackHandler,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -376,6 +377,9 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   // Las hojas de racha son Actionsheets: Inicio debe permanecer visible debajo del backdrop.
   const assistantPageOpen = ASSISTANT_UI && assistantOpen;
   const routeOpen = entryOpen || settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null || assistantPageOpen;
+  // En la web de iPhone el registro y el chat suben sobre Inicio: no se desmonta.
+  const homeBehind = IOS && Platform.OS === 'web' && (entryOpen || assistantPageOpen)
+    && !(settingsOpen || notificationsOpen || quickAddOpen || transfersOpen || subscriptionsOpen || agenda !== null);
 
   // Gesto atrás de Android: desde otra pestaña vuelve a Inicio antes de salir.
   useEffect(() => {
@@ -545,9 +549,9 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
 
   return (
     <SafeAreaView style={styles.root}>
-      {!routeOpen ? (
+      {!routeOpen || homeBehind ? (
         <>
-          <View style={styles.tabContent}>
+          <View style={styles.tabContent} aria-hidden={homeBehind}>
           {activeTab === 'home' ? (
             <Animated.View style={[styles.screenTransition, tabAnimatedStyle]}>
             <TopBar
