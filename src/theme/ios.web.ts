@@ -18,7 +18,8 @@ export const GLASS_ALPHA: string = opaque ? 'FF' : 'DB';
 
 /** react-native-web pasa el texto tal cual a CSS. */
 export const safeBottom = (extra: number): number =>
-  (IOS ? `calc(env(safe-area-inset-bottom, 0px) + ${extra}px)` : extra) as number;
+  // Con el teclado abierto no hay indicador de inicio que esquivar (web/platform.js).
+  (IOS ? `calc(var(--docash-safe-bottom, env(safe-area-inset-bottom, 0px)) + ${extra}px)` : extra) as number;
 
 const HINT_KEY = 'docash-install-hint';
 export const isInstallHintHidden = (): boolean => window.localStorage.getItem(HINT_KEY) === 'hidden';

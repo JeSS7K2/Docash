@@ -15,6 +15,8 @@ input, textarea { outline-color: #4D9CFF; }
 .docash-message { margin: auto; padding: 24px; text-align: center; color: light-dark(#0D1A33, #F2F4F7); color-scheme: light dark; }
 
 /* iPhone y iPad */
+/* Más de 10px de alto: así WebKit usa su color de fondo sin muestrear píxeles. */
+.docash-top-edge { position: fixed; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top, 0px) + 12px); z-index: 1; }
 .ios body { font-family: -apple-system, system-ui, sans-serif; -webkit-touch-callout: none; }
 .ios #root { -webkit-user-select: none; user-select: none; }
 .ios input, .ios textarea { -webkit-user-select: text; user-select: text; outline: none; }

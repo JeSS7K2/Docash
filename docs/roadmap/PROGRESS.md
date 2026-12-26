@@ -316,3 +316,9 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Sin cuota diaria de IA (`ASSISTANT_DAILY_LIMITS=off`) y varios mensajes del agente al día.
 - Compactación: a partir de 40 mensajes sin resumir (o 30.000 caracteres) se resume lo antiguo y se envían los 16 recientes tal cual; hasta 200 mensajes guardados por conversación.
 - Sin probar contra producción: proveedor real (incluida la calidad de los resúmenes), Web Push en navegador, teléfono físico, build release.
+
+## 1.4.1: ajustes de la PWA en iPhone (2026-12-26)
+
+- Botón de chat por encima de la barra flotante; la app se ajusta al hueco visible con el teclado abierto; franja opaca superior contra el difuminado de iOS 26+.
+- Onboarding rediseñado: logo, avatares y animaciones (se muestra una vez más a quien vio el anterior).
+- Onboarding comprobado en Edge sin interfaz. Los tres arreglos de iOS no están probados en un iPhone.
