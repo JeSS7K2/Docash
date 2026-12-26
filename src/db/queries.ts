@@ -323,12 +323,77 @@ export async function getDailyFlowTransactions(
   ).fetch();
   const totals = new Map<string, DailyFlowTx>();
   for (const tx of rows) {
-    if (tx.kind === 'transfer') {
-      continue;
-    }
+    if (tx.kind !== 'income' && tx.kind !== 'expense') continue;
     const key = tx.dateKey + tx.kind;
     const amountCents = toInt((totals.get(key)?.amountCents ?? 0) + tx.amountCents);
     totals.set(key, { occurredOn: localMidnightFromKey(tx.dateKey), kind: tx.kind, amountCents });
+  }
+  return Array.from(totals.values());
+}
+
+/** Saldo antes de la medianoche local indicada para un conjunto de cuentas. */
+export async function getBalanceBefore(
+  db: Database,
+  accountIds: string[],
+  beforeMs: number,
+  initialBalanceCents: number,
+): Promise<number> {
+  if (accountIds.length === 0) return initialBalanceCents;
+  if (isSqlite(db)) {
+    const rows = await rawRows(db,
+      `SELECT COALESCE(SUM(amount_signed),0) AS total FROM transactions WHERE _status != 'deleted' AND occurred_on < ? AND account_id IN (${accountIds.map(() => '?').join(',')})`,
+      [beforeMs, ...accountIds],
+    );
+    return toInt(initialBalanceCents + toInt(rows[0]?.total));
+  }
+  const rows = await txs(db).query(
+    Q.where('account_id', Q.oneOf(accountIds)),
+    Q.where('occurred_on', Q.lt(beforeMs)),
+  ).fetch();
+  let total = initialBalanceCents;
+  for (const row of rows) total = toInt(total + row.amountSigned);
+  return total;
+}
+
+/** Flujo firmado diario para construir saldos en la gráfica de Home. */
+export async function getDailyBalanceTransactions(
+  db: Database,
+  range: FlowRange,
+  nowMs: number = Date.now(),
+  accountIds: string[] = [],
+): Promise<Array<{ occurredOn: number; amountCents: number; amountSigned: number; kind: 'income' | 'expense' | 'transfer' }>> {
+  const endDay = startOfLocalDay(nowMs);
+  const from = new Date(endDay);
+  from.setDate(from.getDate() - rangeDays(range) + 1);
+  const fromKey = dateKeyFromEpoch(from.getTime());
+  const toKey = dateKeyFromEpoch(endDay);
+  const scopeSql = accountIds.length ? ` AND account_id IN (${accountIds.map(() => '?').join(',')})` : '';
+  if (isSqlite(db)) {
+    const rows = await rawRows(db,
+      `SELECT date_key, kind, SUM(amount_cents) AS total, SUM(amount_signed) AS signed FROM transactions WHERE kind IN ('income','expense','transfer') AND date_key >= ? AND date_key <= ? AND _status != 'deleted'${scopeSql} GROUP BY date_key, kind`,
+      [fromKey, toKey, ...accountIds],
+    );
+    return rows.flatMap(row => {
+      if (typeof row.date_key !== 'string' || (row.kind !== 'income' && row.kind !== 'expense' && row.kind !== 'transfer')) return [];
+      return [{ occurredOn: localMidnightFromKey(row.date_key), kind: row.kind, amountCents: toInt(row.total), amountSigned: toInt(row.signed) }];
+    });
+  }
+  const rows = await txs(db).query(
+    Q.where('date_key', Q.gte(fromKey)),
+    Q.where('date_key', Q.lte(toKey)),
+    Q.where('kind', Q.oneOf(['income', 'expense', 'transfer'])),
+    ...(accountIds.length ? [Q.where('account_id', Q.oneOf(accountIds))] : []),
+  ).fetch();
+  const totals = new Map<string, { occurredOn: number; kind: 'income' | 'expense' | 'transfer'; amountCents: number; amountSigned: number }>();
+  for (const tx of rows) {
+    if (tx.kind !== 'income' && tx.kind !== 'expense' && tx.kind !== 'transfer') continue;
+    const key = `${tx.dateKey}:${tx.kind}`;
+    const current = totals.get(key);
+    totals.set(key, {
+      occurredOn: localMidnightFromKey(tx.dateKey), kind: tx.kind,
+      amountCents: toInt((current?.amountCents ?? 0) + tx.amountCents),
+      amountSigned: toInt((current?.amountSigned ?? 0) + tx.amountSigned),
+    });
   }
   return Array.from(totals.values());
 }

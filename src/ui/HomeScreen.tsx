@@ -227,6 +227,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const [rows, setRows] = useState<TxRowData[]>([]);
   const [recentRows, setRecentRows] = useState<TxRowData[]>([]);
   const [ahead, setAhead] = useState<HomeAhead>(EMPTY_AHEAD);
+  const [selectedChartDay, setSelectedChartDay] = useState<number | null>(null);
   const [movementsView, setMovementsView] = useState<'filters' | 'search' | null>(null);
   const [kind, setKind] = useState<MovementKind>('all');
   const [search, setSearch] = useState('');
@@ -614,6 +615,7 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                   past={past}
                   future={ahead.future}
                   events={ahead.events}
+                  onSelectDay={date => { if (date !== null) setSelectedChartDay(date); }}
                   startLabel={past.length ? shortDate(past[0].date) : ''}
                   todayLabel={homeT(locale, 'today')}
                   endLabel={lastAhead ? shortDate(lastAhead.date) : ''}
@@ -637,7 +639,12 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
                     );
                   })}
                 </View>
-                {forecastText ? (
+                {selectedChartDay !== null ? (
+                  <ForecastLink
+                    text={`${shortDate(selectedChartDay)} · ${money([...past, ...ahead.future].find(point => point.date === selectedChartDay)?.cents ?? balance)}`}
+                    onPress={() => setSelectedChartDay(null)}
+                  />
+                ) : forecastText ? (
                   <ForecastLink text={forecastText} onPress={() => { setAnalysisInitialTab('forecast'); setActiveTab('analysis'); }} />
                 ) : null}
               </View>

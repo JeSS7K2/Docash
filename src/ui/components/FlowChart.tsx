@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { IOS, usePalette, useThemedStyles, type Palette } from '../../theme';
 
@@ -27,6 +27,7 @@ interface FlowChartProps {
   endLabel: string;
   accessibilityLabel: string;
   initialWidth: number;
+  onSelectDay?: (date: number | null) => void;
 }
 
 const PLOT = IOS ? 140 : 136;
@@ -37,10 +38,12 @@ const TODAY_AT = 0.444;
 const LABEL_WIDTH = 110;
 
 /** Saldo pasado (área) y previsto (línea discontinua), en escalones. */
-export default function FlowChart({ past, future, events = [], startLabel, todayLabel, endLabel, accessibilityLabel, initialWidth }: FlowChartProps) {
+export default function FlowChart({ past, future, events = [], startLabel, todayLabel, endLabel, accessibilityLabel, initialWidth, onSelectDay }: FlowChartProps) {
   const palette = usePalette();
   const styles = useThemedStyles(makeStyles);
   const [width, setWidth] = useState(initialWidth);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const allPoints = useMemo(() => [...past, ...future], [past, future]);
   const todayX = future.length ? width * TODAY_AT : width - 8;
   const values = [...past, ...future].map(point => point.cents);
   const min = Math.min(...values);
@@ -53,6 +56,23 @@ export default function FlowChart({ past, future, events = [], startLabel, today
   const pastPath = past.length ? steps(past, xPast) : '';
   const now = past.length ? past[past.length - 1].cents : 0;
   const futurePath = future.length ? `M${todayX} ${y(now)}V${y(future[0].cents)}${steps(future, xFuture).replace(/^M[^HV]*/, '')}` : '';
+  const pointX = (index: number) => index < past.length
+    ? xPast(index)
+    : todayX + ((index - past.length) / Math.max(1, future.length - 1)) * (width - todayX - 4);
+  const selectAt = useCallback((x: number) => {
+    if (!allPoints.length) return;
+    const index = Math.max(0, Math.min(allPoints.length - 1, Math.round((x / Math.max(1, width)) * (allPoints.length - 1))));
+    setSelectedIndex(index);
+    onSelectDay?.(allPoints[index].date);
+  }, [allPoints, onSelectDay, width]);
+  const responder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: event => selectAt(event.nativeEvent.locationX),
+    onPanResponderMove: event => selectAt(event.nativeEvent.locationX),
+    onPanResponderRelease: () => undefined,
+    onPanResponderTerminate: () => undefined,
+  }), [selectAt]);
 
   return (
     <View
@@ -61,12 +81,17 @@ export default function FlowChart({ past, future, events = [], startLabel, today
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
       style={styles.root}
-      onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+      onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      {...responder.panHandlers}>
       <Svg width={width} height={PLOT}>
         {pastPath ? <Path d={`${pastPath}V${PLOT}H0Z`} fill={palette.primarySoft} /> : null}
         {pastPath ? <Path d={pastPath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" /> : null}
         {futurePath ? <Path d={futurePath} fill="none" stroke={palette.primary} strokeWidth={2.5} strokeLinejoin="round" strokeDasharray="5 4" /> : null}
         <Line x1={todayX} y1={IOS ? 0 : 8} x2={todayX} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
+        {selectedIndex !== null && allPoints[selectedIndex] ? <>
+          <Line x1={pointX(selectedIndex)} y1={IOS ? 0 : 8} x2={pointX(selectedIndex)} y2={PLOT} stroke={palette.muted} strokeWidth={1} />
+          <Circle cx={pointX(selectedIndex)} cy={y(allPoints[selectedIndex].cents)} r={5} fill={palette.primary} stroke={palette.paper} strokeWidth={2} />
+        </> : null}
         {events.map(event => (
           <Circle key={event.index} cx={xFuture(event.index)} cy={y(future[event.index].cents)} r={4}
             fill={event.netCents < 0 ? palette.expense : palette.income} />
