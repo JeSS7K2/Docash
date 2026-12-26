@@ -19,6 +19,15 @@ export interface Reminder {
   condition: 'always' | 'no_expense';
   /** Variantes que se van alternando. */
   messages: string[];
+  /** El evento antes de desplazarlo, para corregir la demora sin sumarla dos veces. */
+  event?: ReminderEvent;
+}
+
+export interface ReminderEvent {
+  days: number[];
+  times: string[];
+  dayOffset: 0 | 1;
+  delayMinutes: number;
 }
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -41,6 +50,7 @@ export function validateReminders(value: unknown): Reminder[] {
       ? input.messages.map(text => clean(text, MAX_REMINDER_TEXT)).filter(Boolean).slice(0, MAX_REMINDER_MESSAGES)
       : [];
     if (!times.length || !days.length || !messages.length) continue;
+    const event = validEvent(input.event);
     result.push({
       id: `r${result.length}`,
       label: clean(input.label, MAX_REMINDER_LABEL) || times.join(', '),
@@ -48,9 +58,20 @@ export function validateReminders(value: unknown): Reminder[] {
       days,
       condition: input.condition === 'no_expense' ? 'no_expense' : 'always',
       messages,
+      ...(event ? { event } : {}),
     });
   }
   return result;
+}
+
+function validEvent(value: unknown): ReminderEvent | null {
+  if (!value || typeof value !== 'object') return null;
+  const { days, times, dayOffset, delayMinutes } = value as Record<string, unknown>;
+  return Array.isArray(days) && days.length > 0 && days.every(day => Number.isInteger(day) && day >= 0 && day <= 6) &&
+    Array.isArray(times) && times.length > 0 && times.length <= MAX_REMINDER_TIMES && times.every(time => typeof time === 'string' && TIME.test(time)) &&
+    (dayOffset === 0 || dayOffset === 1) && Number.isInteger(delayMinutes) && (delayMinutes as number) >= 0 && (delayMinutes as number) <= MAX_REMINDER_DELAY
+    ? { days, times, dayOffset, delayMinutes: delayMinutes as number }
+    : null;
 }
 
 /**

@@ -28,6 +28,10 @@ export interface BackupFile {
   transfer_fx_edits: DirtyRaw[];
   subscriptions: DirtyRaw[];
   subscription_charges: DirtyRaw[];
+  chat_threads: DirtyRaw[];
+  chat_messages: DirtyRaw[];
+  agent_memories: DirtyRaw[];
+  agent_feedback: DirtyRaw[];
 }
 
 export interface ImportCounts {
@@ -46,6 +50,10 @@ export interface ImportCounts {
   transfer_fx_edits: number;
   subscriptions: number;
   subscription_charges: number;
+  chat_threads: number;
+  chat_messages: number;
+  agent_memories: number;
+  agent_feedback: number;
 }
 
 const TABLES = [
@@ -64,7 +72,13 @@ const TABLES = [
   'transfer_fx_edits',
   'subscriptions',
   'subscription_charges',
+  'chat_threads',
+  'chat_messages',
+  'agent_memories',
+  'agent_feedback',
 ] as const;
+/** Añadidas sin cambiar de versión: una copia anterior no las trae y no se toca lo que haya. */
+const AGENT_TABLES = new Set<string>(['chat_threads', 'chat_messages', 'agent_memories', 'agent_feedback']);
 type TableName = (typeof TABLES)[number];
 
 export async function exportData(db: Database): Promise<string> {
@@ -216,6 +230,10 @@ function parseBackup(db: Database, json: string): ParsedBackup {
   const rows = {} as Record<TableName, DirtyRaw[]>;
   for (const table of TABLES) {
     const value = raw[table];
+    if (value === undefined && AGENT_TABLES.has(table)) {
+      rows[table] = [];
+      continue;
+    }
     if (value === undefined) {
       // Cada versión exige sus tablas propias: v6 incluye las suscripciones;
       // v5 la auditoría de transferencias; v4 la de movimientos; v2/v3 legacy.

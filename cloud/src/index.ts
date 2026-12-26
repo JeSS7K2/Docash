@@ -3,6 +3,7 @@ import { DAY, HttpError, json, type Env } from './env';
 import { requireSession, readToken, sessionCookie, SESSION_DAYS } from './session';
 import { pull, push } from './sync';
 import { assistantTurn, AssistantQuota } from './assistant';
+import { summarizeConversations } from './insights';
 import { extractReceipt } from './receiptExtraction';
 import { requirePlus } from './plus';
 import { pushKey, removePush, savePush, sendDuePushes } from './push';
@@ -122,6 +123,7 @@ export default {
       env.DB.prepare('DELETE FROM push_subscriptions WHERE session_hash NOT IN (SELECT token_hash FROM sessions)'),
       env.DB.prepare('DELETE FROM fcm_devices WHERE session_hash NOT IN (SELECT token_hash FROM sessions)'),
     ]);
+    await summarizeConversations(env, now);
     // Durable Objects are alarmed by callers and also recover per-user reservations on next access.
   },
 } satisfies ExportedHandler<Env>;

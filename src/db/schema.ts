@@ -3,7 +3,7 @@ import { appSchema, tableSchema } from '@nozbe/watermelondb';
 // Esquema canónico v14. Montos en céntimos (INTEGER), claves de agregación
 // desnormalizadas (month_key/date_key) para evitar JOINs en el home.
 // Los índices compuestos viven en database.ts (ensurePerformanceSetup).
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 export const OCCURRENCE_INDEX =
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_tx_occurrence_key ON transactions(occurrence_key) WHERE occurrence_key IS NOT NULL;';
@@ -266,6 +266,53 @@ export default appSchema({
         { name: 'milestone', type: 'string', isIndexed: true },
         { name: 'unlocked_at_utc', type: 'number' },
         { name: 'acknowledged_at_utc', type: 'number', isOptional: true },
+      ],
+    }),
+    // v17: conversaciones, memoria y valoraciones del agente, por cuenta.
+    tableSchema({
+      name: 'chat_threads',
+      columns: [
+        { name: 'profile', type: 'string', isIndexed: true },
+        { name: 'title', type: 'string' },
+        { name: 'purpose', type: 'string', isOptional: true },
+        { name: 'summary', type: 'string', isOptional: true },
+        { name: 'terms_version', type: 'string', isOptional: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'chat_messages',
+      columns: [
+        { name: 'thread_id', type: 'string', isIndexed: true },
+        { name: 'position', type: 'number' },
+        { name: 'role', type: 'string' },
+        { name: 'content', type: 'string' },
+        { name: 'data_json', type: 'string', isOptional: true },
+        { name: 'created_at', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'agent_memories',
+      columns: [
+        { name: 'profile', type: 'string', isIndexed: true },
+        { name: 'text', type: 'string' },
+        { name: 'expires_at', type: 'number', isOptional: true },
+        { name: 'created_at', type: 'number' },
+        { name: 'updated_at', type: 'number' },
+      ],
+    }),
+    tableSchema({
+      name: 'agent_feedback',
+      columns: [
+        { name: 'profile', type: 'string', isIndexed: true },
+        { name: 'thread_id', type: 'string' },
+        { name: 'message_id', type: 'string', isIndexed: true },
+        { name: 'rating', type: 'string' },
+        { name: 'reason', type: 'string', isOptional: true },
+        { name: 'model', type: 'string', isOptional: true },
+        { name: 'terms_version', type: 'string', isOptional: true },
+        { name: 'created_at', type: 'number' },
       ],
     }),
   ],

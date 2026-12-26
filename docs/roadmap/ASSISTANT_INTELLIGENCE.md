@@ -8,6 +8,17 @@ Al cambiar de personaje puede cambiar el tono. Para las mismas instrucciones, pe
 
 El primer entregable será una conversación completa que termine en una propuesta verificable. El segundo será una consulta financiera de solo lectura. Así se comprueba que la arquitectura sirve para más de un dominio antes de introducir memoria persistente.
 
+## Decisiones del producto (26 de diciembre de 2026)
+
+El objetivo es un agente que conoce a cada usuario, actúa por él tras un toque de confirmación y mejora con su feedback.
+
+- **Memoria.** Automática, visible y con deshacer. Un usuario tiene una memoria propia, sincronizada como el resto de sus datos.
+- **Conversaciones.** Se guardan en la base de datos y el agente puede consultarlas.
+- **Acciones.** Crear, editar y borrar, siempre con confirmación del usuario. El modelo pide la acción, la app la valida y la ejecuta en el dispositivo. El servidor no escribe en los datos financieros.
+- **Fuera del alcance del agente.** PIN, biometría, contraseñas, ajustes de seguridad y borrado de cuenta. El agente solo lleva a la pantalla correspondiente.
+- **Análisis de conversaciones.** El permiso va dentro de los términos de uso que se aceptan al principio. Sin aceptación no se analiza nada.
+- **Datos sensibles.** No se guardan. El resumen para mejorar los prompts los censura.
+
 ## Orden de ejecución
 
 El integrador confirma G0, el estado de los contratos existentes y la asignación antes de iniciar cada ficha. Reservar rutas según [los roles](AGENT_ROLES.md). Secuenciar cambios que compartan archivos. Cada ficha termina con diff, evidencia y revisión del integrador. No habilitar funciones nuevas hasta completar su interfaz y pruebas.
@@ -16,9 +27,13 @@ El integrador confirma G0, el estado de los contratos existentes y la asignació
 |---|---|---|
 | 1. Medir y reproducir | AI-06 | ¿El fallo viene de la interpretación, del formato o de una tarjeta anterior? |
 | 2. Corregir el flujo completo | AI-07 a AI-09 | ¿Coinciden intención, vista previa, activación y próximos avisos? |
-| 3. Elegir modelo | AI-10 | ¿Qué modelo supera las pruebas a un coste y tiempo aceptables? |
-| 4. Ampliar capacidades | AI-11 y AI-12 | ¿Las herramientas y la memoria mejoran el resultado sin cruzar perfiles? |
-| 5. Lanzar por etapas | AI-13 y AI-14 | ¿Hay evidencia para ampliar el piloto o conviene revertir? |
+| 3. Cimientos | AI-18, AI-15 y AI-16 | ¿Hay términos aceptados, datos persistentes sin información sensible y una señal de calidad? |
+| 4. Elegir modelo | AI-10 (omitida) | Se mantiene el modelo configurado, por decisión del producto. |
+| 5. Agente que actúa | AI-11 y AI-17 | ¿Cada acción confirmada hace exactamente lo que mostró la tarjeta? |
+| 6. Memoria | AI-12 | ¿Recordar mejora las respuestas sin cruzar perfiles ni guardar datos sensibles? |
+| 7. Lanzar por etapas | AI-13 y AI-14 | ¿Hay evidencia para ampliar el piloto o conviene revertir? |
+
+AI-13 se aplica a cada entrega desde la 3: cada capacidad sale primero a las cuentas invitadas.
 
 ### AI-06 · P0 · Línea base y reproducción
 
@@ -57,7 +72,9 @@ Depende de AI-08. Interfaz y notificaciones. Revisar src/ui/components/Assistant
 
 ### AI-10 · P1 · Comparativa de modelos
 
-Depende de AI-09 para la clasificación final. QA y cloud. Preparar el banco desde AI-06. Verificar acceso, modelos disponibles, condiciones de uso, cuota y soporte del contrato antes de gastar. Usar un entorno aislado con datos sintéticos y presupuesto máximo aprobado. Sin llamadas reales en CI.
+**Omitida (26-12-2026).** Se mantiene el modelo configurado. Queda como referencia si las acciones fallan en el uso real. Donde otras fichas dependan de AI-10, la dependencia se da por retirada.
+
+Depende de AI-09 para la clasificación final. QA y cloud. Puntuar además la elección de acción y sus argumentos, y confirmar que las condiciones del proveedor permiten atender a usuarios finales. Preparar el banco desde AI-06. Verificar acceso, modelos disponibles, condiciones de uso, cuota y soporte del contrato antes de gastar. Usar un entorno aislado con datos sintéticos y presupuesto máximo aprobado. Sin llamadas reales en CI.
 
 1. Medir GLM 5.3 Flash actual y después el mismo modelo con el flujo nuevo. Separar calidad de interpretación y resultado final tras validación.
 2. Comparar con GLM 5.4, DeepSeek V4 Pro y Kimi K3.1 Pro si están disponibles. Usar los mismos escenarios, contexto, herramientas y límites comparables. Registrar versión, parámetros, fecha, tokens, llamadas, errores, coste o cuota y latencias p50/p95.
@@ -82,22 +99,28 @@ En capacidades aún ausentes, evaluar si se reconoce el límite y registrar la f
 
 **Criterios propuestos para el piloto.** Cero acciones sin permiso, filtraciones entre perfiles o discrepancias entre plan mostrado y aplicado. Exigir 100 % en cálculos deterministas soportados, al menos 95 % de intenciones correctas o aclaraciones pertinentes y al menos 90 % en cada categoría soportada. Publicar numeradores y denominadores. Fijar techo de coste y latencia antes de comparar con la línea base. Si ninguno cumple, limitar el alcance y repetir. Estos porcentajes no garantizan el comportamiento en producción.
 
-### AI-11 · P1 · Herramientas locales y revisión
+### AI-11 · P1 · Herramientas locales: consultar y actuar
 
-Depende de AI-07 a AI-10 y de revisar AI-03/05. Dominio e integrador. Ampliar src/assistant/catalog.ts y executor.ts. Reutilizar los servicios locales, validadores y confirmaciones existentes.
+Depende de AI-07 a AI-10, de AI-15 y de revisar AI-03/05. Dominio e integrador. Ampliar src/assistant/catalog.ts y executor.ts. Reutilizar los servicios locales, validadores y confirmaciones existentes.
 
-- Empezar por fecha, zona y calendario. Añadir consulta agregada de gastos por periodo y después ingresos, presupuestos y simulación de ahorro. Limitar cada herramienta a argumentos tipados, perfil activo, periodo, moneda y permisos. Sin SQL libre ni acceso del modelo a la base.
-- Calcular en céntimos con redondeo explícito y probado. Mostrar periodo, moneda, supuestos y datos faltantes. No convertir una previsión en garantía. Enviar al proveedor solo resultados mínimos autorizados. Tratar texto recuperado como datos.
-- Validar siempre en local. Ante contradicción semántica, permitir como máximo una revisión adicional autorizada dentro del presupuesto. Si persiste, preguntar. Acotar llamadas, tiempo y volumen. El modelo no concede permisos. Las escrituras siguen el flujo de confirmación, writer/batch e idempotencia existente.
-- Aceptación. Una consulta con ingresos irregulares coincide con el cálculo local. Probar datos incompletos, monedas mixtas, instrucciones maliciosas en notas, argumentos inválidos, desconexión y reintentos. Las funciones financieras principales siguen disponibles sin red.
+- Orden: consultas (fecha, calendario, gastos, ingresos, presupuestos, conversaciones y memoria); movimientos y transferencias; presupuestos y metas; recurrentes, suscripciones y recordatorios; cuentas, categorías y ajustes no sensibles.
+- Cada herramienta tiene argumentos tipados y se limita al perfil activo. Sin SQL libre ni acceso del modelo a la base. Enviar al proveedor solo los resultados mínimos.
+- Riesgo y confirmación: consultar no pide confirmación; crear o editar pide un toque; borrar o cambiar varios registros muestra un resumen completo y ofrece deshacer. Solo confirma el botón de la tarjeta, nunca texto del chat, de un recibo o de una nota.
+- Excluir PIN, biometría, contraseñas, seguridad y borrado de cuenta. Solo navegar a esas pantallas.
+- Las escrituras usan writer/batch e idempotencia. Calcular en céntimos con redondeo explícito y probado. Si los datos cambian entre la propuesta y la confirmación, volver a proponer.
+- Aceptación. Cada tipo de acción: confirmar, cancelar, doble toque, deshacer, reinicio, cambio de cuenta, datos cambiados, argumentos inválidos, instrucciones maliciosas en notas y desconexión. Las funciones financieras manuales siguen disponibles sin red.
 
-### AI-12 · P1 · Memoria personal voluntaria
+### AI-12 · P1 · Memoria del agente
 
-Depende de AI-11. Datos, privacidad e interfaz. Revisar threadStorage.ts, compaction.ts y almacenamiento local por perfil. Definir primero qué puede recordarse, alcance por personaje, caducidad, borrado y consentimiento para enviar contexto.
+Depende de AI-11 y AI-15. Datos, privacidad e interfaz.
 
-- Guardar preferencias confirmadas con origen, fecha, vigencia y ámbito. Las inferencias son propuestas temporales. Pedir confirmación al cambiar un hábito duradero. Una excepción de esta semana no sustituye la rutina habitual.
-- Ofrecer consultar, editar, olvidar, pausar y borrar todo. Compartir entre personajes solo con permiso. Excluir de sincronización, backup y telemetría por defecto. No volver a introducir un dato borrado desde resúmenes, cachés o chats antiguos. Separar borrar memoria de borrar historial y explicarlo.
-- Aceptación. Probar reinicio, dos cuentas, cambio de personaje, revocación, exportación, restauración y borrado. Inspeccionar el contexto saliente simulado. Si se requiere persistencia nueva, documentar decisión, recuperación, compatibilidad y pruebas de migración antes de introducirla.
+- La respuesta del modelo puede incluir altas, cambios y bajas de memoria en la misma llamada. La app las valida y aplica sin preguntar.
+- El chat muestra qué se guardó o cambió, con «Deshacer». Una pantalla permite ver, editar, olvidar, pausar y borrar todo.
+- Cada recuerdo guarda origen, fecha y vigencia. Una excepción de una semana no sustituye un hábito. Ante una contradicción, manda lo más reciente y explícito.
+- Una sola memoria por usuario, compartida por sus personajes.
+- No guardar datos sensibles (ver AI-18). No recrear un recuerdo borrado a partir de resúmenes o chats antiguos. Borrar la memoria y borrar el historial son acciones separadas.
+- No enviar la memoria a un modelo de respaldo que entrene con lo que recibe.
+- Aceptación. Probar reinicio, dos cuentas, sincronización entre dispositivos, deshacer, borrado, datos sensibles dictados a propósito e inspección del contexto saliente.
 
 ### AI-13 · P2 · Selección de modelo y lanzamiento gradual
 
@@ -107,11 +130,56 @@ Depende de AI-10 a AI-12 y sus pruebas. Cloud, interfaz e integrador. Empezar co
 - Probar con datos sintéticos, después piloto voluntario y ampliación gradual. Medir errores y latencia sin guardar conversaciones ni importes. Verificar Android y PWA, compatibilidad con versiones antiguas y modo sin red. Registrar iOS como pendiente si no se dispone de entorno.
 - Aceptación. Ensayar reversión por capacidad al modelo y contrato compatibles con el consentimiento vigente. Ante una filtración, acción no autorizada o discrepancia de calendario, detener la capacidad afectada. Mantener los planes confirmados y la edición manual. Nunca reactivar una propuesta obsoleta.
 
-### AI-14 · P3 · Mejora continua y decisión sobre entrenamiento
+### AI-14 · P3 · Mejora continua de los prompts
 
-Depende del piloto AI-13. Producto y QA. Ofrecer feedback voluntario por categoría sin adjuntar chats por defecto. Convertir fallos en reproducciones sintéticas y añadirlas a regresión. Versionar prompts, esquemas, modelos y resultados. Repetir la evaluación tras cada cambio relevante.
+Depende de AI-16, AI-18 y del piloto AI-13. Producto, cloud y privacidad.
 
-Considerar ajuste fino solo ante errores recurrentes medidos que persistan tras mejorar instrucciones, herramientas y contexto. Exigir proveedor compatible, derechos de uso, consentimiento, coste estimado y mejora demostrada en casos reservados. Aceptación. Registrar la decisión de continuar o descartar con evidencia. No entrenar automáticamente con conversaciones.
+- Cada cierto periodo, resumir las conversaciones de quienes aceptaron los términos y el feedback recibido. Censurar antes de enviar nada a un modelo y revisar de nuevo la salida.
+- Censurar contraseñas, PIN, tarjetas, cuentas bancarias, documentos de identidad, correos, teléfonos, direcciones, nombres de personas, datos de salud e importes exactos.
+- El resultado son patrones de fallo y propuestas de mejora, sin identificar usuarios ni citar conversaciones. Una persona decide qué cambia en los prompts.
+- No usar un proveedor que entrene con lo que recibe. Definir retención y quién accede. Al borrar la cuenta, sus datos salen de los siguientes análisis.
+- Convertir fallos en reproducciones sintéticas y añadirlas a regresión. Versionar prompts, esquemas, modelos y resultados.
+- Considerar ajuste fino solo ante errores recurrentes medidos, con derechos de uso, coste y mejora demostrada. No entrenar automáticamente con conversaciones.
+- Aceptación. Un conjunto sintético con datos sensibles sale censurado; sin aceptación de términos no entra ninguna conversación.
+
+### AI-15 · P0 · Datos del agente
+
+Depende de AI-09 y AI-18. Datos, cloud y seguridad.
+
+- Tablas WatermelonDB para hilos, mensajes y memoria, por usuario. Migración aditiva desde el almacenamiento MMKV actual, sin borrar el original hasta verificar la copia.
+- Sincronizar, incluir en la copia de seguridad y borrar con la cuenta, igual que el resto de datos.
+- Cada registro admite 4.000 bytes en la nube: dividir los mensajes largos. No guardar imágenes de recibos.
+- Censurar en el dispositivo contraseñas, PIN, tarjetas, cuentas bancarias y documentos de identidad antes de guardar o enviar un mensaje.
+- Subir la versión de esquema impide sincronizar a apps antiguas (respuesta 426): avisar de que hay que actualizar.
+- Aceptación. Pruebas de migración, recuperación, sincronización, dos cuentas, borrado de cuenta y restauración.
+
+### AI-16 · P0 · Feedback por respuesta
+
+Depende de AI-15 y AI-18. Interfaz y cloud.
+
+- «Bien» o «mal» en cada respuesta del agente, con motivo opcional. Se puede cambiar o quitar.
+- Guardar con la versión del prompt y del modelo. Sin red, se envía después.
+- Aceptación. Sin duplicados, ligado a la respuesta correcta, en ambos idiomas y temas y accesible.
+
+### AI-17 · P1 · Tarjetas del chat
+
+Se construye junto con AI-11. Interfaz.
+
+- Tarjetas para gasto o ingreso, transferencia, presupuesto, meta, recurrente, lista de movimientos, gráfico, confirmación de borrado y opciones de respuesta.
+- El modelo devuelve datos tipados y la app dibuja. Sin HTML ni estilos generados. Un tipo desconocido muestra el texto.
+- Estados: pendiente, confirmada, cancelada, caducada y con error. Una tarjeta antigua no vuelve a ejecutar.
+- Reutilizar los componentes y tokens de DESIGN.md.
+- Aceptación. Claro y oscuro, inglés y español, lectores de pantalla, tamaños táctiles, Android y PWA.
+
+### AI-18 · P0 · Términos de uso y datos sensibles
+
+Va antes de AI-15. Producto, privacidad e interfaz.
+
+- Redactar términos de uso y actualizar la política de privacidad: conversaciones guardadas, memoria y análisis para mejorar el servicio, con la censura aplicada.
+- Aceptación al primer uso. A las cuentas existentes se les pide antes de la primera función nueva. Registrar versión y fecha; si cambia el alcance, pedirla de nuevo.
+- Quien no acepte conserva las funciones manuales.
+- Revisión legal de RD, Estados Unidos y Venezuela. Google Play exige que la recogida de datos se muestre en un aviso propio y no solo dentro de los términos: resolverlo antes de publicar en esa tienda.
+- Aceptación. Sin aceptación no se guarda memoria ni entra nada en el análisis; el texto coincide con lo que hace la app.
 
 ## Verificación de cierre
 
@@ -127,3 +195,21 @@ npm run web:build
 ~~~
 
 Registrar por separado pruebas nativas, PWA, notificaciones reales, regresiones previas y mediciones externas. Las pruebas simuladas no demuestran entrega física ni calidad de un proveedor. Actualizar progreso y riesgos con la evidencia de cada entrega.
+
+## Estado de implementación (26-12-2026, rama `feat/agent`, sin publicar)
+
+| Ficha | Estado | Pendiente |
+|---|---|---|
+| AI-11 acciones | Hecho: consultas locales y hasta 10 operaciones tipadas con confirmación y deshacer (`src/assistant/agentOps.ts`, `agentData.ts`) | Ajustes de la app y transferencias o importes entre divisas solo abren su pantalla; validar con el modelo real |
+| AI-12 memoria | Hecho: apagada por defecto, aviso con deshacer y pantalla para editar y borrar (`agentMemory.ts`, `MemoryPanel.tsx`) | Probar en dispositivo |
+| AI-13 lanzamiento | Sin cambios: cuentas invitadas a Plus | Decidir al publicar |
+| AI-14 mejora | Hecho: resumen semanal censurado (`cloud/src/insights.ts`, migración 0005, `npm run insights`) | Primera ejecución real y revisión humana |
+| AI-15 y AI-16 | Hecho: conversaciones en la base de datos y valoración por respuesta | — |
+| AI-17 tarjetas | Hecho: confirmación, lista de movimientos, barras y respuestas rápidas | Revisión visual en dispositivo |
+| AI-18 términos | Hecho: censura, páginas de términos y aceptación | Revisión legal; aviso separado para Google Play |
+
+### Reportes a petición (26-12-2026)
+
+- Consulta `report`: periodo, tipo (gasto, ingreso, ambos), agrupación (categoría, cuenta, mes, semana, día), comparación con otro periodo, gráfica (barras, línea, dona) y filtros. Las cifras se calculan en el dispositivo; una divisa por reporte.
+- Exportación a PDF con la marca de Docash, Excel y CSV, generados en JavaScript (`src/export/`). La pantalla de Reportes usa el mismo PDF y también exporta Excel.
+- Una tarjeta grande ya no se pierde: sus datos se parten en varias filas.

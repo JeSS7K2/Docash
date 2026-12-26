@@ -4,7 +4,26 @@ Todas las versiones notables de **Docash**. Formato basado en [Keep a Changelog]
 
 Detalle por versión en [`changelogs/`](./changelogs).
 
-## [Sin publicar]
+## [1.6.0] - 2026-12-26
+
+### Añadido
+- El asistente actúa: registra, edita y borra movimientos, transferencias, presupuestos, metas, recurrentes, suscripciones, cuentas y categorías, siempre tras confirmar en una tarjeta y con deshacer.
+- Memoria del asistente, apagada hasta que la actives, con aviso y pantalla para editarla o borrarla.
+- Reportes a petición con comparación y gráficas, exportables a PDF, Excel o CSV.
+- Conversaciones guardadas con tus datos, valoración de respuestas y términos de uso.
+
+### Cambiado
+- PDF de Reportes con la marca de Docash; la pantalla también exporta a Excel.
+
+### Corregido
+- Planes de recordatorios del asistente: horas desplazadas, reintentos y permisos.
+
+## [1.5.3] - 2026-12-26
+
+### Corregido
+- La previsión de Inicio ahora coincide con el saldo con movimientos programados que encabeza Análisis; la estimación histórica continúa en su desglose.
+- El cursor de la gráfica de Inicio arrastra el marcador azul existente y ya no deja una guía vertical fija duplicada.
+- Conservadas las mejoras de burbuja y navegación de la versión 1.5.2.
 
 ## [1.5.2] - 2026-12-26
 

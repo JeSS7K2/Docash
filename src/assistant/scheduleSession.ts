@@ -65,7 +65,11 @@ export function createScheduleSession(profile: string) {
       }
       busy = true;
       try {
-        const allowed = (!draft.reminders.length && !draft.agentMessage) || (await permission());
+        // Sin permiso se puede quitar; solo lo nuevo o cambiado necesita avisar.
+        const before = new Set(draft.previous.reminders.map(item => JSON.stringify({...item, id: ''})));
+        const adds = draft.reminders.some(item => !before.has(JSON.stringify({...item, id: ''}))) ||
+          (draft.agentMessage !== null && JSON.stringify(draft.agentMessage) !== JSON.stringify(draft.previous.agentMessage));
+        const allowed = !adds || (await permission());
         if (current !== draft) {
           return 'ignored';
         }

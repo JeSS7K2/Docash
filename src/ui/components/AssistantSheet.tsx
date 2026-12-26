@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import type { Database } from '@nozbe/watermelondb';
 import randomId from '@nozbe/watermelondb/utils/common/randomId';
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useTranslation, type TranslationKey } from '../../i18n';
@@ -23,10 +24,21 @@ import { fetchAssistantCloudConfig, sendAssistantTurn, sendReceiptExtraction, ty
 import { selectReceiptImage } from '../../assistant/receiptImage';
 import { validateReceiptExtraction, type EditableReceiptCandidate } from '../../assistant/receiptExtraction';
 import { compactionBatch, contextFor, MAX_SUMMARY } from '../../assistant/compaction';
-import { deleteAssistantThread, readAssistantConsent, readAssistantThreads, saveAssistantConsent, saveAssistantThread, MAX_THREAD_MESSAGES, type AssistantConsent, type AssistantThread, type ChatMessage } from '../../assistant/threadStorage';
+import { memoryEnabled, deleteAssistantThread, markThreadsMigrated, replaceAssistantThreads, threadsMigrated, readAssistantConsent, readAssistantThreads, saveAssistantConsent, saveAssistantThread, MAX_THREAD_MESSAGES, type AssistantConsent, type AssistantThread, type ChatMessage } from '../../assistant/threadStorage';
+import { withdrawTerms, loadThreads, newMessageId, persistThread, readRatings, removeThread, saveRating, type Rating } from '../../assistant/agentStore';
+import { redactSecrets } from '../../assistant/redact';
+import { TERMS_VERSION } from '../../assistant/terms';
+import { planOps, runOps, type PlannedOp, type Undo } from '../../assistant/agentOps';
+import { appContext, fit, runQuery, type ResultCard } from '../../assistant/agentData';
+import { applyMemoryOps, listMemories, type MemoryChange } from '../../assistant/agentMemory';
+import { ActionCard, CardButton, ResultView } from './AgentCards';
+import MemoryPanel from './MemoryPanel';
+import ReportCard from './ReportCard';
 
 type Props<T> = {
   visible: boolean;
+  /** Sin base de datos las conversaciones solo quedan en el dispositivo. */
+  db?: Database;
   historyProfile?: string;
   onClose: () => void;
   onNavigate: (destination: AssistantDestination) => void;
@@ -44,6 +56,12 @@ type Props<T> = {
   renderMovement: (item: T) => string;
 };
 
+type Reply = {
+  text?: unknown; action?: unknown; emotion?: unknown; schedule?: unknown; draft?: { amountMinor?: unknown; currencyCode?: unknown };
+  /** Del agente: consulta, operaciones propuestas, respuestas rápidas y memoria. */
+  query?: unknown; ops?: unknown; options?: unknown; memory?: unknown;
+};
+
 function latestReceipt(messages: ChatMessage[]): EditableReceiptCandidate | null {
   for (const message of [...messages].reverse()) {
     if (message.receipt) {
@@ -54,7 +72,7 @@ function latestReceipt(messages: ChatMessage[]): EditableReceiptCandidate | null
   return null;
 }
 
-export default function AssistantSheet<T>({ visible, historyProfile, onClose, onNavigate, onOpenReport, onOpenSettings, onOpenAccounts, onOpenPlan, onOpenForecast, onOpenCalendar, onOpenSubscriptions, onStartExpense, onStartTransfer, onEditMovement, readRecentMovements, renderMovement }: Props<T>) {
+export default function AssistantSheet<T>({ visible, db, historyProfile, onClose, onNavigate, onOpenReport, onOpenSettings, onOpenAccounts, onOpenPlan, onOpenForecast, onOpenCalendar, onOpenSubscriptions, onStartExpense, onStartTransfer, onEditMovement, readRecentMovements, renderMovement }: Props<T>) {
   const { t, locale } = useTranslation();
   const palette = usePalette();
   const styles = useThemedStyles(makeStyles);
@@ -93,6 +111,14 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     return schedule.reset;
   }, [schedule, visible, conversationId]);
   const [blocked, setBlocked] = useState(false);
+  const [showMemory, setShowMemory] = useState(false);
+  const [notes, setNotes] = useState<MemoryChange[]>([]);
+  const [options, setOptions] = useState<string[]>([]);
+  const [stale, setStale] = useState(false);
+  // Deshacer solo vive mientras la app sigue abierta.
+  const undoRef = useRef(new Map<string, Undo>());
+  const [running, setRunning] = useState<string>();
+  const runningRef = useRef(false);
   const callbacksRef = useRef({ onNavigate, onOpenReport, readRecentMovements, renderMovement });
   callbacksRef.current = { onNavigate, onOpenReport, readRecentMovements, renderMovement };
   const executor = useRef(createAssistantExecutor({ navigate: destination => callbacksRef.current.onNavigate(destination), openReport: () => callbacksRef.current.onOpenReport(), readRecentMovements: limit => callbacksRef.current.readRecentMovements(limit) })).current;
@@ -124,6 +150,10 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     setPersonaFailed(false);
     setScheduling(latest?.purpose === 'schedule');
     setBlocked(false);
+    setShowMemory(false);
+    setNotes([]);
+    setOptions([]);
+    setStale(false);
   }, [visible, executor, historyProfile]);
   useEffect(() => () => { executor.invalidate(); requestRef.current?.abort(); compactRef.current?.abort(); }, [executor]);
   useEffect(() => {
@@ -151,7 +181,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
 
   const web = Platform.OS === 'web';
   const consentProfile = historyProfile ?? 'local';
-  const consentScope = cloudConfig ? [cloudConfig.provider, cloudConfig.model, cloudConfig.dataPolicyVersion].join('|') : '';
+  const consentScope = cloudConfig ? [cloudConfig.provider, cloudConfig.model, cloudConfig.dataPolicyVersion, TERMS_VERSION].join('|') : '';
   // Se lee durante el render: con un efecto, la pantalla de consentimiento parpadeaba antes de la respuesta guardada.
   const consentKey = `${consentProfile}|${consentScope}`;
   const saved = useMemo(() => (consentScope ? readAssistantConsent(consentProfile, consentScope) : null), [consentProfile, consentScope]);
@@ -169,6 +199,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
       setProposal(undefined);
       // Sin consentimiento, el agente deja de escribir desde el servidor.
       saveAgentMessage(consentProfile, null);
+      if (db) withdrawTerms(db, consentProfile).catch(() => setError(true));
     }
     setDecision(next);
     try {
@@ -180,6 +211,44 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
   const consent = decision === 'accepted';
   const online = Boolean(cloudConfig) && consent;
   const asking = Boolean(cloudConfig) && decision === null;
+
+  const [ratings, setRatings] = useState<Record<string, Rating>>({});
+  useEffect(() => {
+    setRatings({});
+    if (!db || !visible) return;
+    let active = true;
+    readRatings(db, conversationId).then(found => { if (active) setRatings(found); }).catch(() => {});
+    return () => { active = false; };
+  }, [db, visible, conversationId]);
+  const rate = (messageId: string, rating: Rating) => {
+    if (!db) return;
+    const next = ratings[messageId] === rating ? null : rating;
+    setRatings(current => {
+      const updated = { ...current };
+      if (next) updated[messageId] = next;
+      else delete updated[messageId];
+      return updated;
+    });
+    saveRating(db, { profile: consentProfile, threadId: conversationId, messageId, rating: next, model: cloudConfig?.model, termsVersion: TERMS_VERSION })
+      .catch(() => setError(true));
+  };
+  // Con los términos aceptados, la base de datos manda: se migra una vez y la copia local se refresca de ella.
+  useEffect(() => {
+    if (!db || !visible || !historyProfile || !consent) return;
+    let active = true;
+    (async () => {
+      if (!threadsMigrated(historyProfile)) {
+        for (const thread of [...readAssistantThreads(historyProfile)].reverse()) await persistThread(db, historyProfile, thread);
+        markThreadsMigrated(historyProfile);
+      }
+      const stored = await loadThreads(db, historyProfile);
+      if (!active) return;
+      setThreads(replaceAssistantThreads(historyProfile, stored));
+      // En un dispositivo nuevo no hay copia local: se abre la última sincronizada.
+      if (!historyRef.current.length && stored[0]) openThreadRef.current(stored[0]);
+    })().catch(cause => console.warn('[assistant] history', cause));
+    return () => { active = false; };
+  }, [db, visible, historyProfile, consent]);
 
   // `visible` obliga a releer lo guardado al reabrir.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,7 +325,8 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     if (result.kind === 'report_opened' || result.kind === 'navigated') onClose();
   };
   const append = (entry: ChatMessage) => store([...historyRef.current, entry].slice(-MAX_THREAD_MESSAGES));
-  const store = (messages: ChatMessage[]) => {
+  const store = (entries: ChatMessage[]) => {
+    const messages = entries.map(item => (item.id ? item : { ...item, id: newMessageId() }));
     historyRef.current = messages;
     setHistory(messages);
     if (historyProfile) {
@@ -265,8 +335,10 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         ?? messages.find(item => item.role === 'user')?.content.trim()
         ?? t('assistant.receiptReview');
       try {
-        setThreads(saveAssistantThread(historyProfile, { id: conversationId, title, messages, ...(scheduling ? { purpose: 'schedule' as const } : {}),
-          ...(summaryRef.current ? { summary: summaryRef.current } : {}) }));
+        const thread: AssistantThread = { id: conversationId, title, messages, ...(scheduling ? { purpose: 'schedule' as const } : {}),
+          ...(summaryRef.current ? { summary: summaryRef.current } : {}) };
+        setThreads(saveAssistantThread(historyProfile, thread));
+        if (db && consent) persistThread(db, historyProfile, thread, TERMS_VERSION).catch(() => setError(true));
       } catch {
         setError(true);
       }
@@ -320,51 +392,103 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     setDeletePending(undefined);
     setScheduling(thread?.purpose === 'schedule');
     setBlocked(false);
+    setShowMemory(false);
+    setNotes([]);
+    setOptions([]);
+    setStale(false);
   };
+  const openThreadRef = useRef(openThread);
+  openThreadRef.current = openThread;
   const showFailure = (cause: unknown) => {
     setLimitReached((cause as { code?: unknown } | null)?.code === 'quota_exceeded');
     setError(true);
   };
-  const send = async () => {
-    const explicitMessage = message.trim();
+  const send = async (quick?: string) => {
+    // Contraseñas, tarjetas y documentos no salen del dispositivo ni se guardan.
+    const explicitMessage = redactSecrets((quick ?? message).trim());
     if (!cloudConfig || !explicitMessage || !consent || receiptBusy || pending) { return; }
     setError(false);
     setLimitReached(false);
     setPending(true);
     setProposal(undefined);
+    setNotes([]);
+    setOptions([]);
+    setStale(false);
     setMessage('');
     requestRef.current?.abort();
     const controller = new AbortController(); requestRef.current = controller;
     const turnId = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     const userMessage: ChatMessage = { role: 'user', content: explicitMessage };
-    const context = contextFor(history, explicitMessage);
+    // El modelo sabe en qué quedó cada propuesta y no la repite.
+    const context = contextFor(history.map(item => (item.actions
+      ? { ...item, content: `${item.content}\n[app: ${item.actions.lines.map(line => line.text).join('; ')} → ${item.actions.state}]` }
+      : item.result?.type === 'report' ? { ...item, content: `${item.content}\n[app: report ${JSON.stringify(item.result.spec)}]` } : item)), explicitMessage);
     const scheduleTurn = scheduling ? schedule.begin(turnId) : undefined;
     setDraftPlan(undefined);
     setBlocked(false);
     append(userMessage);
     try {
-      const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId, conversationId, message: explicitMessage, context, locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}), consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion, training: true },
-        ...(persona ? { persona: personaRequest(persona) } : {}),
-        ...(scheduleTurn ? { purpose: 'schedule' as const, ...scheduleTurn.request } : {}) }, controller.signal, consent);
+      let app: string | undefined;
+      if (db && !scheduleTurn) {
+        const memories = memoryEnabled(consentProfile)
+          ? { memories: (await listMemories(db, consentProfile)).map(({ id, text }) => ({ id, text })) } : {};
+        app = fit({ ...await appContext(db, t), ...memories });
+      }
+      const ask = async (id: string, data?: string) => {
+        const response: AssistantTurnResponse = await sendAssistantTurn({ version: 1, turnId: id, conversationId, message: explicitMessage, context, locale, ...(summaryRef.current ? { summary: summaryRef.current } : {}), consent: { provider: cloudConfig.model, dataPolicyVersion: cloudConfig.dataPolicyVersion, training: true },
+          ...(persona ? { persona: personaRequest(persona) } : {}),
+          ...(app ? { app } : {}), ...(data ? { data } : {}),
+          ...(scheduleTurn ? { purpose: 'schedule' as const, ...scheduleTurn.request } : {}) }, controller.signal, consent);
+        const raw = (response.result as { text?: unknown })?.text;
+        if (typeof raw !== 'string' || !raw.trim()) return null;
+        let parsed: Reply = {};
+        try { parsed = JSON.parse(raw) ?? {}; } catch { /* Earlier providers return plain text. */ }
+        return { raw, parsed };
+      };
+      let answered = await ask(turnId);
       if (controller.signal.aborted) return;
-      const rawText = (response.result as { text?: unknown })?.text;
-      if (typeof rawText !== 'string' || !rawText.trim()) { setError(true); return; }
-      let reply: { text?: unknown; action?: unknown; emotion?: unknown; schedule?: unknown; draft?: { amountMinor?: unknown; currencyCode?: unknown } } = {};
-      try { reply = JSON.parse(rawText) ?? {}; } catch { /* Earlier providers return plain text. */ }
+      let result: ResultCard | undefined;
+      // Una sola consulta por mensaje: el modelo responde con los datos delante.
+      const queried = app && db && answered?.parsed.query
+        ? await runQuery(db, answered.parsed.query, { t, locale, profile: consentProfile }) : null;
+      if (queried) {
+        result = queried.card;
+        answered = await ask(`${turnId}-q`, fit(queried.data));
+        if (controller.signal.aborted) return;
+      }
+      if (!answered) { setError(true); return; }
+      const rawText = answered.raw;
+      const reply = answered.parsed;
       const content = typeof reply.text === 'string' && reply.text.trim() ? reply.text : rawText;
       const emotion = (['happy', 'worried', 'surprised'] as const).find(value => value === reply.emotion);
       if (scheduleTurn) {
-        const result = scheduleTurn.receive(reply.schedule);
-        const draft = result && 'revision' in result ? result : undefined;
+        const received = scheduleTurn.receive(reply.schedule);
+        const draft = received && 'revision' in received ? received : undefined;
         setDraftPlan(draft);
-        const answer = draft ? t('assistant.scheduleReview')
-          : result && typeof reply.text === 'string' && reply.text.trim() ? reply.text : t('assistant.scheduleRetry');
+        // La tarjeta solo vive mientras está abierta: el resumen queda en el hilo para poder corregirlo.
+        const dayName = (day: number) => new Date(2024, 0, 7 + day).toLocaleDateString(locale, { weekday: 'short' });
+        const answer = draft ? [t('assistant.scheduleReview'),
+          ...draft.reminders.map(item => `• ${item.label}: ${item.days.map(dayName).join(', ')} · ${item.times.join(', ')}`)].join('\n')
+          : received && typeof reply.text === 'string' && reply.text.trim() ? reply.text : t('assistant.scheduleRetry');
         append({ role: 'assistant', content: answer, emotion });
         void compact();
         return;
       }
-      append({ role: 'assistant', content, ...(emotion ? { emotion } : {}) });
-      if (typeof reply.action === 'string') {
+      let planned: PlannedOp[] | null = null;
+      if (app && db && reply.ops) planned = await planOps(db, reply.ops, { t, locale });
+      if (controller.signal.aborted) return;
+      append({ role: 'assistant', content: app && reply.ops && !planned ? `${content}\n${t('agent.invalid')}` : content,
+        ...(emotion ? { emotion } : {}), ...(result ? { result } : {}),
+        ...(planned ? { actions: { ops: reply.ops as Array<Record<string, unknown>>, state: 'pending' as const,
+          lines: planned.map(({ text, danger, final }) => ({ text, ...(danger ? { danger } : {}), ...(final ? { final } : {}) })) } } : {}) });
+      if (Array.isArray(reply.options)) {
+        setOptions(reply.options.filter((item): item is string => typeof item === 'string' && !!item.trim() && item.length <= 60).slice(0, 4));
+      }
+      if (app && db && reply.memory && memoryEnabled(consentProfile)) {
+        const changes = await applyMemoryOps(db, consentProfile, reply.memory);
+        if (!controller.signal.aborted) setNotes(changes);
+      }
+      if (!planned && typeof reply.action === 'string') {
         const draft = reply.action === 'expense' && reply.draft ? validateReceiptExtraction({
           version: 1, amountKind: 'total', merchant: null, purchaseDate: null, discrepancies: [],
           amountMinor: reply.draft.amountMinor, currencyCode: reply.draft.currencyCode,
@@ -378,6 +502,66 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         requestRef.current = null;
         setPending(false);
       }
+    }
+  };
+  const conversationRef = useRef(conversationId);
+  conversationRef.current = conversationId;
+  // La persona puede cambiar de conversación mientras se ejecuta: se escribe en la de la tarjeta.
+  const saveActions = (threadId: string, messageId: string, patch: Partial<NonNullable<ChatMessage['actions']>>) => {
+    const apply = (messages: ChatMessage[]) => messages.map(item => (item.id === messageId && item.actions ? { ...item, actions: { ...item.actions, ...patch } } : item));
+    if (conversationRef.current === threadId) { storeRef.current(apply(historyRef.current)); return; }
+    const thread = historyProfile ? readAssistantThreads(historyProfile).find(item => item.id === threadId) : undefined;
+    if (!thread || !historyProfile) return;
+    const next = { ...thread, messages: apply(thread.messages) };
+    setThreads(saveAssistantThread(historyProfile, next));
+    if (db && consent) persistThread(db, historyProfile, next, TERMS_VERSION).catch(() => setError(true));
+  };
+  // Único camino que ejecuta algo: el botón Confirmar de una tarjeta pendiente.
+  const confirmActions = async (messageId: string) => {
+    const target = historyRef.current.find(item => item.id === messageId)?.actions;
+    if (!db || !target || target.state !== 'pending' || runningRef.current) return;
+    runningRef.current = true;
+    setRunning(messageId);
+    setStale(false);
+    const threadId = conversationId;
+    try {
+      const planned = await planOps(db, target.ops, { t, locale });
+      if (!planned) { saveActions(threadId, messageId, { state: 'error' }); return; }
+      // Los datos cambiaron desde la propuesta: se enseña de nuevo antes de tocar nada.
+      if (planned.map(item => item.text).join('\n') !== target.lines.map(item => item.text).join('\n')) {
+        saveActions(threadId, messageId, { lines: planned.map(({ text, danger, final }) => ({ text, danger, final })) });
+        setStale(true);
+        return;
+      }
+      saveActions(threadId, messageId, { state: 'running' });
+      try {
+        const undo = await runOps(planned);
+        if (undo) undoRef.current.set(messageId, undo);
+        saveActions(threadId, messageId, { state: 'done' });
+      } catch (cause) {
+        console.warn('[assistant] confirm', cause);
+        saveActions(threadId, messageId, { state: 'error' });
+      }
+    } catch { setError(true); }
+    finally {
+      runningRef.current = false;
+      setRunning(undefined);
+    }
+  };
+  const undoActions = async (messageId: string) => {
+    const undo = undoRef.current.get(messageId);
+    if (!undo || runningRef.current) return;
+    runningRef.current = true;
+    setRunning(messageId);
+    const threadId = conversationId;
+    try {
+      undoRef.current.delete(messageId);
+      await undo();
+      saveActions(threadId, messageId, { state: 'undone' });
+    } catch { setError(true); }
+    finally {
+      runningRef.current = false;
+      setRunning(undefined);
     }
   };
   const runLocal = () => {
@@ -448,15 +632,15 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
       <Text style={{ color: filled ? palette.onAction : palette.ink }}>{label}</Text>
     </Pressable>
   );
-  const composer = asking || picking ? null : <View style={styles.composer}>
+  const composer = asking || picking || showMemory ? null : <View style={styles.composer}>
     {receiptBusy ? <Text accessibilityLiveRegion="polite" style={{ color: palette.muted }}>{t('assistant.receiptWorking')}</Text> : null}
     {cloudConfig && !consent ? textButton(t('assistant.aiTurnOn'), () => setDecision(null)) : null}
     <View style={styles.inputRow}>
       {canAttach ? roundButton('Paperclip', t('assistant.attach'), scanReceipt, receiptBusy || pending, false) : null}
       <TextInput accessibilityLabel={t('assistant.input')} placeholder={online && persona ? t('assistant.inputAgent', { name: persona.name }) : t('assistant.input')} placeholderTextColor={palette.muted}
-        maxLength={6000} value={message} onChangeText={setMessage} onSubmitEditing={online ? send : runLocal}
+        maxLength={6000} value={message} onChangeText={setMessage} onSubmitEditing={() => (online ? send() : runLocal())}
         returnKeyType="send" style={[styles.input, { color: palette.ink, borderColor: palette.outline }]} />
-      {roundButton('ArrowUp', t(online ? 'assistant.cloudSend' : 'assistant.send'), online ? send : runLocal, sendDisabled, true)}
+      {roundButton('ArrowUp', t(online ? 'assistant.cloudSend' : 'assistant.send'), () => (online ? send() : runLocal()), sendDisabled, true)}
     </View>
   </View>;
 
@@ -469,6 +653,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
       if (deletePending !== thread.id) { setDeletePending(thread.id); return; }
       try {
         setThreads(deleteAssistantThread(historyProfile, thread.id));
+        if (db) removeThread(db, thread.id).catch(() => setError(true));
         setDeletePending(undefined);
         if (thread.id === conversationId) { openThread(); setShowThreads(true); }
       } catch { setError(true); }
@@ -487,6 +672,7 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         {threads.length === 0 ? <Text style={[styles.consentText, { color: palette.muted }]}>{t('assistant.noThreads')}</Text> : threadRows}
       </ScrollView>
       {online && persona ? textButton(t('assistant.remindersSetup'), () => startSchedule(persona.name)) : null}
+      {online && db ? textButton(t('agent.memory'), () => { setShowMemory(true); setShowThreads(false); }) : null}
       {online && persona ? textButton(t('assistant.personaChange'), () => { setChoosing(true); setShowThreads(false); }) : null}
       {textButton(t('assistant.localShortcuts'), () => { setShowShortcuts(value => !value); setShowThreads(false); })}
       {cloudConfig && consent ? textButton(t('assistant.aiTurnOff'), () => { decide('declined'); setShowThreads(false); }) : null}
@@ -499,6 +685,8 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     <Text accessibilityRole="header" style={[styles.label, { color: palette.ink }]}>{t('assistant.consentTitle')}</Text>
     <Text style={{ color: palette.ink }}>{t('assistant.chatConsent')}</Text>
     <Text style={[styles.consentText, { color: palette.muted }]}>{t('assistant.consentDetail')}</Text>
+    <Text style={[styles.consentText, { color: palette.muted }]}>{t('assistant.consentTerms')}</Text>
+    {textButton(t('assistant.terms'), () => { void Linking.openURL(web ? t('assistant.termsUrl') : `${CLOUD_ORIGIN}${t('assistant.termsUrl')}`); })}
     {textButton(t('assistant.privacy'), () => { void Linking.openURL(web ? t('assistant.privacyUrl') : `${CLOUD_ORIGIN}${t('assistant.privacyUrl')}`); })}
     {textButton(t('assistant.consentAccept'), () => decide('accepted'), true)}
     {textButton(t('assistant.consentDecline'), () => decide('declined'))}
@@ -517,17 +705,36 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     {blocked ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t('notif.blocked')}</Text> : null}
     {textButton(t('assistant.remindersActivate'), () => { void activate(draftPlan); }, true)}
   </View> : null;
+  const lastProposal = history.reduce((last, item, index) => (item.actions ? index : last), -1);
   const lastReply = history.reduce((last, item, index) => (item.role === 'assistant' ? index : last), -1);
   const thinking = pending || receiptBusy;
+  // Bajo la burbuja: el resultado de la consulta y la propuesta por confirmar.
+  const extras = (item: ChatMessage, index: number) => <>
+    {item.result?.type === 'report' ? <ReportCard report={item.result} db={db} />
+      : item.result ? <ResultView result={item.result} /> : null}
+    {item.actions && item.id && db ? <ActionCard actions={item.actions} expired={index !== lastProposal} busy={running !== undefined}
+      onConfirm={() => { void confirmActions(item.id!); }}
+      onCancel={() => saveActions(conversationId, item.id!, { state: 'cancelled' })}
+      onUndo={undoRef.current.has(item.id) ? () => { void undoActions(item.id!); } : undefined} /> : null}
+  </>;
   const bubble = (item: ChatMessage, index: number) => {
     const text = <Text key={index} style={[styles.message, item.role === 'user' ? styles.mine : styles.theirs,
       { color: palette.ink, backgroundColor: item.role === 'user' ? palette.primarySoft : palette.faint }]}>{item.content}</Text>;
-    if (!avatar || item.role !== 'assistant') return text;
+    if (item.role !== 'assistant') return text;
     // Solo se mueve la última respuesta; mientras piensa, la actividad va debajo.
     const active = index === lastReply && !thinking;
+    const id = item.id;
+    const thumbs = online && db && id ? <View style={styles.ratings}>
+      {([['up', 'ThumbsUp', 'assistant.rateGood'], ['down', 'ThumbsDown', 'assistant.rateBad']] as const).map(([value, icon, label]) =>
+        <Pressable key={value} accessibilityRole="button" accessibilityLabel={t(label)} accessibilityState={{ selected: ratings[id] === value }}
+          style={[styles.rating, ratings[id] === value && { backgroundColor: palette.primarySoft }]} onPress={() => rate(id, value)}>
+          <Icon name={icon} color={ratings[id] === value ? palette.primary : palette.muted} size={16} />
+        </Pressable>)}
+    </View> : null;
+    if (!avatar) return <View key={index}>{text}{extras(item, index)}{thumbs}</View>;
     return <View key={index} style={styles.replyRow}>
       <PersonaAvatar spec={avatar} emotion={(item.emotion ?? 'neutral') as Emotion} size={active ? 56 : 32} animate={active} testID={active ? 'assistant-avatar' : undefined} />
-      <View style={styles.replyText}>{text}</View>
+      <View style={styles.replyText}>{text}{extras(item, index)}{thumbs}</View>
     </View>;
   };
   const plusCard = plusState ? <View style={[styles.card, { backgroundColor: palette.faint }]}>
@@ -546,7 +753,8 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
     footer={composer}
     stickToEnd={history.length > 0 && !showShortcuts && !picking}>
     <View style={styles.body}>
-      {asking ? consentScreen : picking ? <>
+      {showMemory && db ? <MemoryPanel db={db} profile={consentProfile} onClose={() => setShowMemory(false)} />
+      : asking ? consentScreen : picking ? <>
         {personaFailed ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t(limitReached ? 'assistant.chatLimit' : 'assistant.personaError')}</Text> : null}
         <PersonaPicker current={persona} busy={creating} onPreset={(id, name) => selectPersona({ id, name })} onCustom={createPersona}
           onCancel={persona ? () => setChoosing(false) : undefined} />
@@ -561,6 +769,14 @@ export default function AssistantSheet<T>({ visible, historyProfile, onClose, on
         </Pressable> : null)}
       </View> : null}
       {history.map(bubble)}
+      {stale ? <Text accessibilityRole="alert" style={{ color: palette.expense }}>{t('agent.stale')}</Text> : null}
+      {notes.map((note, index) => <View key={`${note.kind}-${index}`} style={[styles.card, { backgroundColor: palette.faint }]}>
+        <Text style={{ color: palette.ink }}>{t(note.kind === 'saved' ? 'agent.memorySaved' : note.kind === 'updated' ? 'agent.memoryUpdated' : 'agent.memoryForgotten', { text: note.text })}</Text>
+        <CardButton label={t('agent.undo')} onPress={() => { setNotes(current => current.filter(other => other !== note)); note.undo().catch(() => setError(true)); }} />
+      </View>)}
+      {options.length && !pending ? <View style={styles.suggestions}>
+        {options.map(option => <CardButton key={option} label={option} onPress={() => { void send(option); }} />)}
+      </View> : null}
       {reminderCard}
       {scheduling && history.length === 1 ? textButton(t('assistant.remindersLater'), () => openThread()) : null}
       {thinking && history.length > 0 && avatar ? <View style={styles.replyRow}><PersonaAvatar spec={avatar} emotion="thinking" size={56} animate testID="assistant-avatar-thinking" /></View> : null}
@@ -624,6 +840,8 @@ const makeStyles = () => ({
   theirs: { alignSelf: 'flex-start' as const },
   replyRow: { flexDirection: 'row' as const, alignItems: 'flex-end' as const, gap: 8 },
   replyText: { flex: 1, flexDirection: 'column' as const },
+  ratings: { flexDirection: 'row' as const },
+  rating: { width: 44, height: 44, borderRadius: 22, alignItems: 'center' as const, justifyContent: 'center' as const },
   hero: { alignItems: 'center' as const, paddingTop: 8 },
   suggestions: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 },
   chip: { minHeight: 48, borderWidth: 1, borderRadius: 24, paddingHorizontal: 16, justifyContent: 'center' as const },

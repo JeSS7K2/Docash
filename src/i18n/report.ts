@@ -15,6 +15,7 @@ export const reportDictionary = {
     'report.net': 'Net',
     'report.empty': 'No movements in this selection',
     'report.exportPdf': 'Share PDF',
+    'report.exportXlsx': 'Share Excel',
     'report.exportCsv': 'Share CSV',
     'report.shared': 'File shared',
     'report.privacy':
@@ -32,6 +33,7 @@ export const reportDictionary = {
     'report.net': 'Neto',
     'report.empty': 'No hay movimientos en esta selección',
     'report.exportPdf': 'Compartir PDF',
+    'report.exportXlsx': 'Compartir Excel',
     'report.exportCsv': 'Compartir CSV',
     'report.shared': 'Archivo compartido',
     'report.privacy':

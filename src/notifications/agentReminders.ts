@@ -19,7 +19,7 @@ export function onRemindersChanged(listener: () => void): () => void {
 /** Los recordatorios acordados con el agente, por cuenta. */
 const planKey = (profile: string) => 'reminderPlan:v2:' + profile;
 
-// One write publishes both halves. Legacy keys stay readable until the first edit.
+// Una escritura publica las dos mitades; las claves v1 se mantienen para poder volver atrás.
 function savedPlan(profile: string) {
   const raw = storage.getString(planKey(profile));
   return raw === undefined ? undefined : JSON.parse(raw) as { reminders: unknown; agentMessage: unknown };
@@ -27,6 +27,8 @@ function savedPlan(profile: string) {
 
 export function saveReminderPlan(profile: string, reminders: Reminder[], agentMessage: StoredAgentMessage | null): void {
   storage.set(planKey(profile), JSON.stringify({ reminders, agentMessage }));
+  storage.set(`reminders:v1:${profile}`, JSON.stringify(reminders));
+  storage.set(`agentMessage:v1:${profile}`, JSON.stringify(agentMessage));
   emit();
 }
 

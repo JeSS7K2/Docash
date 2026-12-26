@@ -11,7 +11,7 @@ import { useSettings } from '../src/state/useSettings';
 
 const mockExport = {
   exportCsv: jest.fn(async () => '/tmp/docash-exports/report.csv'),
-  exportPdf: jest.fn(async () => '/tmp/docash-exports/report.pdf'),
+  exportFile: jest.fn(async () => '/tmp/docash-exports/report.pdf'),
   cleanup: jest.fn(async () => undefined),
 };
 
@@ -29,7 +29,7 @@ beforeEach(async () => {
   jest.spyOn(Date, 'now').mockReturnValue(NOW);
   (NativeModules as Record<string, unknown>).ReportExport = mockExport;
   mockExport.exportCsv.mockClear();
-  mockExport.exportPdf.mockClear();
+  mockExport.exportFile.mockClear();
   mockExport.cleanup.mockClear();
   mockShowToast.mockClear();
   useSettings.setState({ locale: 'es', theme: 'light', currency: 'USD' });
@@ -82,18 +82,19 @@ describe('ReportSheet (P8-02)', () => {
     );
   });
 
-  it('exports the PDF paginated lines through the native module', async () => {
+  it('exports the branded PDF and the Excel file through the native module', async () => {
     const db = await seedOneExpense();
     const { screen } = renderSheet(db);
 
     await waitFor(() => expect(screen.getByTestId('report-stats-USD')).toBeTruthy());
     fireEvent.press(screen.getByTestId('report-export-pdf'));
-    await waitFor(() => expect(mockExport.exportPdf).toHaveBeenCalled());
-    const [lines, filename] = mockExport.exportPdf.mock.calls[0] as unknown as [string[], string];
-    expect(lines[0]).toBe('Docash');
-    expect(lines).toContainEqual(expect.stringContaining('USD · Ingresos'));
-    expect(lines).toContainEqual(expect.stringContaining('2026-12-15 expense Efectivo Food'));
-    expect(filename).toMatch(/^docash-report-month-2026-12-15\.pdf$/);
+    await waitFor(() => expect(mockExport.exportFile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalled());
+    fireEvent.press(screen.getByTestId('report-export-xlsx'));
+    await waitFor(() => expect(mockExport.exportFile).toHaveBeenCalledTimes(2));
+    const calls = mockExport.exportFile.mock.calls as unknown as Array<[string, string, string]>;
+    expect(calls[0].slice(1)).toEqual(['docash-report-month-2026-12-15.pdf', 'application/pdf']);
+    expect(calls[1][1]).toBe('docash-report-month-2026-12-15.xlsx');
   });
 
   it('shows an error toast when the native export fails', async () => {

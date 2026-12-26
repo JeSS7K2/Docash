@@ -3,11 +3,11 @@ import { Pressable, Text, View } from 'react-native';
 import type { Database } from '@nozbe/watermelondb';
 import { buildReportRows, exportReportCsv, type ReportRow } from '../../db/reportCsv';
 import { shiftAnchor, labelForPeriod, type PeriodKind } from '../../utils/dateRange';
-import { buildReportPdfLines } from '../../export/reportPdf';
 import {
   cleanupReportExports,
   exportReportCsvFile,
   exportReportPdfFile,
+  exportReportXlsxFile,
 } from '../../export/reportExport';
 import { useTranslation, intlLocale } from '../../i18n';
 import { reportT } from '../../i18n/report';
@@ -43,7 +43,7 @@ export default function ReportSheet({ db, visible, onClose, accountIds }: Report
   const [period, setPeriod] = useState<PeriodKind>('month');
   const [anchorMs, setAnchorMs] = useState(() => Date.now());
   const [rows, setRows] = useState<ReportRow[] | null>(null);
-  const [busy, setBusy] = useState<null | 'pdf' | 'csv'>(null);
+  const [busy, setBusy] = useState<null | 'pdf' | 'xlsx' | 'csv'>(null);
 
   useEffect(() => {
     if (!visible) {
@@ -81,13 +81,11 @@ export default function ReportSheet({ db, visible, onClose, accountIds }: Report
       .finally(() => setBusy(null));
   }, [db, period, anchorMs, accountIds, stamp, locale, showToast]);
 
-  const onExportPdf = useCallback(() => {
-    setBusy('pdf');
+  const onExportDocument = useCallback((kind: 'pdf' | 'xlsx') => {
+    setBusy(kind);
+    const share = kind === 'pdf' ? exportReportPdfFile : exportReportXlsxFile;
     buildReportRows(db, { period, anchorMs, accountIds })
-      .then(next => exportReportPdfFile(
-        buildReportPdfLines(next, locale, periodLabel),
-        `docash-report-${period}-${stamp}.pdf`,
-      ))
+      .then(next => share(next, { locale: locale === 'es' ? 'es' : 'en', period: periodLabel }, `docash-report-${period}-${stamp}.${kind}`))
       .then(() => showToast(reportT(locale, 'report.shared'), 'success'))
       .catch(() => showToast(reportT(locale, 'report.error')))
       .finally(() => setBusy(null));
@@ -143,7 +141,14 @@ export default function ReportSheet({ db, visible, onClose, accountIds }: Report
               testID="report-export-pdf"
               label={reportT(locale, 'report.exportPdf')}
               disabled={nothingToExport}
-              onPress={onExportPdf}
+              onPress={() => onExportDocument('pdf')}
+            />
+            <Button
+              testID="report-export-xlsx"
+              kind="outline"
+              label={reportT(locale, 'report.exportXlsx')}
+              disabled={nothingToExport}
+              onPress={() => onExportDocument('xlsx')}
             />
             <Button
               testID="report-export-csv"

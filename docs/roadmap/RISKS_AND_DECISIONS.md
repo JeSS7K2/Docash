@@ -217,3 +217,19 @@ Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que
 ## AI-06 a AI-09 · Revisión posterior a main
 
 El merge de main incorpora respaldo gratuito sujeto a consentimiento de entrenamiento. El contrato de horarios conserva la revisión del plan y valida la respuesta antes de entregarla. El respaldo también debe pasar por esa misma validación, ejecutar pruebas de consentimiento y mantener el identificador de modelo cubierto por el permiso. Revisar explícitamente antes de abrir el PR.
+
+## Agente con memoria y acciones (2026-12-26)
+
+- Decidido: memoria automática con deshacer; acciones con confirmación ejecutadas en el dispositivo; fuera PIN, seguridad y borrado de cuenta; permiso de análisis dentro de los términos de uso.
+- Riesgo: un consentimiento incluido en los términos puede no bastar legalmente, y Google Play exige un aviso separado. Revisar en AI-18.
+- Riesgo: la censura automática no detecta todo y la copia en la nube no está cifrada con clave del usuario.
+- Riesgo: sin verificar que las condiciones de OpenCode Go permitan atender a usuarios finales.
+- Decidido: se mantiene el modelo configurado (AI-10 omitida).
+- Decidido: una propuesta con varias operaciones se ejecuta writer por writer; si una falla se revierten las anteriores. No es una sola transacción.
+- Decidido: el deshacer solo dura mientras la app sigue abierta. No se puede deshacer: borrar una suscripción (pierde su historial de cobros) ni una transferencia entre divisas.
+- Decidido: el modelo de respaldo no recibe cuentas, datos ni memoria, así que con él el asistente conversa pero no actúa.
+- Coste: una pregunta sobre datos usa dos llamadas al modelo.
+- Riesgo: sin probar la calidad de las acciones con el modelo real; la confirmación en tarjeta es la barrera ante un error.
+- Decidido: PDF y XLSX se escriben con código propio, sin dependencias. El puente nativo `ReportExport` pasa de `exportPdf(lines)` a `exportFile(base64)`: requiere APK e IPA nuevos.
+- Límite: el PDF usa Helvetica (WinAnsi); un carácter fuera de ese juego, como un emoji en una nota, sale como «?». En Excel sale bien.
+- Riesgo: el código iOS de exportación no se ha compilado.

@@ -16,7 +16,7 @@ jest.mock('../../src/ui/components/SheetScaffold', () => ({
   default: ({ children, footer, isOpen }: { children: React.ReactNode; footer?: React.ReactNode; isOpen: boolean }) => isOpen ? <>{children}{footer}</> : null,
 }));
 jest.mock('../../src/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('../../src/theme', () => ({ usePalette: () => ({ primary: '#00f', primarySoft: '#eef', ink: '#000', onAction: '#fff', outline: '#888', expense: '#f00' }), useThemedStyles: (fn: (c: object) => object) => fn({}) }));
+jest.mock('../../src/theme', () => ({ radius: {}, usePalette: () => ({ primary: '#00f', primarySoft: '#eef', ink: '#000', onAction: '#fff', outline: '#888', expense: '#f00' }), useThemedStyles: (fn: (c: object) => object) => fn({}) }));
 
 describe('AssistantSheet', () => {
   beforeEach(() => {
@@ -100,7 +100,7 @@ describe('AssistantSheet', () => {
     expect(view.getByText('assistant.reminderGreeting')).toBeTruthy();
     fireEvent.changeText(view.getByLabelText('assistant.input'), 'Llego a las 8, trabajo de lunes a viernes');
     fireEvent.press(view.getByLabelText('assistant.cloudSend'));
-    expect(await view.findByText('assistant.scheduleReview')).toBeTruthy();
+    expect(await view.findByText(/^assistant\.scheduleReview/)).toBeTruthy();
     expect(view.queryByText('Wrong time: 23:00')).toBeNull();
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'schedule', reminders: [] }), expect.anything(), true);
     expect(readReminders('persona@example.test')).toEqual([]);

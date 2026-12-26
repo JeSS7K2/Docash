@@ -9,7 +9,8 @@
     "migrate": "wrangler d1 migrations apply docash --remote",
     "deploy": "wrangler deploy",
     "invite": "node scripts/invite.mjs",
-    "plus": "node scripts/plus.mjs"
+    "plus": "node scripts/plus.mjs",
+    "insights": "node scripts/insights.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260611.1",

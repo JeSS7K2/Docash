@@ -71,5 +71,10 @@ async function reschedule(db: Database, profile: string): Promise<void> {
   for (const planned of upcomingNotifications(reminders, Date.now(), spentToday)) {
     try { await schedule(planned); } catch { retry.push(planned); }
   }
-  for (const planned of retry) await schedule(planned);
+  // Un fallo repetido no deja sin programar a los demás; se informa al final.
+  let failure: unknown;
+  for (const planned of retry) {
+    try { await schedule(planned); } catch (error) { failure ??= error; }
+  }
+  if (failure) throw failure;
 }

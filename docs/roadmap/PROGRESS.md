@@ -362,6 +362,15 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - Rama `feat/assistant-fallback`. `ASSISTANT_FALLBACK_MODEL`, nuevo consentimiento (`chat-training-v4`) y políticas en español e inglés.
 - Sin desplegar. Sin probar el modelo de respaldo con las instrucciones reales del asistente.
 
+## Home: cursor y previsión coincidente con Análisis (2026-12-26)
+
+- Eliminada la guía fija de «Hoy» que se superponía a la guía del punto arrastrado. El cursor usa una sola línea y mueve el punto azul existente.
+- Home consume la serie `scheduledSeries` de `summarizeForecast` y su `scheduledEndBalanceCents`, que corresponden al saldo con movimientos reales y programados. Así el total del enlace y cada punto del gráfico coinciden con el titular de Análisis. La estimación histórica sigue visible dentro del desglose de Análisis.
+- Comprobación del CSV adjunto: 90 filas, una cuenta Cash/USD; ingresos $13,725, gastos $3,937 y saldo neto $9,788. El rango desde la primera fecha (2 oct) hasta el inicio del 26 dic da 85 días de cobertura. Con las ocurrencias mostradas (4 salarios × $440 y vivienda −$900), Análisis calcula $9,788 + $1,760 − $900 = $10,648. Home antes mostraba además +$2,594.40 de estimación histórica; por eso llegaba a $13,242.40. Los movimientos recurrentes no están en el CSV; se tomaron de las etiquetas visibles de las capturas.
+- Integrada `origin/main` de 1.5.2; se conservaron las mejoras de burbuja/transiciones junto con el arrastre y la previsión coincidente.
+- Regresión en `__tests__/App.test.tsx`: compara el total Home con el titular de Análisis en presencia de historial y regla recurrente. Jest: 92 suites, 611 pruebas. `npx tsc --noEmit` sin errores; `npm run lint` con 0 errores y 444 avisos.
+- Versión 1.5.3 (`versionCode 12`): `android\\gradlew.bat :app:assembleRelease --offline --console=plain` terminó en BUILD SUCCESSFUL (3m47s). APK release en `android/app/build/outputs/apk/release/app-release.apk`, SHA-256 `0469C46A029F0CE044597CA603E8185FB180816F09B96C323E7B52DCAAB0D5B7`. No se ejecutó Maestro/E2E.
+
 ## Movimiento: burbuja y transiciones (2026-12-26)
 
 - Burbuja del asistente como las «chat heads»: sigue el dedo, crece al arrastrar, se lanza con impulso y rebota contra el borde. El salto al soltar venía de recolocarla de golpe.
@@ -378,3 +387,7 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 ## AI-06 a AI-09 · Implementación
 
 Integrados en feat/assistant-ai06-09 con 30 escenarios sintéticos. Jest completa 90 suites/679 pruebas; TypeScript, web y Android correctos. Cloud 43/43 en una ejecución previa y pruebas assistant 7/7. Dos ejecuciones posteriores fallaron por ECONNRESET en enrollment Android remoto. No verificados entrega física ni PWA autenticada. PR pendiente de publicar.
+## Agente con memoria y acciones · 2026-12-26
+
+- Rama `feat/agent` (worktree `Docash-plan`), sin commit ni publicación. Detalle por ficha en `ASSISTANT_INTELLIGENCE.md`.
+- Esquema 17 (conversaciones, mensajes, memoria, valoraciones) y migración D1 0005. Al publicar: Worker y PWA juntos; las apps con esquema anterior reciben 426 al sincronizar.

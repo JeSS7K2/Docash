@@ -10,6 +10,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { afterEach, it, expect, jest, describe } from '@jest/globals';
 import HomeScreen from '../src/ui/HomeScreen';
 import { createTransaction } from '../src/db/operations';
+import { createRecurringRule } from '../src/db/recurring';
 import { setBudget } from '../src/db/budgets';
 import { seedDatabase } from '../src/db/seed';
 import { createTestDatabase } from '../src/db/testDb';
@@ -169,6 +170,37 @@ describe('HomeScreen (Fase 1)', () => {
       await setBudget(db, 'cat_food', 5000);
     });
     expect(await screen.findByTestId('home-left-to-spend')).toHaveTextContent(/\$40\.00/);
+  });
+
+  it('shows the same scheduled forecast total on Home and Analysis', async () => {
+    const db = createTestDatabase();
+    await seedDatabase(db);
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const historyDate = new Date(today);
+    historyDate.setDate(historyDate.getDate() - 45);
+    await createTransaction(db, {
+      accountId: 'acc_cash', categoryId: 'cat_salary', kind: 'income', amountCents: 45000,
+      occurredOn: historyDate.getTime(),
+    });
+    await createTransaction(db, {
+      accountId: 'acc_cash', categoryId: 'cat_food', kind: 'expense', amountCents: 22500,
+      occurredOn: historyDate.getTime(),
+    });
+    const nextRun = new Date(today);
+    nextRun.setDate(nextRun.getDate() + 1);
+    await createRecurringRule(db, {
+      accountId: 'acc_cash', categoryId: 'cat_home', kind: 'expense', amountCents: 300,
+      note: 'Rent', frequency: 'daily', nextRun: nextRun.getTime(),
+    });
+
+    const screen = render(<HomeScreen db={db} />);
+    const homeForecast = await screen.findByTestId('home-forecast');
+    const homeLabel = homeForecast.props.accessibilityLabel as string;
+    fireEvent.press(homeForecast);
+    const analysisAmount = await screen.findByTestId('forecast-projected');
+    await waitFor(() => expect(screen.getByTestId('forecast-horizon-30')).toBeTruthy());
+    expect(homeLabel).toContain(analysisAmount.props.children);
   });
 
   it('filters and searches the movements on their own pages', async () => {

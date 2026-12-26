@@ -400,6 +400,10 @@ describe('backup v4', () => {
       transfer_fx_edits: 0,
       subscriptions: 0,
       subscription_charges: 0,
+      chat_threads: 0,
+      chat_messages: 0,
+      agent_memories: 0,
+      agent_feedback: 0,
     };
     const backup = {
       app: 'docash',

@@ -46,10 +46,15 @@ function items(value: unknown): Record<string, unknown>[] {
   return value;
 }
 
+const minus = (time: string, minutes: number): string => {
+  const total = (Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) - minutes + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+
 /**
- * Un elemento de `add`, o de `update` completado con el recordatorio que cambia (`base`), ya
- * desplazado. `days` y `times` son los del evento; una modificación parte de los días y horas
- * de aviso que ya están guardados, con desplazamiento 0 salvo que se indique.
+ * Un elemento de `add`, o de `update` completado con el recordatorio que cambia (`base`).
+ * `days` y `times` son los del evento; una modificación parte del evento guardado, o de los
+ * días y horas de aviso si no tenía desplazamiento.
  */
 function expand(item: Record<string, unknown>, base: Reminder | null): Array<Omit<Reminder, 'id'>> {
   if (
@@ -58,12 +63,13 @@ function expand(item: Record<string, unknown>, base: Reminder | null): Array<Omi
   ) {
     return fail();
   }
-  const days: unknown = item.days ?? base?.days;
-  const times: unknown = item.times ?? base?.times;
+  const event = base?.event;
+  const days: unknown = item.days ?? event?.days ?? base?.days;
+  const times: unknown = item.times ?? event?.times ?? base?.times;
   const messages: unknown = item.messages ?? base?.messages;
   const condition: unknown = item.condition ?? base?.condition ?? 'always';
-  const dayOffset: unknown = item.dayOffset ?? 0;
-  const delayMinutes: unknown = item.delayMinutes ?? 0;
+  const dayOffset: unknown = item.dayOffset ?? event?.dayOffset ?? 0;
+  const delayMinutes: unknown = item.delayMinutes ?? event?.delayMinutes ?? 0;
   if (!Array.isArray(days) || !days.length || !days.every(isDay)) {
     return fail();
   }
@@ -98,10 +104,16 @@ function expand(item: Record<string, unknown>, base: Reminder | null): Array<Omi
     return fail();
   }
   // Una hora explícita no suma minutos ni días por defecto: solo los que se pidieron.
-  const label = item.label === undefined ? base?.label ?? '' : item.label.trim().slice(0, MAX_REMINDER_LABEL);
-  return shiftedSchedule([...new Set(days)], [...new Set(times as string[])].sort(), dayOffset, delayMinutes).map(
-    group => ({label: label || group.times.join(', '), condition, messages: texts, ...group}),
-  );
+  // El título automático (las horas) se vuelve a generar: si no, seguiría diciendo la anterior.
+  const kept = base && base.label !== base.times.join(', ') ? base.label : '';
+  const label = item.label === undefined ? kept : item.label.trim().slice(0, MAX_REMINDER_LABEL);
+  const eventDays = [...new Set(days)].sort();
+  return shiftedSchedule(eventDays, [...new Set(times as string[])].sort(), dayOffset, delayMinutes).map(group => ({
+    label: label || group.times.join(', '), condition, messages: texts, ...group,
+    ...(dayOffset || delayMinutes
+      ? {event: {days: eventDays, times: group.times.map(time => minus(time, delayMinutes)).sort(), dayOffset: dayOffset as 0 | 1, delayMinutes}}
+      : {}),
+  }));
 }
 
 /** Sin perder nada: si el validador descartó alguna hora o día, no vale. */
@@ -232,17 +244,23 @@ export function resolveSchedule(
       }
       result.push(...extra, ...addAll(adds));
     }
-    // Ni avisos duplicados ni más de lo que cabe: se bloquea y se propone otra cosa.
-    const slots = new Set<string>();
-    for (const reminder of result) {
-      for (const day of reminder.days) {
-        for (const time of reminder.times) {
-          const slot = `${day} ${time}`;
-          if (slots.has(slot)) {
-            return fail();
+    // Ni avisos duplicados ni más de lo que cabe: se bloquea y se propone otra cosa. Los solapes
+    // que el plan ya tenía no impiden cambiar lo demás.
+    const slotCounts = (list: Reminder[]) => {
+      const counts = new Map<string, number>();
+      for (const reminder of list) {
+        for (const day of reminder.days) {
+          for (const time of reminder.times) {
+            counts.set(`${day} ${time}`, (counts.get(`${day} ${time}`) ?? 0) + 1);
           }
-          slots.add(slot);
         }
+      }
+      return counts;
+    };
+    const before = slotCounts(kind === 'modify' ? reminders : []);
+    for (const [slot, count] of slotCounts(result)) {
+      if (count > Math.max(1, before.get(slot) ?? 0)) {
+        return fail();
       }
     }
     if (result.length > MAX_REMINDERS) {

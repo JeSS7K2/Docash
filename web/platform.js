@@ -1,6 +1,5 @@
 import { Alert, BackHandler, Linking, NativeModules } from 'react-native';
 import { IOS } from '../src/theme/ios';
-import { buildPdf } from './pdf';
 
 const toBase64 = bytes => {
   let text = '';
@@ -122,7 +121,7 @@ function installNativeModules() {
     },
     ReportExport: {
       exportCsv: async (csv, filename) => download(csv, filename, 'text/csv;charset=utf-8'),
-      exportPdf: async (lines, filename) => download(buildPdf(lines), filename, 'application/pdf'),
+      exportFile: async (base64, filename, mime) => download(fromBase64(base64), filename, mime),
       cleanup: async () => {},
     },
   });

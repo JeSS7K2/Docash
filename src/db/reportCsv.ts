@@ -12,6 +12,10 @@ export interface ReportOptions {
   anchorMs: number;
   /** Cuentas incluidas; vacío = todas. */
   accountIds: string[];
+  /** Rango exacto [from, to) en lugar del periodo. */
+  range?: { from: number; to: number };
+  categoryId?: string;
+  kinds?: Transaction['kind'][];
 }
 
 export interface ReportRow {
@@ -28,6 +32,8 @@ export interface ReportRow {
   rateMethod: string;
   rateTarget: string;
   category: string;
+  /** Para traducir las categorías del sistema al exportar. */
+  categoryId?: string;
   note: string;
   amountCents: number;
   amountSigned: number;
@@ -44,7 +50,7 @@ export async function buildReportRows(
   db: Database,
   options: ReportOptions,
 ): Promise<ReportRow[]> {
-  const range = rangeForPeriod(options.period, options.anchorMs);
+  const range = options.range ?? rangeForPeriod(options.period, options.anchorMs);
   const clauses: ReturnType<typeof Q.where>[] = [];
   if (range) {
     clauses.push(Q.where('occurred_on', Q.gte(range.from)), Q.where('occurred_on', Q.lt(range.to)));
@@ -52,6 +58,8 @@ export async function buildReportRows(
   if (options.accountIds.length > 0) {
     clauses.push(Q.where('account_id', Q.oneOf(options.accountIds)));
   }
+  if (options.categoryId) clauses.push(Q.where('category_id', options.categoryId));
+  if (options.kinds) clauses.push(Q.where('kind', Q.oneOf(options.kinds)));
   const [txs, accounts, categories] = await Promise.all([
     db.get<Transaction>('transactions').query(...clauses, Q.sortBy('occurred_on', Q.asc)).fetch(),
     db.get<Account>('accounts').query().fetch(),
@@ -87,6 +95,7 @@ export async function buildReportRows(
         rateMethod: snapshot.rateMethod ?? '',
         rateTarget: group?.toCurrencyCode ?? currency,
         category: t.categoryId ? categoryById.get(t.categoryId) ?? t.categoryId : '',
+        categoryId: t.categoryId || undefined,
         note: t.note,
         amountCents: t.amountCents,
         amountSigned: t.amountSigned,

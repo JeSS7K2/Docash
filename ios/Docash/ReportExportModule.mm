@@ -4,16 +4,12 @@
 #import <UIKit/UIKit.h>
 
 /**
- * Exportación offline (P8-02): CSV UTF-8 y PDF paginado (UIGraphicsPDFRenderer)
+ * Exportación offline (P8-02): CSV UTF-8 y archivos binarios (PDF, Excel)
  * en un directorio privado temporal, compartidos con UIActivityViewController.
  * Sin permisos amplios ni red. Limpia la carpeta antes de cada exportación
  * y en cleanup().
  */
 static NSString * const kExportDirName = @"docash-exports";
-static const CGSize kPageSize = {595.0, 842.0};
-static const CGFloat kMargin = 40.0;
-static const CGFloat kLineHeight = 16.0;
-static const NSInteger kMaxLineChars = 92;
 
 @implementation ReportExportModule
 
@@ -125,56 +121,24 @@ RCT_EXPORT_METHOD(exportCsv:(NSString *)csv
   }
 }
 
-RCT_EXPORT_METHOD(exportPdf:(NSArray<NSString *> *)lines
+RCT_EXPORT_METHOD(exportFile:(NSString *)base64
                   filename:(NSString *)filename
+                  mime:(NSString *)mime
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
   @try {
     [self clearExports];
-    UIGraphicsPDFRendererFormat *format = [[UIGraphicsPDFRendererFormat alloc] init];
-    UIGraphicsPDFRenderer *renderer = [[UIGraphicsPDFRenderer alloc]
-        initWithBounds:CGRectMake(0, 0, kPageSize.width, kPageSize.height)
-                format:format];
-    CGFloat usable = kPageSize.height - 2 * kMargin;
-    NSInteger perPage = (NSInteger)(usable / kLineHeight) - 1;
-    if (perPage < 1) {
-      perPage = 1;
-    }
-    NSInteger total = lines.count;
-    NSInteger totalPages = MAX(1, (total + perPage - 1) / perPage);
-    UIFont *font = [UIFont monospacedSystemFontOfSize:11.0 weight:UIFontWeightRegular];
-    UIColor *ink = [UIColor colorWithWhite:0.12 alpha:1.0];
-    NSDictionary *attrs = @{ NSFontAttributeName : font, NSForegroundColorAttributeName : ink };
-    NSDictionary *pageAttrs = @{ NSFontAttributeName : [UIFont systemFontOfSize:8.0],
-                                 NSForegroundColorAttributeName : ink };
-    NSData *data = [renderer PDFDataWithActions:^(CGContextRef context) {
-      NSInteger index = 0;
-      for (NSInteger p = 0; p < totalPages; p++) {
-        [renderer beginPage];
-        CGFloat y = kMargin + 12.0;
-        for (NSInteger i = 0; i < perPage && index < total; i++, index++) {
-          NSString *raw = lines[index];
-          NSString *line = raw.length > kMaxLineChars
-              ? [NSString stringWithFormat:@"%@…", [raw substringToIndex:kMaxLineChars - 1]]
-              : raw;
-          [line drawAtPoint:CGPointMake(kMargin, y) withAttributes:attrs];
-          y += kLineHeight;
-        }
-        NSString *number = [NSString stringWithFormat:@"%ld / %ld", (long)(p + 1), (long)totalPages];
-        [number drawAtPoint:CGPointMake(kMargin, kPageSize.height - kMargin / 2.0)
-              withAttributes:pageAttrs];
-      }
-    }];
     NSString *path = [[self exportDir] stringByAppendingPathComponent:[self sanitize:filename]];
+    NSData *data = [[NSData alloc] initWithBase64EncodedString:base64 options:0];
     if (data.length == 0 ||
         ![data writeToFile:path options:NSDataWritingAtomic error:nil]) {
-      reject(@"export_pdf", @"Could not write the PDF file", nil);
+      reject(@"export_file", @"Could not write the file", nil);
       return;
     }
-    [self shareFile:path mimeType:@"application/pdf" resolver:resolve rejecter:reject];
+    [self shareFile:path mimeType:mime resolver:resolve rejecter:reject];
   } @catch (NSException *exception) {
-    reject(@"export_pdf", exception.reason ?: @"export failed", nil);
+    reject(@"export_file", exception.reason ?: @"export failed", nil);
   }
 }
 

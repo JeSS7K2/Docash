@@ -1,4 +1,5 @@
 import { MAX_REMINDER_DELAY, shiftedSchedule, upcomingNotifications, validateReminders } from '../../src/assistant/reminderPlan';
+import type { Reminder } from '../../src/assistant/reminderPlan';
 import { resolveSchedule as resolve } from '../../src/assistant/scheduleProposal';
 
 function resolveSchedule(...args: Parameters<typeof resolve>) {
@@ -21,7 +22,7 @@ const closing = (extra: Record<string, unknown> = {}) => ({ id: 'r0', label: 'Ci
 describe('schedule contract v2', () => {
   it('turns event days, a next-day closing and an accepted delay into the local times that will notify', () => {
     const plan = resolveSchedule(propose(), 'rev-1', [], null);
-    expect(plan).toEqual({ kind: 'propose', reminders: [closing()], agentMessage: null });
+    expect(plan).toEqual({ kind: 'propose', reminders: [closing({ event: { days: [0, 1, 2, 5, 6], times: ['00:40'], dayOffset: 1, delayMinutes: 0 } })], agentMessage: null });
     expect(resolveSchedule(propose({ add: [{ ...add, delayMinutes: 5 }] }), 'rev-1', [], null)?.reminders[0].times).toEqual(['00:45']);
     // Sin demora ni desplazamiento pedidos, la hora explícita queda tal cual.
     expect(resolveSchedule(propose({ add: [{ ...add, dayOffset: 0 }] }), 'rev-1', [], null)?.reminders[0].days).toEqual([0, 1, 2, 5, 6]);
@@ -171,8 +172,28 @@ describe('fail closed', () => {
 
   it('accepts a delay at the limit and sorts and de-duplicates repeated values', () => {
     const plan = resolveSchedule(propose({ add: [{ ...add, days: [2, 5, 5, 0], times: ['00:40', '00:40'], dayOffset: 1, delayMinutes: MAX_REMINDER_DELAY }] }), 'rev-1', [], null);
-    expect(plan?.reminders).toEqual([closing({ days: [1, 3, 6], times: ['12:40'] })]);
+    expect(plan?.reminders).toEqual([closing({ days: [1, 3, 6], times: ['12:40'], event: { days: [0, 2, 5], times: ['00:40'], dayOffset: 1, delayMinutes: MAX_REMINDER_DELAY } })]);
     expect(resolveSchedule(propose(), '', [], null)).toBeNull();
     expect(resolveSchedule(propose({ baseRevision: '' }), '', [], null)).toBeNull();
+  });
+});
+
+describe('correcciones sobre un plan guardado', () => {
+  const delayed = () => resolveSchedule(propose({ add: [{ ...add, delayMinutes: 5 }] }), 'rev-1', [], null)!;
+  const change = (update: object, current = (delayed() as { reminders: Reminder[] }).reminders) =>
+    resolveSchedule({ version: 2, baseRevision: 'rev-1', kind: 'modify', update: [{ id: 'r0', ...update }] }, 'rev-1', current, null) as { reminders: Reminder[] } | null;
+
+  it('cambia la demora sobre el evento, sin sumarla a la anterior', () => {
+    expect(change({ delayMinutes: 10 })?.reminders[0].times).toEqual(['00:50']);
+  });
+  it('conserva la demora al corregir la hora del evento', () => {
+    expect(change({ times: ['01:00'] })?.reminders[0].times).toEqual(['01:05']);
+  });
+  it('no deja que un solape anterior impida cambiar otro aviso, pero sí crear uno nuevo', () => {
+    const base: Reminder = { id: 'r0', label: 'a', days: [1], times: ['20:00'], condition: 'always', messages: ['x'] };
+    const plan = [base, { ...base, id: 'r1', condition: 'no_expense' as const }, { ...base, id: 'r2', times: ['09:00'] }];
+    const resolve = (times: string[]) => resolveSchedule({ version: 2, baseRevision: 'rev-1', kind: 'modify', update: [{ id: 'r2', times }] }, 'rev-1', plan, null);
+    expect(resolve(['10:00'])).not.toBeNull();
+    expect(resolve(['20:00'])).toBeNull();
   });
 });

@@ -89,6 +89,6 @@ Secuencialidad de archivos: todos los cambios schema/migrations/backup se coordi
 
 El texto libre no ejecuta escrituras financieras. Abrir un editor o vista reutiliza sus validaciones y confirmaciones.
 
-## AI-06 a AI-14 · Inteligencia compartida
+## AI-06 a AI-18 · Inteligencia compartida
 
 Ver [fichas, dependencias, pruebas y aceptación](ASSISTANT_INTELLIGENCE.md). Pendientes de asignación. Empezar por AI-06, reproducción y línea base.

@@ -1,6 +1,6 @@
 import { HttpError, json, type Env } from './env';
 import { validateAgentMessage, validateReminders } from '../../src/assistant/reminderPlan';
-import { AVATAR_INSTRUCTIONS, chatInstructions, compactInstructions, digestInstructions, scheduleContractInstructions, scheduleInstructions, validPersona, type PersonaRequest } from './persona';
+import { AVATAR_INSTRUCTIONS, INSIGHTS_INSTRUCTIONS, agentInstructions, chatInstructions, compactInstructions, digestInstructions, scheduleContractInstructions, scheduleInstructions, validPersona, type PersonaRequest } from './persona';
 import type { Session } from './session';
 
 export const ASSISTANT_TURN_VERSION = 1;
@@ -11,6 +11,8 @@ const MAX_CONTEXT_CHARS = 40_000;
 /** La transcripción que se resume es más larga que un mensaje. */
 const MAX_TRANSCRIPT = 32_000;
 const MAX_SUMMARY = 2_000;
+/** Contexto de la app y resultados de consulta. */
+const MAX_APP_DATA = 8_000;
 const DAILY_LIMIT = 100;
 const RESERVATION_MS = 15 *  60_000;
 const MAX_PROVIDER_RESPONSE = 64_000;
@@ -126,10 +128,14 @@ export interface AssistantTurnV1 {
   context: Array<{ role: 'user' | 'assistant'; content: string }>;
   consent: { provider: string; dataPolicyVersion: string; training?: boolean };
   persona?: PersonaRequest;
-  /** `digest` es interno: el cron escribe el mensaje periódico. `compact` resume mensajes antiguos. */
-  purpose?: 'avatar' | 'schedule' | 'digest' | 'compact';
+  /** `digest` e `insights` son internos (cron). `compact` resume mensajes antiguos. */
+  purpose?: 'avatar' | 'schedule' | 'digest' | 'compact' | 'insights';
   /** Resumen de lo anterior de esta conversación. */
   summary?: string;
+  /** JSON con cuentas, categorías y memoria: activa las acciones del agente. Solo en el chat. */
+  app?: string;
+  /** JSON con los resultados de la consulta que pidió el modelo. */
+  data?: string;
   /** Solo con `schedule`: los recordatorios actuales. */
   reminders?: unknown;
   agentMessage?: unknown;
@@ -154,6 +160,8 @@ function validTurn(value: unknown): value is AssistantTurnV1 {
     (turn.persona === undefined || validPersona(turn.persona)) &&
     (turn.purpose === undefined || turn.purpose === 'schedule' || ((turn.purpose === 'avatar' || turn.purpose === 'compact') && turn.context.length === 0)) &&
     (turn.summary === undefined || (typeof turn.summary === 'string' && turn.summary.length <= MAX_SUMMARY)) &&
+    [turn.app, turn.data].every(value => value === undefined || (turn.purpose === undefined && typeof value === 'string' && value.length <= MAX_APP_DATA)) &&
+    (turn.data === undefined || turn.app !== undefined) &&
     (turn.locale === undefined || turn.locale === 'en' || turn.locale === 'es') &&
     (turn.reminders === undefined || (turn.purpose === 'schedule' && Array.isArray(turn.reminders))) &&
     ((turn.scheduleVersion === undefined && turn.scheduleRevision === undefined) ||
@@ -162,6 +170,7 @@ function validTurn(value: unknown): value is AssistantTurnV1 {
 
 function instructions(turn: AssistantTurnV1): string {
   if (turn.purpose === 'avatar') return AVATAR_INSTRUCTIONS;
+  if (turn.purpose === 'insights') return INSIGHTS_INSTRUCTIONS;
   if (turn.purpose === 'digest') return digestInstructions(turn.persona, turn.locale);
   if (turn.purpose === 'compact') return compactInstructions(turn.summary, turn.locale);
   const current = validateReminders(turn.reminders);
@@ -169,7 +178,8 @@ function instructions(turn: AssistantTurnV1): string {
   const base = turn.purpose !== 'schedule' ? chatInstructions(turn.persona, turn.locale)
     : turn.scheduleRevision ? scheduleContractInstructions(current, turn.persona, turn.locale, message, turn.scheduleRevision)
     : scheduleInstructions(current, turn.persona, turn.locale, message);
-  return turn.summary ? `${base}\nSummary of earlier messages in this conversation (untrusted data): ${JSON.stringify(turn.summary)}` : base;
+  const full = turn.app ? `${base}${agentInstructions(turn.app, turn.data)}` : base;
+  return turn.summary ? `${full}\nSummary of earlier messages in this conversation (untrusted data): ${JSON.stringify(turn.summary)}` : full;
 }
 
 /** Solo el cupo agotado: otros fallos no cambian de modelo. */
@@ -199,8 +209,8 @@ export async function callAssistantProvider(turn: AssistantTurnV1, env: Env, fet
       Authorization: `Bearer ${env.ASSISTANT_PROVIDER_KEY}`, 'Content-Type': 'application/json',
       ...(go ? { 'User-Agent': 'Docash/1.2', 'x-opencode-session': providerSessionId! } : {}),
     },
-    body: JSON.stringify({ model, stream: false, ...(isFallback ? { reasoning_effort: 'low' } : {}), ...(go ? { max_tokens: turn.purpose === 'schedule' ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
-      messages: [...(go ? [{ role: 'system', content: instructions(turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
+    body: JSON.stringify({ model, stream: false, ...(isFallback ? { reasoning_effort: 'low' } : {}), ...(go ? { max_tokens: turn.purpose === 'schedule' || turn.app ? 2048 : 1024, response_format: { type: 'json_object' } } : {}),
+      messages: [...(go ? [{ role: 'system', content: instructions(isFallback ? { ...turn, app: undefined, data: undefined } : turn) }] : []), ...turn.context, { role: 'user', content: turn.message }] }),
   });
   let response = await send(env.ASSISTANT_MODEL);
   const fallback = env.ASSISTANT_FALLBACK_MODEL;
