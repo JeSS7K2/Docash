@@ -181,3 +181,8 @@ Q-01 · Los flujos 01 a 04 usan clearState. Ejecutar solo sobre com.docash.e2e y
 
 - **Sin límites de IA (2026-12-25, temporal, decidido por el propietario).** El gasto queda acotado solo por las cuentas invitadas a Plus y los límites de OpenCode Go. Para volver a limitar: quitar `ASSISTANT_DAILY_LIMITS`. Quedan los topes técnicos del cron (5 mensajes del agente y 40 push web por ejecución).
 - **Compactación en el dispositivo.** El resumen se guarda con la conversación; no hay memoria entre conversaciones. Cada compactación es una llamada más a la IA.
+
+## 2026-12-26: sin estilos animados de Reanimated cerca de listas con botones (Android)
+
+Con Reanimated 3.16 y la nueva arquitectura, `useAnimatedStyle` en una vista que envuelve una lista, o dentro de ella, cancela toques tras hacer scroll. Usar `Animated` de React Native en esos sitios. Revisar al actualizar React Native o Reanimated.
+

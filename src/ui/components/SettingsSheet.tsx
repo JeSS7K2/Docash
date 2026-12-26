@@ -233,6 +233,7 @@ export default function SettingsSheet({
       accent={palette.primary}
       accentSoft={palette.primarySoft}
       closeTestID="settings-close"
+      contentKey={page}
       presentation={presentation}>
       {page === 'main' ? (
         <Box style={styles.body}>

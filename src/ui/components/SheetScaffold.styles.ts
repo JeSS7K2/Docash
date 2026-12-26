@@ -4,6 +4,7 @@ import { IOS, radius, safeBottom, spacing, type Palette } from '../../theme';
 export const makeStyles = (c: Palette) =>
   StyleSheet.create({
     page: { flex: 1 },
+    pageBody: { flex: 1 },
     backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay },
     pageScroll: { paddingBottom: safeBottom(16) },
     embeddedScroll: { paddingTop: 16, paddingBottom: IOS ? safeBottom(96) : 16 },

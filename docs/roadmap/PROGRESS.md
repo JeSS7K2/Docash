@@ -338,3 +338,10 @@ Base local `main` en `4f015e3`; sin commits, pushes ni publicaciones. Se preserv
 - La franja superior vuelve a cubrir 12 px más que el área segura y el contenido empieza debajo.
 - Jest 581/581, tsc, eslint, build web e iPhone simulado. Pendiente confirmar fluidez y blur en un iPhone real.
 - Las páginas de iPhone también animan el cierre (`pageExit.web.ts`), con cualquier forma de cerrar.
+
+## Android: toques tras hacer scroll y transiciones (2026-12-26)
+
+- Corregido: tras hacer scroll, un toque con el dedo algo movido no abría nada. Ocurría con una vista de Reanimated alrededor de la lista (páginas) o dentro de ella (avatar).
+- Páginas, pestañas, subpáginas de Ajustes y avatar usan la animación de React Native; el cierre de página usa `exiting` de Reanimated.
+- Reproducido y verificado en emulador (cuatro combinaciones de scroll y movimiento del dedo). Jest 581/581. Sin probar en teléfono físico ni en build de release.
+

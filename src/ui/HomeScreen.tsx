@@ -4,6 +4,7 @@ import {
   AppState,
   Alert,
   BackHandler,
+  Animated,
   Platform,
   Pressable,
   SafeAreaView,
@@ -14,7 +15,6 @@ import {
   View,
 } from 'react-native';
 import { requestWidgetUpdate } from 'react-native-android-widget';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { Database } from '@nozbe/watermelondb';
 import { database, ensurePerformanceSetup } from '../db/database';
 import {
@@ -153,12 +153,14 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
   const [allTxs, setAllTxs] = useState<{ occurredOn: number; amountCents: number; kind: string }[]>([]);
   const [flowRange, setFlowRange] = useState<FlowRange>('1M');
   const { width: windowWidth } = useWindowDimensions();
-  const tabProgress = useSharedValue(1);
+  // Animación de React Native: una vista de Reanimated alrededor de la lista
+  // cancelaba toques en Android después de hacer scroll.
+  const tabProgress = useRef(new Animated.Value(1)).current;
   const hasRenderedTabs = useRef(false);
-  const tabAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: tabProgress.value,
-    transform: [{ translateY: (1 - tabProgress.value) * 10 }],
-  }));
+  const tabAnimatedStyle = {
+    opacity: tabProgress,
+    transform: [{ translateY: tabProgress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+  };
 
   const period = useFilters(s => s.period);
   const anchorMs = useFilters(s => s.anchorMs);
@@ -339,8 +341,8 @@ export default function HomeScreen({ db = database }: { db?: Database }) {
       hasRenderedTabs.current = true;
       return;
     }
-    tabProgress.value = 0;
-    tabProgress.value = withTiming(1, { duration: 240 });
+    tabProgress.setValue(0);
+    Animated.timing(tabProgress, { toValue: 1, duration: 240, useNativeDriver: Platform.OS !== 'web' }).start();
   }, [activeTab, tabProgress]);
 
   // Después de sembrar: así lo que baja no choca con los datos de fábrica.
