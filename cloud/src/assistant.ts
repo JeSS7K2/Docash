@@ -124,7 +124,7 @@ export interface AssistantTurnV1 {
   conversationId?: string;
   message: string;
   context: Array<{ role: 'user' | 'assistant'; content: string }>;
-  consent: { provider: string; dataPolicyVersion: string };
+  consent: { provider: string; dataPolicyVersion: string; training?: boolean };
   persona?: PersonaRequest;
   /** `digest` es interno: el cron escribe el mensaje periódico. `compact` resume mensajes antiguos. */
   purpose?: 'avatar' | 'schedule' | 'digest' | 'compact';
@@ -149,7 +149,7 @@ function validTurn(value: unknown): value is AssistantTurnV1 {
     typeof turn.message === 'string' && turn.message.trim().length > 0 && turn.message.length <= (turn.purpose === 'compact' ? MAX_TRANSCRIPT : MAX_MESSAGE) &&
     Array.isArray(turn.context) && turn.context.length <= MAX_CONTEXT && turn.context.every(item =>
       !!item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string' && item.content.length <= MAX_MESSAGE) &&
-    !!turn.consent && typeof turn.consent.provider === 'string' && typeof turn.consent.dataPolicyVersion === 'string' &&
+    !!turn.consent && typeof turn.consent.provider === 'string' && typeof turn.consent.dataPolicyVersion === 'string' &&\n    (turn.consent.training === undefined || typeof turn.consent.training === 'boolean') &&
     (turn.persona === undefined || validPersona(turn.persona)) &&
     (turn.purpose === undefined || turn.purpose === 'schedule' || ((turn.purpose === 'avatar' || turn.purpose === 'compact') && turn.context.length === 0)) &&
     (turn.summary === undefined || (typeof turn.summary === 'string' && turn.summary.length <= MAX_SUMMARY)) &&
